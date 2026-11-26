@@ -7,7 +7,7 @@
     "we-build-tl-audit": "dist/cli.js"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && mkdir -p dist/api/assets && cp src/api/assets/*.svg src/api/assets/*.css dist/api/assets/",
+    "build": "tsc -p tsconfig.json && mkdir -p dist/api/assets/fonts && cp src/api/assets/*.svg src/api/assets/*.css dist/api/assets/ && cp src/api/assets/fonts/*.ttf dist/api/assets/fonts/",
     "dev": "npm run dev:api",
     "format": "prettier --write package.json Taskfile.yml",
     "format:check": "prettier --check package.json Taskfile.yml",

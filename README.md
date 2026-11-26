@@ -6,7 +6,7 @@ EUDI Trust Inspector is a deterministic CLI, API, and browser UI for assessing E
 
 ## Technical specs
 
-TypeScript on Node.js with Fastify for the HTTP adapter. The assessment core is reused by the CLI and API; OpenAPI 3.1 is authored in YAML and served as YAML or derived JSON. XML, JSON LoTE/LoTL, JAdES, certificate-chain, and fixture-readiness checks remain explicit assessment domains.
+TypeScript on Node.js with Fastify for the HTTP adapter. The assessment core is reused by the CLI and API; OpenAPI 3.1 is authored in YAML and served as YAML or derived JSON. XML, JSON LoTE/LoTL, JAdES, certificate-chain, and fixture-readiness checks remain explicit assessment domains. The browser UI and API documentation follow [DESIGN.md](DESIGN.md), the Credimi Extras design specification vendored from [`ForkbombEu/credimi-extras-template`](https://github.com/ForkbombEu/credimi-extras-template); `brand/` holds the self-hosted stylesheet, Inter and Source Code Pro fonts, and logos (see [SPECS.md](SPECS.md#design-assets)).
 
 ## HOW to run
 
@@ -21,7 +21,9 @@ The API listens on `http://127.0.0.1:3000` by default. Use `npm run dev:api` for
 
 ## Quick GUI guide
 
-The homepage introduces the assessment in a compact hero followed by the audit form. Its header links to the API documentation, raw OpenAPI document, and project repository.
+Every page opens with the Credimi Extras strip and a topbar linking Home, API docs (`/docs`), the raw OpenAPI document, and the repository. The homepage's indigo hero names the task; below it, **Run an audit** offers two tabs, **LoTL** and **TrustedList XML/JSON** (mouse or arrow keys). **Advanced options** sets the timeout, strict mode, JSON LoTE checks and, for LoTL audits, pointer fetching and concurrency. **Run audit** sends the request; a failure appears in a dismissible alert in the bottom-right corner.
+
+After an audit, **Assessment result** shows four metric cards (findings, passes, warnings, failures) and three tabs: **Findings** groups each assessed list in a collapsible panel with a table of checks and their state, **JSON** shows the full result (also available through **Copy JSON**), and **Markdown** shows the LoTL report.
 
 ### LoTL
 

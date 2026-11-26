@@ -1,76 +1,121 @@
 /* ============================================
-   Credimi Design Tokens — EUDI Conformance Atlas
-   Source: DESIGN.md
+   Credimi — brand stylesheet
+   Single source of truth for Credimi Extras.
+
+   Merged from:
+     - HITL/style.css (canonical app stylesheet, EUDI Conformance Atlas)
+     - colors_and_type.css (Credimi Design System, Figma-derived tokens)
+
+   Brand spec: DESIGN.md
+   Design system: https://claude.ai/design/p/019e1703-03a5-73c9-9db0-028f11767c3f
+
+   Load this first; load the application's own stylesheet after it.
    ============================================ */
 
-/* --- Fonts --- */
+/* --- Fonts (self-hosted; no third-party font tracking) --- */
 @font-face {
-  font-family: 'Manrope';
-  src: url('../fonts/Manrope-VariableFont_wght.ttf') format('truetype-variations');
-  font-weight: 200 800;
+  font-family: 'Inter';
+  src: url('fonts/InterVariable.ttf') format('truetype-variations');
+  font-weight: 400 900;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'JetBrains Mono';
-  src: url('../fonts/JetBrainsMono-VariableFont_wght.ttf') format('truetype-variations');
-  font-weight: 100 800;
+  font-family: 'Source Code Pro';
+  src: url('fonts/SourceCodeProVariable.ttf') format('truetype-variations');
+  font-weight: 400 700;
   font-style: normal;
   font-display: swap;
 }
 
 /* --- Custom Properties --- */
 :root {
-  /* Primary — deep indigo */
-  --brand-primary:       oklch(0.2955 0.1659 277.31);
-  --brand-primary-700:   oklch(0.36 0.18 277.31);
-  --brand-primary-600:   oklch(0.45 0.20 277.31);
+  /* ---------- Color: brand ---------- */
+  --brand-primary:           #220E7E;   /* rgb(34,14,126)   button fill, headings on light */
+  --brand-primary-700:       #1A0A66;   /* hover */
+  --brand-primary-600:       #150753;   /* active */
+  --brand-accent:            #3D1FC4;   /* rgb(61,31,196)   wordmark gradient, link accent */
+  --brand-accent-vivid:      #9747FF;   /* rgb(151,71,255)  dashed callout border, purple tag */
 
-  /* Secondary — lavender */
-  --brand-secondary:         oklch(0.9464 0.0284 294.59);
-  --brand-secondary-strong:  oklch(0.8794 0.0567 294.59);
+  --brand-secondary:         #EEEAFE;   /* rgb(238,234,254) page wash + input field bg */
+  --brand-secondary-mid:     #E2DCF8;   /* rgb(226,220,248) ownership row */
+  --brand-secondary-strong:  #D8CFFF;   /* rgb(216,207,255) sidebar accent, badge wash */
+  --brand-secondary-deep:    #CFC7EB;   /* rgb(207,199,235) secondary button fill */
 
-  /* Neutrals */
-  --bg:         oklch(1 0 0);
-  --bg-muted:   oklch(0.9811 0.0064 308.39);
-  --fg:         oklch(0.129 0.042 264.695);
-  --fg-muted:   oklch(0.7248 0.0094 286.16);
-  --border:     oklch(0.929 0.013 255.508);
-  --border-strong: oklch(0.82 0.015 255.508);
+  /* ---------- Color: surfaces ---------- */
+  --bg:                      #FFFFFF;
+  --bg-muted:                #FAF8FC;   /* table cell bg, logo placeholder; a faint lavender, not grey */
+  --bg-tint:                 var(--brand-secondary);
+  --bg-off-white:            #FAFAFA;   /* button text on primary */
+  --card:                    #FFFFFF;
+  --popover:                 #FFFFFF;
 
-  /* Semantic / status */
-  --success:      oklch(0.55 0.18 150);
-  --success-bg:   oklch(0.95 0.04 150);
-  --warning:      oklch(0.65 0.18 85);
-  --warning-bg:   oklch(0.96 0.06 85);
-  --destructive:  oklch(0.50 0.22 25);
-  --destructive-bg: oklch(0.96 0.03 25);
-  --wallet:       oklch(0.45 0.18 300);
-  --wallet-bg:    oklch(0.95 0.04 300);
-  --credential:   #A04D0F;
-  --credential-bg: #FFE9D6;
-  --info:         oklch(0.40 0.15 260);
-  --info-bg:      oklch(0.94 0.04 260);
+  /* ---------- Color: text ---------- */
+  --fg:                      #2F294B;   /* rgb(47,41,75)    body + heading ink */
+  --fg-muted:                #9A97B5;   /* rgb(154,151,181) secondary text, rules */
+  --fg-subtle:               #606083;   /* rgb(96,96,131)   caption text */
+  --fg-on-primary:           #FAFAFA;   /* text on indigo */
+  --fg-link:                 var(--brand-primary);
 
-  /* Score bands */
-  --score-stable:    oklch(0.55 0.18 150);
-  --score-flaky:     oklch(0.65 0.18 85);
-  --score-failing:   #A04D0F;
-  --score-broken:    oklch(0.50 0.22 25);
+  /* ---------- Color: borders / rings ---------- */
+  --border:                  #E4E4E7;   /* input/card hairline */
+  --border-strong:           #9A97B5;   /* rules, outlines, hover borders */
+  --border-soft:             #C5C5CC;   /* section frame */
+  --input:                   var(--border);
+  --ring:                    var(--brand-accent);
 
-  /* Typography scale */
-  --fs-4xl:  48px;
-  --fs-3xl:  36px;
-  --fs-2xl:  28px;
-  --fs-xl:   22px;
-  --fs-lg:   18px;
-  --fs-md:   16px;
-  --fs-base: 14px;
-  --fs-sm:   13px;
-  --fs-xs:   12px;
+  /* ---------- Color: semantic ---------- */
+  --success:                 #058A57;   /* compliant, verifier */
+  --success-bg:              #E5F4EC;
+  --success-border:          #096D46;   /* alert border */
 
-  /* Spacing */
+  --warning:                 #E9B93B;   /* issuer chip */
+  --warning-bg:              #FDF3D5;
+  --warning-fg:              #8A6500;
+
+  --destructive:             #EF4343;   /* error, danger */
+  --destructive-bg:          #FDE7E7;
+
+  --wallet:                  #682596;
+  --wallet-bg:               #E9DAF3;
+  --wallet-border:           #B768EE;
+
+  --credential:              #A04D0F;
+  --credential-bg:           #FFE9D6;
+  --credential-border:       #E08A3B;
+
+  --info:                    var(--brand-primary);
+  --info-bg:                 var(--brand-secondary);
+  --verifier:                var(--success);
+  --verifier-bg:             var(--success-bg);
+
+  /* ---------- Score bands (scoreboard / pipelines) ---------- */
+  --score-stable:            var(--success);
+  --score-flaky:             var(--warning);
+  --score-failing:           var(--credential);
+  --score-broken:            var(--destructive);
+
+  /* ---------- Radii ---------- */
+  /* Figma source of truth: button/input 6, chip 4, callout 5, alert 8 */
+  --radius-xs:               4px;       /* badges, status chips */
+  --radius-sm:               5px;       /* callout containers */
+  --radius:                  6px;       /* CANONICAL — inputs, cards */
+  --radius-md:               8px;       /* alerts, avatar squares */
+  --radius-lg:               10px;      /* buttons, hero cards */
+  --radius-xl:               12px;      /* large feature blocks (rare) */
+  --radius-pill:             999px;     /* pills */
+
+  /* ---------- Shadows ---------- */
+  --shadow-sm:               0 1px 2px 0 rgba(12,12,13,0.05);
+  --shadow:                  0 1px 3px 0 rgba(12,12,13,0.08),
+                             0 1px 2px -1px rgba(12,12,13,0.06);
+  --shadow-md:               0 4px 6px -1px rgba(0,0,0,0.08),
+                             0 2px 4px -2px rgba(0,0,0,0.06);
+  --shadow-lg:               0 10px 15px -3px rgba(0,0,0,0.10),
+                             0 4px 6px -4px rgba(0,0,0,0.10);
+
+  /* ---------- Spacing scale ---------- */
   --space-1:  4px;
   --space-2:  8px;
   --space-3:  12px;
@@ -80,40 +125,50 @@
   --space-8:  32px;
   --space-10: 40px;
   --space-12: 48px;
+  --space-14: 56px;
   --space-16: 64px;
   --space-20: 80px;
 
-  /* Radii */
-  --radius-sm:  2px;
-  --radius-md:  6px;
-  --radius-lg:  10px;
-  --radius-xl:  14px;
-  --radius-pill: 999px;
+  /* ---------- Typography: families ---------- */
+  --font-sans:    "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono:    "Source Code Pro", ui-monospace, SFMono-Regular, Menlo, monospace;   /* code only */
+  /* Identifiers, dates, versions and counts stay in Inter: tabular digits,
+     slashed zero, and the I/l/1 disambiguation set (DESIGN.md §6). */
+  --font-data-features: "tnum" 1, "zero" 1, "ss02" 1;
 
-  /* Shadows */
-  --shadow-sm:  0 1px 2px rgba(0,0,0,.04);
-  --shadow:     0 1px 3px rgba(0,0,0,.08);
-  --shadow-md:  0 4px 6px rgba(0,0,0,.08);
-  --shadow-lg:  0 10px 15px rgba(0,0,0,.08);
+  /* ---------- Typography: scale (matches Figma masters) ---------- */
+  --fs-xs:      12px;   --lh-xs: 1.4;
+  --fs-sm:      13px;   --lh-sm: 1.45;
+  --fs-base:    14px;   --lh-base: 20px;      /* body */
+  --fs-md:      16px;   --lh-md: 28px;        /* p, lead body */
+  --fs-lg:      18px;   --lh-lg: 28px;        /* h5 */
+  --fs-xl:      20px;   --lh-xl: 28px;        /* h4, lead */
+  --fs-2xl:     24px;   --lh-2xl: 32px;       /* h3 */
+  --fs-3xl:     30px;   --lh-3xl: 36px;       /* h2 */
+  --fs-4xl:     46px;   --lh-4xl: 50px;       /* h1 */
+  --fs-display: 48px;   --lh-display: 48px;   /* display / page title */
 
-  /* Layout */
-  --max-width: 1280px;
+  /* ---------- Layout ---------- */
+  --max-width: 1440px;
   --topbar-height: 56px;
 }
 
 /* --- Reset & Base --- */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
+/* An element with the hidden attribute stays hidden whatever display its component
+   class sets (DESIGN.md §11), so no component needs its own [hidden] rule. */
+[hidden] { display: none !important; }
+
 /*
-  Font fallback: when Manrope/JetBrains Mono font files are not yet available
-  in src/fonts/, the browser falls back to system UI fonts.
-  Download the fonts from:
-  - Manrope: https://fonts.google.com/specimen/Manrope
-  - JetBrains Mono: https://fonts.google.com/specimen/JetBrains+Mono
-  Place .ttf files in src/fonts/ and rebuild.
+  Inter and Source Code Pro are vendored in brand/fonts/ (SIL OFL 1.1) and
+  declared above. Keep the runtime copies next to this file so the relative
+  url() in each @font-face resolves; if they are missing the browser falls
+  back to the system UI stack.
 */
 body {
-  font-family: 'Manrope', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-family: var(--font-sans);
   font-size: var(--fs-base);
   line-height: 1.571;
   color: var(--fg);
@@ -121,25 +176,25 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-h1, h2, h3, h4, h5 { font-family: 'Manrope', system-ui, -apple-system, 'Segoe UI', sans-serif; color: var(--fg); }
-h1 { font-size: var(--fs-4xl); line-height: 1.104; font-weight: 800; letter-spacing: -0.02em; }
-h2 { font-size: var(--fs-3xl); line-height: 1.194; font-weight: 800; letter-spacing: -0.015em; }
-h3 { font-size: var(--fs-2xl); line-height: 1.25; font-weight: 700; letter-spacing: -0.01em; }
-h4 { font-size: var(--fs-xl); line-height: 1.364; font-weight: 700; }
-h5 { font-size: var(--fs-lg); line-height: 1.5; font-weight: 600; }
+h1, h2, h3, h4, h5 { color: var(--fg); }
+h1, .h1 { font: 700 var(--fs-4xl)/var(--lh-4xl) var(--font-display); letter-spacing: -0.012em; }
+h2, .h2 { font: 700 var(--fs-3xl)/var(--lh-3xl) var(--font-display); letter-spacing: -0.007em; }
+h3, .h3 { font: 700 var(--fs-2xl)/var(--lh-2xl) var(--font-display); letter-spacing: -0.006em; }
+h4, .h4 { font: 700 var(--fs-xl)/var(--lh-xl) var(--font-sans); letter-spacing: -0.005em; }
+h5, .h5 { font: 700 var(--fs-lg)/var(--lh-lg) var(--font-sans); }
 
 a { color: var(--brand-primary); text-decoration: underline; }
 a:hover { text-decoration: none; }
 
 code, pre, .mono {
-  font-family: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace;
+  font-family: var(--font-mono);
   font-size: 0.875em;
 }
 
 pre {
   background: var(--bg-muted);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius);
   padding: var(--space-4);
   overflow-x: auto;
   font-size: var(--fs-sm);
@@ -178,12 +233,25 @@ pre {
   gap: var(--space-6);
 }
 
+.topbar-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--fg);
+  text-decoration: none;
+}
+
+.topbar-brand:hover { color: var(--fg); }
+
 .topbar-logo {
-  height: 22px;
+  width: 32px;
+  height: 32px;
   flex-shrink: 0;
 }
 
-.topbar-logo img { height: 100%; width: auto; }
+.topbar-project-title {
+  font: 600 var(--fs-md)/var(--lh-md) var(--font-sans);
+}
 
 .topbar-nav {
   display: flex;
@@ -198,7 +266,7 @@ pre {
   font-size: var(--fs-sm);
   font-weight: 500;
   padding: var(--space-1) var(--space-2);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius);
   transition: background 150ms ease-out, color 150ms ease-out;
 }
 
@@ -207,7 +275,7 @@ pre {
 /* --- Footer --- */
 .footer {
   background: var(--brand-primary);
-  color: white;
+  color: var(--fg-on-primary);
   padding: var(--space-12) 0 0;
 }
 
@@ -238,7 +306,7 @@ pre {
 }
 
 .footer-col h5 {
-  color: white;
+  color: var(--fg-on-primary);
   font-size: var(--fs-xs);
   font-weight: 500;
   letter-spacing: 0.14em;
@@ -255,7 +323,7 @@ pre {
   transition: color 150ms ease-out;
 }
 
-.footer-col a:hover { color: white; text-decoration: none; }
+.footer-col a:hover { color: var(--fg-on-primary); text-decoration: none; }
 
 .footer-sub-bar {
   background: rgba(0,0,0,0.3);
@@ -265,7 +333,9 @@ pre {
   font-weight: 500;
 }
 
-/* --- Hero --- */
+/* --- Hero (legacy) ---
+   The lavender page header. New pages open with .hero-band instead (DESIGN.md §8);
+   this stays so existing applications keep their look until they migrate. */
 .hero {
   background: var(--brand-secondary);
   padding: var(--space-16) 0;
@@ -324,7 +394,24 @@ pre {
 .card-grid-2 { grid-template-columns: repeat(2, 1fr); }
 .card-grid-3 { grid-template-columns: repeat(3, 1fr); }
 
-/* --- Section Headers --- */
+/* Metric cards (DESIGN.md §11 Metric cards): a value in display type above its
+   eyebrow label, four to a row (two on mobile). */
+.metric-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+.metric-value {
+  display: block;
+  font: 700 var(--fs-3xl)/1 var(--font-display);
+  letter-spacing: -0.007em;
+  color: var(--brand-primary);
+  margin-bottom: var(--space-2);
+}
+
+/* --- Section Headers (legacy) ---
+   The colon heading. New pages open sections with .section-intro and title panels with
+   .panel-head instead (DESIGN.md §8); this stays for existing applications. */
 .section-header {
   display: flex;
   align-items: baseline;
@@ -373,7 +460,7 @@ pre {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  font-family: 'Manrope', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-family: var(--font-sans);
   font-size: var(--fs-sm);
   font-weight: 600;
   text-decoration: none;
@@ -390,7 +477,7 @@ pre {
 
 .btn-primary {
   background: var(--brand-primary);
-  color: white;
+  color: var(--fg-on-primary);
 }
 
 .btn-primary:hover { background: var(--brand-primary-700); }
@@ -412,7 +499,7 @@ pre {
 
 .btn-destructive {
   background: var(--destructive);
-  color: white;
+  color: var(--fg-on-primary);
 }
 
 .btn-destructive:hover { background: oklch(0.42 0.20 25); }
@@ -485,7 +572,7 @@ pre {
   font-weight: 700;
   padding: var(--space-1) var(--space-3);
   border-radius: var(--radius-pill);
-  font-family: 'Manrope', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-family: var(--font-sans);
 }
 
 .score-stable  { background: var(--success-bg); color: var(--score-stable); }
@@ -503,10 +590,10 @@ pre {
   margin-bottom: var(--space-2);
 }
 
-/* --- Inputs --- */
+/* --- Inputs: search and toolbar (36px); form-field controls are under Form row --- */
 input[type="text"],
 input[type="search"] {
-  font-family: 'Manrope', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-family: var(--font-sans);
   font-size: var(--fs-base);
   height: 36px;
   padding: 0 var(--space-4);
@@ -553,7 +640,7 @@ input::placeholder {
 .doc-card h4 a:hover { color: var(--brand-primary); }
 
 .doc-card .doc-id {
-  font-family: 'JetBrains Mono', monospace;
+  font-feature-settings: var(--font-data-features);
   font-size: var(--fs-xs);
   color: var(--fg-muted);
 }
@@ -579,7 +666,7 @@ input::placeholder {
 /* --- Evidence card --- */
 .evidence-card h4 { margin-bottom: var(--space-1); }
 .evidence-card .evidence-slug {
-  font-family: 'JetBrains Mono', monospace;
+  font-feature-settings: var(--font-data-features);
   font-size: var(--fs-xs);
   color: var(--fg-muted);
   margin-bottom: var(--space-2);
@@ -649,7 +736,7 @@ input::placeholder {
 .filter-chip.active {
   background: var(--brand-primary);
   border-color: var(--brand-primary);
-  color: white;
+  color: var(--fg-on-primary);
 }
 
 /* --- Tree --- */
@@ -669,7 +756,7 @@ input::placeholder {
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-1) var(--space-2);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius);
   font-size: var(--fs-sm);
   font-weight: 500;
   transition: background 150ms ease-out;
@@ -704,7 +791,7 @@ input::placeholder {
 }
 
 .detail-header .doc-id-display {
-  font-family: 'JetBrains Mono', monospace;
+  font-feature-settings: var(--font-data-features);
   font-size: var(--fs-sm);
   color: var(--fg-muted);
   margin-bottom: var(--space-3);
@@ -750,12 +837,12 @@ input::placeholder {
 .ref-item {
   padding: var(--space-3);
   background: var(--bg-muted);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius);
   border: 1px solid var(--border);
 }
 
 .ref-item .ref-source {
-  font-family: 'JetBrains Mono', monospace;
+  font-feature-settings: var(--font-data-features);
   font-size: var(--fs-xs);
   color: var(--fg-muted);
   margin-bottom: 2px;
@@ -802,7 +889,7 @@ input::placeholder {
   background: var(--bg);
   border: 1px solid var(--border);
   border-left: 3px solid var(--warning);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius);
   padding: var(--space-4);
   font-size: var(--fs-sm);
   color: var(--fg-muted);
@@ -819,13 +906,15 @@ input::placeholder {
   text-decoration: none;
   padding: var(--space-1) var(--space-2);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius);
   transition: all 150ms ease-out;
 }
 
 .edit-link:hover { color: var(--brand-primary); border-color: var(--border-strong); }
 
-/* --- Tabs --- */
+/* --- Tabs (DESIGN.md §11 Tabs) ---
+   Alternate views of one object. The selected tab follows aria-selected (or the
+   legacy .active class); keyboard focus shows the ring inside the tab. */
 .tabs {
   display: flex;
   gap: 0;
@@ -846,9 +935,55 @@ input::placeholder {
 }
 
 .tab-btn:hover { color: var(--fg); }
-.tab-btn.active {
+.tab-btn.active,
+.tab-btn[aria-selected="true"] {
   color: var(--brand-primary);
   border-bottom-color: var(--brand-primary);
+}
+.tab-btn:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+
+/* --- Scrollbars (DESIGN.md §11 Scrollbars) ---
+   Credimi's scrollbar, as on credimi.io: a 10px indigo pill on a transparent
+   track, inset 2px, lighter under the pointer. Blink and WebKit draw it from
+   the pseudo-elements; Firefox, which has none, from scrollbar-color. Blink
+   ignores the pseudo-elements once scrollbar-color is set, hence the guard. */
+:root {
+  --scrollbar-size: 10px;
+  --scrollbar-thumb: var(--brand-primary);
+  --scrollbar-thumb-hover: color-mix(in oklch, var(--brand-primary) 85%, white);
+  --scrollbar-track: transparent;
+}
+
+::-webkit-scrollbar {
+  width: var(--scrollbar-size);
+  height: var(--scrollbar-size);
+  background: transparent;
+}
+
+::-webkit-scrollbar-track { background: var(--scrollbar-track); }
+
+::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb);
+  border: 2px solid transparent;
+  background-clip: content-box;
+  border-radius: var(--radius-pill);
+}
+
+::-webkit-scrollbar-thumb:hover { background-color: var(--scrollbar-thumb-hover); }
+
+::-webkit-scrollbar-corner { background: transparent; }
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  }
+}
+
+/* On indigo surfaces the thumb turns translucent white. */
+.scrollbar-on-dark {
+  --scrollbar-thumb: rgba(255,255,255,0.35);
+  --scrollbar-thumb-hover: rgba(255,255,255,0.55);
 }
 
 /* --- Utilities --- */
@@ -864,7 +999,439 @@ input::placeholder {
 .text-muted { color: var(--fg-muted); }
 .text-sm { font-size: var(--fs-sm); }
 .text-xs { font-size: var(--fs-xs); }
-.font-mono { font-family: 'JetBrains Mono', monospace; }
+.font-mono { font-family: var(--font-mono); }
+.data { font-feature-settings: var(--font-data-features); }
+
+/* --- Page layout: hero band and sections ---
+   A page opens with the brand-blue hero band, then a run of sections; each section opens
+   with a section intro: its title over a rule, then a description (DESIGN.md §8). */
+.page-section { padding: 96px 0; }
+.page-section-white { background: var(--bg); }
+
+.hero-band {
+  position: relative;
+  overflow: hidden;
+  padding: 96px 0 var(--space-16);
+  background: var(--brand-primary);
+  color: var(--fg-on-primary);
+}
+
+/* The fold motif: two translucent white triangles folding the band's right part. */
+.hero-band::before,
+.hero-band::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 45%;
+  pointer-events: none;
+}
+.hero-band::before {
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 55% 52%);
+  background: rgba(255,255,255,0.06);
+}
+.hero-band::after {
+  clip-path: polygon(55% 52%, 100% 100%, 15% 100%);
+  background: rgba(255,255,255,0.04);
+}
+
+.section-intro {
+  display: grid;
+  gap: var(--space-4);
+  margin-bottom: var(--space-10);
+}
+.section-intro:last-child { margin-bottom: 0; }
+.section-intro-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--border-strong);
+}
+.section-intro-title {
+  font: 700 var(--fs-3xl)/var(--lh-3xl) var(--font-display);
+  letter-spacing: -0.02em;
+  color: var(--brand-primary);
+}
+.section-intro-description {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 720px;
+}
+.section-intro-description p {
+  font-size: var(--fs-md);
+  line-height: 1.6;
+  color: var(--fg-muted);
+}
+
+/* In the hero band the intro is the page title: no rule, white, at hero size. */
+.hero-band .section-intro { gap: 28px; }
+.hero-band .section-intro-heading { padding-bottom: 0; border-bottom: 0; }
+.hero-band .section-intro-title {
+  color: inherit;
+  font-size: clamp(var(--fs-4xl), 6vw, 64px);
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+}
+.hero-band .section-intro-description p { color: rgba(255,255,255,0.85); }
+.hero-band a,
+.hero-band code { color: inherit; }
+
+.subsection-heading {
+  font: 700 var(--fs-xl)/var(--lh-xl) var(--font-sans);
+  letter-spacing: -0.01em;
+  color: var(--fg);
+}
+
+/* --- Panel head ---
+   A card's title row: a sub-heading, an optional chip at the end, then a hairline. */
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border);
+  margin-bottom: var(--space-5);
+}
+
+/* --- Link cards ---
+   A whole card that opens a document, usually in a new tab: title, URL, and the
+   arrow-up-right glyph. The only card that lifts on hover, because it is a link. */
+.link-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.link-card {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+  color: var(--fg);
+}
+.link-card h3 {
+  padding-right: var(--space-8);
+  font: 700 var(--fs-md)/1.4 var(--font-sans);
+}
+.link-card-url {
+  overflow-wrap: anywhere;
+  font: 400 var(--fs-xs)/1.5 var(--font-sans);
+  font-feature-settings: var(--font-data-features);
+  color: var(--fg-muted);
+}
+a.link-card {
+  border-color: var(--brand-primary);
+  text-decoration: none;
+  transition: transform 150ms ease-out, box-shadow 150ms ease-out;
+}
+a.link-card:hover {
+  transform: translateY(-4px);
+  box-shadow: inset 0 0 0 1px var(--brand-primary), var(--shadow-md);
+}
+a.link-card:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+/* An inert card (no safe target) has no arrow. */
+a.link-card::after {
+  content: '';
+  position: absolute;
+  top: var(--space-5);
+  right: var(--space-5);
+  width: 18px;
+  height: 18px;
+  background: var(--brand-primary);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 17 17 7M8 7h9v9'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* --- Disclosure ---
+   A collapsible panel (such as a form's advanced settings), closed by default. Its
+   summary ends in a chevron that points down when closed and up when open; its
+   content sits in .disclosure-body. */
+.disclosure {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-muted);
+}
+.disclosure > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 44px;
+  padding: var(--space-3) var(--space-4);
+  font-weight: 700;
+  color: var(--fg);
+  cursor: pointer;
+  list-style: none;
+}
+.disclosure > summary::-webkit-details-marker { display: none; }
+.disclosure > summary::after {
+  content: '\02C5';
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  padding-top: var(--space-2);
+  font: 500 18px/20px var(--font-sans);
+  text-align: center;
+  color: var(--fg);
+}
+.disclosure[open] > summary { border-bottom: 1px solid var(--border); }
+.disclosure[open] > summary::after { content: '\02C4'; }
+.disclosure-body { padding: var(--space-4); }
+
+/* --- Form row ---
+   A form's controls on one row, bottom-aligned because each field carries its label
+   above, with the submit button last, on the right. */
+.form-row {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+.form-row > .form-field-grow { flex: 1 1 420px; }
+.form-row > .btn { min-width: 150px; justify-content: center; }
+.form-field {
+  display: grid;
+  gap: var(--space-2);
+}
+.form-field select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 42px 0 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--fg);
+  font: 600 var(--fs-base) var(--font-sans);
+}
+.form-field select:focus { outline: 2px solid var(--ring); outline-offset: 2px; }
+.form-row > .form-field-sm { flex: 0 0 140px; }
+.form-row > .form-field-md { flex: 0 0 200px; }
+/* Every control in a form field matches the select: 44px, --radius, --border-strong
+   and a 600 value; a textarea starts at 96px and resizes vertically only. */
+.form-field input:not([type="radio"]):not([type="checkbox"]),
+.form-field textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--fg);
+  font: 600 var(--fs-base) var(--font-sans);
+  box-shadow: none;
+}
+.form-field textarea {
+  min-height: 96px;
+  padding: var(--space-3) 14px;
+  font-weight: 400;
+  line-height: var(--lh-base);
+  resize: vertical;
+}
+.form-field input:not([type="radio"]):not([type="checkbox"]):focus,
+.form-field textarea:focus {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-color: var(--border-strong);
+  box-shadow: none;
+}
+/* A file picker as a button: the label carries the button classes and wraps the
+   native input, which stays focusable and out of sight; the label shows the ring. */
+.btn-file { position: relative; }
+.btn-file:focus-within { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+/* --- Segmented control ---
+   One choice out of a few, such as a flow: a rounded rectangle whose checked segment
+   fills with the primary blue. Native radios stay in the layout for keyboard use; only
+   their labels are painted. */
+.segmented {
+  display: flex;
+  gap: var(--space-1);
+  height: 44px;
+  padding: var(--space-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+.segmented label { position: relative; display: flex; flex: 1 1 0; }
+.segmented span {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-xs);
+  font: 700 var(--fs-base) var(--font-sans);
+  color: var(--fg-muted);
+  cursor: pointer;
+  transition: background 150ms ease-out, color 150ms ease-out;
+}
+.segmented input:checked + span { background: var(--brand-primary); color: var(--fg-on-primary); }
+.segmented input:focus-visible + span { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+/* --- Switch and featured option ---
+   A switch is an on/off checkbox painted as a track. A featured option is a switch set
+   apart, first in its panel, for the one option that matters most. */
+.switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: fit-content;
+  cursor: pointer;
+}
+.switch:has(input:disabled) { opacity: .45; cursor: not-allowed; }
+.switch-track {
+  position: relative;
+  flex: 0 0 auto;
+  width: 40px;
+  height: 22px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--bg-muted);
+  transition: background 150ms ease-out, border-color 150ms ease-out;
+}
+.switch-track::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--bg);
+  box-shadow: var(--shadow-sm);
+  transition: transform 150ms ease-out;
+}
+.switch input:checked + .switch-track { background: var(--brand-primary); border-color: var(--brand-primary); }
+.switch input:checked + .switch-track::after { transform: translateX(18px); }
+.switch input:focus-visible + .switch-track { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+.featured-option {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--brand-primary);
+  border-left-width: 4px;
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+.featured-option-label {
+  font: 700 var(--fs-md)/1.4 var(--font-sans);
+  color: var(--brand-primary);
+}
+.featured-option-hint {
+  padding-left: 52px;
+  font-size: var(--fs-xs);
+  line-height: 1.45;
+  color: var(--fg-muted);
+}
+
+/* Shared by the segmented control, the switch and the file button: the native input
+   keeps focus and form submission while staying out of sight. */
+.segmented input,
+.btn-file input,
+.switch input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* --- QR code, deeplink, and copy button ---
+   A QR code sits in a small white box; the deeplink it carries runs below it at exactly
+   the box's width, filling every line, with a quiet copy button under it. */
+.qr-box {
+  width: min(100%, 312px);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  padding: var(--space-3);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+.qr-box svg { display: block; width: 100%; height: auto; }
+.deeplink-panel {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  width: min(100%, 312px);
+}
+.deeplink {
+  word-break: break-all;
+  line-break: anywhere;
+  font: 400 var(--fs-xs)/1.5 var(--font-mono);
+  color: var(--brand-primary);
+  text-decoration: none;
+}
+.deeplink:hover { text-decoration: underline; }
+.btn-copy {
+  background: transparent;
+  color: var(--fg-muted);
+}
+.btn-copy:hover { background: var(--border); color: var(--fg); }
+
+@media (prefers-reduced-motion: reduce) {
+  .segmented span,
+  .switch-track,
+  .switch-track::after,
+  a.link-card { transition: none; }
+}
+
+/* --- Alerts (DESIGN.md §11 Alerts) ---
+   A bordered note in its variant's color: an 18px Lucide icon, a 500/16 title and a
+   400/14 body, with an optional action (a ghost Dismiss) at the end of the row. Inline
+   alerts sit on 60% white; a floating alert is action feedback, solid white over the
+   page in the bottom-right corner until dismissed. */
+.alert {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: start;
+  padding: 17px;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.6);
+}
+.alert-success { color: var(--success-border); }
+.alert-destructive { color: var(--destructive); }
+.alert-info { color: var(--brand-primary); }
+.alert-icon {
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.alert-title { font: 500 var(--fs-md)/1.25 var(--font-sans); }
+.alert-body {
+  margin-top: var(--space-1);
+  font: 400 var(--fs-base)/var(--lh-base) var(--font-sans);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.alert .btn-ghost { color: var(--fg); }
+.alert-floating {
+  position: fixed;
+  right: var(--space-6);
+  bottom: var(--space-6);
+  z-index: 200;
+  width: min(440px, calc(100vw - 2 * var(--space-4)));
+  background: var(--bg);
+  box-shadow: var(--shadow-lg);
+  animation: alert-in 220ms ease-out;
+}
+.alert-floating .alert-body { max-height: 40vh; overflow: auto; }
+@keyframes alert-in { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { .alert-floating { animation: none; } }
 
 /* --- Responsive --- */
 @media (max-width: 768px) {
@@ -875,6 +1442,7 @@ input::placeholder {
   }
   .container { padding: 0 var(--space-4); }
   .card-grid-2, .card-grid-3 { grid-template-columns: 1fr; }
+  .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .hero { padding: var(--space-10) 0; }
   .hero h1 { font-size: var(--fs-3xl); }
   .footer-content { flex-direction: column; gap: var(--space-8); }
@@ -885,6 +1453,14 @@ input::placeholder {
   .topbar-nav { gap: var(--space-2); }
   .topbar-nav a { font-size: var(--fs-xs); padding: var(--space-1); }
   .side-panel { width: 100vw; }
+  .page-section { padding: var(--space-16) 0; }
+  .hero-band { padding: var(--space-16) 0 var(--space-12); }
+  .link-cards { grid-template-columns: 1fr; }
+  .form-row > *,
+  .form-row > .form-field-sm,
+  .form-row > .form-field-md { flex: 1 1 100%; }
+  .alert-floating { right: var(--space-4); bottom: var(--space-4); }
+  .panel-head { flex-direction: column; align-items: stretch; }
 }
 
 /* ============================================
@@ -966,7 +1542,7 @@ body.role-sidebar-open .page-shell {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-xs);
   transition: color 150ms;
 }
 .role-sidebar-close:hover { color: var(--fg); }
@@ -984,7 +1560,7 @@ body.role-sidebar-open .page-shell {
   width: 100%;
   padding: var(--space-2) var(--space-2);
   border: 1px solid transparent;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius);
   background: none;
   cursor: pointer;
   text-align: left;
@@ -1109,7 +1685,7 @@ body.role-active .tree-leaf.role-highlight a {
 
 .layer-row {
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius);
   overflow: hidden;
   transition: border-color 150ms;
 }
@@ -1219,9 +1795,12 @@ body.role-active .tree-leaf.role-highlight a {
   pointer-events: none;
 }
 
-/* Test coverage page */
+/* Data tables (DESIGN.md §11 Tables): the Scoreboard pattern — a white surface
+   on the lavender wash, a lavender header band, hairline rows. */
 .test-table-wrap {
   overflow-x: auto;
+  border-radius: var(--radius);
+  background: var(--bg);
 }
 
 .test-table {
@@ -1232,30 +1811,32 @@ body.role-active .tree-leaf.role-highlight a {
 
 .test-table th {
   text-align: left;
-  padding: var(--space-2) var(--space-3);
-  border-bottom: 2px solid var(--border);
+  height: 40px;
+  padding: 0 var(--space-3);
   font-size: var(--fs-xs);
-  font-weight: 600;
-  color: var(--fg-muted);
+  font-weight: 500;
+  color: var(--brand-primary);
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.14em;
   white-space: nowrap;
-  background: var(--bg);
+  background: var(--brand-secondary-strong);
   position: sticky;
   top: 0;
   z-index: 1;
 }
 
 .test-table td {
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-3);
   border-bottom: 1px solid var(--border);
   vertical-align: top;
 }
 
+.test-table tbody tr:last-child td { border-bottom: 0; }
+
 .test-table tr:hover td { background: var(--bg-muted); }
 
 .test-table .test-id {
-  font-family: 'JetBrains Mono', monospace;
+  font-feature-settings: var(--font-data-features);
   font-size: var(--fs-xs);
   color: var(--fg-muted);
   white-space: nowrap;
@@ -1491,7 +2072,7 @@ body.role-active .tree-leaf.role-highlight a {
   height: 120px;
   border-radius: 50%;
   /* gradient set by JS */
-  background: #e5e7eb;
+  background: var(--border);
   position: relative;
 }
 
@@ -1500,7 +2081,7 @@ body.role-active .tree-leaf.role-highlight a {
   content: '';
   position: absolute;
   inset: 28px;
-  background: white;
+  background: var(--card);
   border-radius: 50%;
 }
 
@@ -1534,14 +2115,55 @@ body.role-active .tree-leaf.role-highlight a {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: #111827;
+  color: var(--fg);
 }
 
 .css-legend-val {
   flex-shrink: 0;
   font-weight: 700;
   font-size: 12px;
-  color: #6b7280;
+  color: var(--fg-subtle);
   min-width: 24px;
   text-align: right;
+}
+
+
+/* ============================================
+   Design-system semantic typography & helpers
+   (from colors_and_type.css, Figma node 3:6974)
+   ============================================ */
+.h-display, .h-display * {
+  font: 700 var(--fs-display)/var(--lh-display) var(--font-display);
+  letter-spacing: -0.012em;
+  color: var(--brand-primary);
+}
+.lead      { font: 400 var(--fs-xl)/var(--lh-xl) var(--font-sans); color: var(--fg); }
+.p-base    { font: 400 var(--fs-base)/1.45 var(--font-sans); color: var(--fg); }
+.p-muted,
+.subtle    { font: 400 var(--fs-base)/1.3 var(--font-sans); color: var(--fg-subtle); }
+.small,
+.label     { font: 500 var(--fs-base)/1 var(--font-sans); color: var(--fg); }
+
+.eyebrow, small.eyebrow {
+  font: 500 var(--fs-xs)/1.2 var(--font-sans);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--fg-muted);
+}
+.eyebrow-on-primary { color: var(--brand-secondary-strong); }
+
+.inline-code {
+  font: 500 13px/1.4 var(--font-mono);
+  color: var(--brand-primary);
+  background: var(--brand-secondary);
+  padding: 2px 6px;
+  border-radius: var(--radius-xs);
+  white-space: nowrap;
+}
+
+.surface-tint { background: var(--bg-tint); }
+.surface-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
 }

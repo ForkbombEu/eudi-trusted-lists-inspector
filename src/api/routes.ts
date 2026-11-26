@@ -148,6 +148,13 @@ export async function registerRoutes(
     );
   });
 
+  for (const font of ["InterVariable.ttf", "SourceCodeProVariable.ttf"]) {
+    app.get(`/assets/fonts/${font}`, async (_request, reply) => {
+      reply.type("font/ttf");
+      return readFile(new URL(`./assets/fonts/${font}`, import.meta.url));
+    });
+  }
+
   app.get("/favicon.svg", async (_request, reply) => {
     reply.type("image/svg+xml");
     return readFile(

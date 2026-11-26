@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { describe, expect, it, afterEach, vi } from "vitest";
 import YAML from "yaml";
@@ -15,26 +16,45 @@ describe("API server", () => {
     vi.restoreAllMocks();
   });
 
-  it("keeps runtime Credimi assets byte-identical to the HITL inputs", async () => {
-    await expect(
-      readFile(new URL("../src/api/assets/style.css", import.meta.url)),
-    ).resolves.toEqual(
-      await readFile(new URL("../HITL/style.css", import.meta.url)),
-    );
-    await expect(
-      readFile(new URL("../src/api/assets/credimi_logo.svg", import.meta.url)),
-    ).resolves.toEqual(
-      await readFile(new URL("../HITL/credimi_logo.svg", import.meta.url)),
-    );
-    await expect(
-      readFile(
-        new URL("../src/api/assets/credimi_logo_negative.svg", import.meta.url),
-      ),
-    ).resolves.toEqual(
-      await readFile(
-        new URL("../HITL/credimi_logo_negative.svg", import.meta.url),
-      ),
-    );
+  it("keeps runtime Credimi assets byte-identical to brand/ and the logo pins", async () => {
+    const logoPins: Record<string, string> = {
+      "credimi_logo.svg": "031885760a9165e9d8d49eab45baca30ba5ed8dd1fbf0b4699fba2de5dc4feac",
+      "credimi_logo_negative.svg": "32df33f9f5ffa696d452e1f65f5d6738b920415c5114db4b010af1f997a8cb3a",
+      "credimi_logo-transp.svg": "8407a3ed0beddc137599f71498f1ca8e68766a2684dba80093ea25e17173eef7",
+      "credimi_logo-transp_white.svg": "196017744fca7d3836720995aca8c55c8531908e8dcdafc5ca5e7b48ef8f7e10",
+    };
+    const pairs = [
+      ["style.css", "style.css"],
+      ["fonts/InterVariable.ttf", "fonts/InterVariable.ttf"],
+      ["fonts/SourceCodeProVariable.ttf", "fonts/SourceCodeProVariable.ttf"],
+      ...Object.keys(logoPins).map((name) => [name, `logos/${name}`]),
+    ];
+    for (const [runtime, canonical] of pairs) {
+      await expect(
+        readFile(new URL(`../src/api/assets/${runtime}`, import.meta.url)),
+      ).resolves.toEqual(
+        await readFile(new URL(`../brand/${canonical}`, import.meta.url)),
+      );
+    }
+    for (const [name, sha256] of Object.entries(logoPins)) {
+      const bytes = await readFile(new URL(`../brand/logos/${name}`, import.meta.url));
+      expect(createHash("sha256").update(bytes).digest("hex")).toBe(sha256);
+    }
+  });
+
+  it("references only custom properties the stylesheets define", async () => {
+    const css = (
+      await Promise.all(
+        ["style.css", "audit-ui.css"].map((name) =>
+          readFile(new URL(`../src/api/assets/${name}`, import.meta.url), "utf8"),
+        ),
+      )
+    ).join("\n");
+    const defined = new Set([...css.matchAll(/(--[\w-]+)\s*:/g)].map((match) => match[1]));
+    const undefinedRefs = [...css.matchAll(/var\(\s*(--[\w-]+)/g)]
+      .map((match) => match[1])
+      .filter((name) => !defined.has(name));
+    expect(undefinedRefs).toEqual([]);
   });
 
   it("returns healthz", async () => {
@@ -918,26 +938,36 @@ describe("API server", () => {
     await app.close();
   });
 
-  it("serves Stoplight Elements docs HTML", async () => {
+  it("serves Stoplight Elements docs HTML inside the Credimi chrome", async () => {
     const app = await buildServer();
     const response = await app.inject({ method: "GET", url: "/docs" });
     expect(response.statusCode).toBe(200);
     expect(response.body).toContain("@stoplight/elements@9.0.0");
-    expect(response.body).toContain("/openapi.yaml");
+    expect(response.body).toContain('apiDescriptionUrl="/openapi.yaml"');
     expect(response.body).toContain('href="/favicon.svg"');
+    expect(response.body).toContain('href="/assets/style.css"');
+    expect(response.body).toContain('class="topbar"');
+    expect(response.body).toContain('class="hero-band"');
+    expect(response.body).toContain('<div class="footer-sub-bar">Proudly developed by ForkBomb BV</div>');
+    expect(
+      response.body.split("This app is part of <strong>Credimi Extras</strong>.").length - 1,
+    ).toBe(2);
+    expect(response.body).not.toContain("<style>");
     await app.close();
   });
 
   it("serves the local audit interface and its assets", async () => {
     const app = await buildServer();
-    const [page, css, script, favicon, sharedCss, negativeLogo] =
+    const [page, css, script, favicon, sharedCss, negativeLogo, interFont, monoFont] =
       await Promise.all([
         app.inject({ method: "GET", url: "/" }),
         app.inject({ method: "GET", url: "/assets/audit-ui.css" }),
         app.inject({ method: "GET", url: "/assets/audit-ui.js" }),
-        app.inject({ method: "GET", url: "/assets/credimi_logo.svg" }),
+        app.inject({ method: "GET", url: "/favicon.svg" }),
         app.inject({ method: "GET", url: "/assets/style.css" }),
         app.inject({ method: "GET", url: "/assets/credimi_logo_negative.svg" }),
+        app.inject({ method: "GET", url: "/assets/fonts/InterVariable.ttf" }),
+        app.inject({ method: "GET", url: "/assets/fonts/SourceCodeProVariable.ttf" }),
       ]);
     expect(page.statusCode).toBe(200);
     expect(page.headers["content-type"]).toContain("text/html");
@@ -948,18 +978,23 @@ describe("API server", () => {
     expect(page.body).toContain("Advanced options");
     expect(page.body).toContain("/assets/audit-ui.js");
     expect(page.body).toContain('rel="icon" href="/favicon.svg"');
-    expect(page.body).toContain('href="/assets/style.css"');
-    expect(page.body).toContain("eudi-trust-inspector");
-    expect(page.body).toContain('class="brand-lockup" href="/"');
-    expect(page.body).toContain(
-      '<span class="brand-name">EUDI Trust Inspector</span>',
+    expect(page.body.indexOf('href="/assets/style.css"')).toBeLessThan(
+      page.body.indexOf('href="/assets/audit-ui.css"'),
     );
+    expect(page.body).toContain(
+      '<a class="topbar-brand" href="/"><img class="topbar-logo" src="/assets/credimi_logo.svg" alt="Credimi" width="32" height="32" /><span class="topbar-project-title">EUDI Trust Inspector</span></a>',
+    );
+    for (const link of ['href="/">Home', 'href="/docs">API docs', 'href="/openapi.yaml">OpenAPI', 'href="https://github.com/ForkbombEu/eudi-trust-inspector"']) {
+      expect(page.body).toContain(link);
+    }
     expect(page.body).toContain('class="hero-band"');
-    expect(page.body).not.toContain('class="summary-panel"');
+    expect(page.body).toContain('class="alert alert-destructive alert-floating" id="form-alert" role="alert" hidden');
+    expect(page.body).toContain('src="/assets/credimi_logo_negative.svg"');
+    expect(page.body).toContain('src="/assets/credimi_logo-transp_white.svg"');
+    expect(page.body).not.toContain('class="eyebrow"');
     expect(page.body).not.toContain("<style>");
     expect(css.headers["content-type"]).toContain("text/css");
-    expect(css.body).toContain("--audit-max-width");
-    expect(css.body).toContain(".hero-band");
+    expect(css.body).toContain(".credimi-extras-bar");
     expect(script.headers["content-type"]).toContain("application/javascript");
     expect(script.body).toContain("/api/audit/lotl");
     expect(script.body).toContain("choose an XML or JSON file");
@@ -969,15 +1004,22 @@ describe("API server", () => {
     expect(script.body).toContain("Negative fixture descriptors");
     expect(script.body).toContain("Fetched TrustedList:");
     expect(script.body).toContain("artifact.ts119602?.checks");
-    expect(css.body).toContain(".result-group");
-    expect(css.body).not.toMatch(/\.result-panel\s*\{\s*max-height:/);
     expect(css.body).toMatch(
       /#json-result,\s*#markdown-result\s*\{\s*max-height:\s*680px;/,
     );
     expect(favicon.headers["content-type"]).toContain("image/svg+xml");
-    expect(favicon.body).toContain("<svg");
+    expect(favicon.rawPayload).toEqual(
+      await readFile(new URL("../brand/logos/credimi_logo.svg", import.meta.url)),
+    );
     expect(sharedCss.headers["content-type"]).toContain("text/css");
     expect(negativeLogo.headers["content-type"]).toContain("image/svg+xml");
+    for (const [font, name] of [[interFont, "InterVariable.ttf"], [monoFont, "SourceCodeProVariable.ttf"]] as const) {
+      expect(font.statusCode).toBe(200);
+      expect(font.headers["content-type"]).toContain("font/ttf");
+      expect(font.rawPayload).toEqual(
+        await readFile(new URL(`../brand/fonts/${name}`, import.meta.url)),
+      );
+    }
     expect(() => new Function(script.body)).not.toThrow();
     await app.close();
   });
@@ -1054,7 +1096,7 @@ async function renderLotlFindingGroups(script: string, report: AuditReport): Pro
   new Function("document", "fetch", "navigator", script)(document, request, {});
   await element("audit-form").listeners.get("submit")?.({ preventDefault: () => {} });
   return element("findings-result").children
-    .filter((group) => group.className === "result-group")
+    .filter((group) => group.className.split(" ").includes("result-group"))
     .map(elementText);
 }
 

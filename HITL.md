@@ -64,3 +64,9 @@ If unsure:
 - location: repository root
 - evidence: `Taskfile.yml` defines `lint` and `lint:design`, but no formatting task or formatter is defined.
 - rationale: `BARIO.md` requires formatting through a repository-defined formatter before commits.
+
+- id: hitl-0003
+- observation: The canonical design inputs moved from `HITL/` to `brand/` and diverge from the frozen brief.
+- location: `brand/`, `HITL/01-harmonize-credimi-extras.md`, `HITL/style.css`
+- evidence: The brief names `HITL/style.css` canonical and requires byte-equality tests against it. `DESIGN.md` (vendored from `ForkbombEu/credimi-extras-template`) names `brand/style.css` canonical; it is a merge of `HITL/style.css` with the design system tokens, so `HITL/style.css` no longer matches the runtime copy. The logo SVGs are byte-identical in both places.
+- rationale: The frozen brief and the template's asset layout disagree. Either the brief is superseded and the unused `HITL/` assets can go, or the move should be reverted. Only a human can decide which.

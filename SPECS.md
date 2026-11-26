@@ -42,6 +42,22 @@ Additional optional/manual reference workflows are exposed as `npm run reference
 
 Keep automated tests deterministic and use mocked network failures where applicable. Maintain focused coverage for input loading, LoTL pointers, artifact detection, XML and JSON/LoTE checks, WE BUILD and EUDI fixtures, certificate chains, report rendering, API routes, OpenAPI contracts, invalid input, and network failures.
 
+## Design assets
+
+The web UI and the API documentation follow `DESIGN.md`, the Credimi Extras design specification vendored from [`ForkbombEu/credimi-extras-template`](https://github.com/ForkbombEu/credimi-extras-template). `brand/` holds the canonical assets; `src/api/assets/` holds their byte-identical runtime copies, served by Fastify under `/assets/` and copied to `dist/api/assets/` by `npm run build`. `fonts/` stays a sibling of `style.css` so its relative `@font-face` URLs resolve.
+
+| Canonical asset | Runtime copy | SHA-256 |
+| --- | --- | --- |
+| `brand/style.css` | `src/api/assets/style.css` | `506f0677f9af501a475fa9bcf84eae9e52e8fb8870191855ad30dc2c319b53a4` |
+| `brand/logos/credimi_logo.svg` | `src/api/assets/credimi_logo.svg` | `031885760a9165e9d8d49eab45baca30ba5ed8dd1fbf0b4699fba2de5dc4feac` |
+| `brand/logos/credimi_logo_negative.svg` | `src/api/assets/credimi_logo_negative.svg` | `32df33f9f5ffa696d452e1f65f5d6738b920415c5114db4b010af1f997a8cb3a` |
+| `brand/logos/credimi_logo-transp.svg` | `src/api/assets/credimi_logo-transp.svg` | `8407a3ed0beddc137599f71498f1ca8e68766a2684dba80093ea25e17173eef7` |
+| `brand/logos/credimi_logo-transp_white.svg` | `src/api/assets/credimi_logo-transp_white.svg` | `196017744fca7d3836720995aca8c55c8531908e8dcdafc5ca5e7b48ef8f7e10` |
+| `brand/fonts/InterVariable.ttf` | `src/api/assets/fonts/InterVariable.ttf` | `29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031` |
+| `brand/fonts/SourceCodeProVariable.ttf` | `src/api/assets/fonts/SourceCodeProVariable.ttf` | `b400fc584e10aff25d0e775ce181b4fc1c5ea1b5dc37b81aeb2084375b945790` |
+
+Every HTML page (`/` and `/docs`) loads `style.css` first and the application stylesheet `src/api/assets/audit-ui.css` after it; the shared page chrome (Credimi Extras strips, topbar, footer) lives in `src/api/chrome.ts`. Logo use: the mark is the topbar home link (32px, beside the project title), the favicon (`/favicon.svg`) and the top Credimi Extras strip's glyph; the negative mark sits in the indigo footer; the white wordmark closes the footer's Credimi Extras strip. To move the brand, replace the `brand/` asset and its runtime copy together; `test/api.test.ts` checks byte equality, the logo pins, and that every `var()` reference is defined.
+
 ## Repository constraints
 
 - Use small deterministic fixtures in `test/fixtures/`; do not commit large live Trusted List snapshots unless intentionally curated as small test fixtures.
