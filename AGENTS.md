@@ -20,6 +20,10 @@ If something looks like a convention but is not defined:
 → append it to `HITL.md`  
 → do NOT use it
 
+## Commits
+
+The maintainer asks agents to commit after each completed unit of work, unless told otherwise for a given task. Each commit follows `./directives/BARIO.md` (format and lint first, Conventional Commits with `reason` and `prompt`). Never push.
+
 <!-- trail:start -->
 ## Trail — repo context graph
 
