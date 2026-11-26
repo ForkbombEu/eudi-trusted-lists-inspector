@@ -201,7 +201,12 @@ describe("API server", () => {
     expect(jsonResponse.json().report.results).toHaveLength(1);
     expectIdunionFindings(jsonResponse.json().report.results[0]);
     const script = await app.inject({ method: "GET", url: "/assets/audit-ui.js" });
-    const groups = await renderLotlFindingGroups(script.body, jsonResponse.json().report);
+    const { groups, element: lotlElement } = await renderLotlFindingGroups(script.body, jsonResponse.json().report);
+    expect(lotlElement("markdown-tab").hidden).toBe(true);
+    expect(lotlElement("findings-tab").clicks).toBe(1);
+    const withMarkdown = await renderLotlFindingGroups(script.body, jsonResponse.json().report, "# Report");
+    expect(withMarkdown.element("markdown-tab").hidden).toBe(false);
+    expect(withMarkdown.element("findings-tab").clicks).toBe(0);
     const rootGroup = groups.map(elementText).find((group) => group.includes("LoTL assessment"));
     expect(rootGroup).toContain("ts119602.binding.json_schema");
     const childElement = groups.find((group) => elementText(group).includes(`Fetched TrustedList: ${childUrl}`));
@@ -1091,9 +1096,15 @@ class TestElement {
   scrollIntoView(): void {}
 
   setAttribute(): void {}
+
+  clicks = 0;
+
+  click(): void {
+    this.clicks += 1;
+  }
 }
 
-async function renderLotlFindingGroups(script: string, report: AuditReport): Promise<TestElement[]> {
+async function renderLotlFindingGroups(script: string, report: AuditReport, markdown = "") {
   const elements = new Map<string, TestElement>();
   const element = (id: string): TestElement => {
     const existing = elements.get(id) ?? new TestElement();
@@ -1110,14 +1121,15 @@ async function renderLotlFindingGroups(script: string, report: AuditReport): Pro
   element("json-checks").checked = true;
   element("fetch-pointers").checked = true;
   element("concurrency").value = "4";
-  const request = async () => new Response(JSON.stringify({ report, markdown: "" }), {
+  const request = async () => new Response(JSON.stringify({ report, markdown }), {
     status: 200,
     headers: { "content-type": "application/json" },
   });
   new Function("document", "fetch", "navigator", script)(document, request, {});
   await element("audit-form").listeners.get("submit")?.({ preventDefault: () => {} });
-  return element("findings-result").children
+  const groups = element("findings-result").children
     .filter((group) => group.className.split(" ").includes("result-group"));
+  return { groups, element };
 }
 
 function findByClass(element: TestElement, className: string): TestElement[] {
