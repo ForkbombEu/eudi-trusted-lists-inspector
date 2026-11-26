@@ -23,7 +23,7 @@ The API listens on `http://127.0.0.1:3000` by default. Use `npm run dev:api` for
 
 Every page opens with the Credimi Extras strip and a topbar linking Home, API docs (`/docs`), the raw OpenAPI document, and the repository. The homepage's indigo hero names the task; below it, **Run an audit** offers two tabs, **LoTL** and **TrustedList XML/JSON** (mouse or arrow keys). **Advanced options** sets the timeout, strict mode, JSON LoTE checks and, for LoTL audits, pointer fetching and concurrency. **Run audit** sends the request; a failure appears in a dismissible alert in the bottom-right corner.
 
-After an audit, **Assessment result** shows four metric cards (findings, passes, warnings, failures) and three tabs: **Findings** groups each assessed list in a collapsible panel with a table of checks and their state, **JSON** shows the full result (also available through **Copy JSON**), and **Markdown** shows the LoTL report.
+After an audit, **Assessment result** shows four metric cards (findings, passes, warnings, failures) and three tabs: **Findings** lists each assessed list under its own heading, with pills counting its failed, warning, not-final, and passed checks, and a scrollable table of checks; click the table's **Status** header to sort failures first, then passes first, then back to the original order. **JSON** shows the full result, with a copy-to-clipboard button in its top-right corner, and **Markdown** shows the LoTL report.
 
 ### LoTL
 

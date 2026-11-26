@@ -3,10 +3,6 @@
   Credimi brand stylesheet, DESIGN.md §1) and adds only layouts and chrome the
   brand does not carry. Colours, type, radii and spacing come from its tokens.
 */
-html {
-  background: var(--brand-primary);
-}
-
 body {
   min-height: 100vh;
   display: flex;
@@ -110,25 +106,28 @@ main {
 
 .result-groups {
   display: grid;
-  gap: var(--space-3);
+  gap: var(--space-12);
 }
 
-.result-group-label {
+/* Each assessed list is a subsection on the result section (DESIGN.md §8):
+   heading with its count chip, the summary lines, then its table. */
+.result-group {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.result-group-title {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  min-width: 0;
+  margin-bottom: var(--space-1);
   overflow-wrap: anywhere;
 }
 
-.result-group-label .count-chip {
+.result-group-title .count-chip {
   margin-left: 0;
   flex: 0 0 auto;
-}
-
-.result-group .disclosure-body {
-  display: grid;
-  gap: var(--space-2);
 }
 
 .group-detail {
@@ -137,8 +136,51 @@ main {
   overflow-wrap: anywhere;
 }
 
-.group-detail + .test-table-wrap {
+.result-outcome {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
+}
+
+/* Every findings table scrolls inside a fixed height under the brand's sticky
+   40px header band (`.test-table th`). The scrollbar track starts below the
+   band, and the box's top 40px take the band's lavender so the gutter beside it
+   matches: a flat fill with a hard stop, not a visible gradient. Firefox has no
+   track margin; there the thin bar runs alongside the header. */
+.findings-table-wrap {
+  max-height: 480px;
   margin-top: var(--space-2);
+  overflow: auto;
+  background: linear-gradient(var(--brand-secondary-strong) 40px, var(--bg) 40px);
+}
+
+.findings-table-wrap::-webkit-scrollbar-track {
+  margin-top: 40px;
+}
+
+.sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.sort-btn:hover {
+  text-decoration: underline;
+}
+
+.sort-btn:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
 }
 
 .findings-table .check-title {
@@ -165,7 +207,8 @@ main {
 
 /* Check states reuse the status-chip pill (DESIGN.md §11) with the semantic
    palette; the label always names the state, so colour is never the only cue. */
-.check-status {
+.check-status,
+.outcome-chip {
   white-space: nowrap;
 }
 
@@ -198,10 +241,12 @@ main {
   background: var(--warning);
 }
 
+/* Not-final states take the badge wash: --info-bg is the page's lavender, so a
+   pill in it would vanish on the result section. */
 .check-not_applicable,
 .check-not_checked,
 .check-unsupported {
-  background: var(--info-bg);
+  background: var(--brand-secondary-strong);
   color: var(--info);
 }
 
@@ -216,6 +261,72 @@ main {
   max-height: 680px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* JSON output: an icon-only copy control (DESIGN.md §11 copy button) sits in
+   the top-right corner, outside the scrolling text so it stays in place. */
+.result-output {
+  position: relative;
+}
+
+#json-result {
+  padding-right: var(--space-12);
+}
+
+.result-copy-button {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-5);
+  z-index: 1;
+  aspect-ratio: 1;
+  justify-content: center;
+  padding: 0;
+}
+
+.result-copy-button svg {
+  width: var(--space-4);
+  height: var(--space-4);
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.5;
+}
+
+/* The hover label is a small popover: white, --border-strong, --shadow, 200ms
+   with an 8px rise (DESIGN.md §10, §11 Popovers). It reads the button's
+   aria-label, so "Copied" shows after a click. */
+.result-copy-button::after {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  right: 0;
+  width: max-content;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--popover);
+  box-shadow: var(--shadow);
+  color: var(--fg);
+  content: attr(aria-label);
+  font: 500 var(--fs-xs)/1.2 var(--font-sans);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(var(--space-2));
+  transition:
+    opacity 200ms ease-out,
+    transform 200ms ease-out;
+}
+
+.result-copy-button:hover::after,
+.result-copy-button:focus-visible::after {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .result-copy-button::after {
+    transition: none;
+  }
 }
 
 /* Stoplight Elements fills one viewport below the sticky topbar and scrolls

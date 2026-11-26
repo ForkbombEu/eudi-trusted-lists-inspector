@@ -202,11 +202,24 @@ describe("API server", () => {
     expectIdunionFindings(jsonResponse.json().report.results[0]);
     const script = await app.inject({ method: "GET", url: "/assets/audit-ui.js" });
     const groups = await renderLotlFindingGroups(script.body, jsonResponse.json().report);
-    const rootGroup = groups.find((group) => group.includes("LoTL assessment"));
+    const rootGroup = groups.map(elementText).find((group) => group.includes("LoTL assessment"));
     expect(rootGroup).toContain("ts119602.binding.json_schema");
-    const childGroup = groups.find((group) => group.includes(`Fetched TrustedList: ${childUrl}`));
+    const childElement = groups.find((group) => elementText(group).includes(`Fetched TrustedList: ${childUrl}`));
+    const childGroup = childElement && elementText(childElement);
     expect(childGroup).toContain("ts119602.service.name");
     expect(childGroup).toContain("ts119602.entity.first_information_uri_sharing");
+
+    const severity = ["fail", "warn", "inconclusive", "unsupported", "not checked", "not applicable", "pass"];
+    const rowStates = () => findByClass(childElement!, "check-status").map((chip) => severity.indexOf(chip.textContent));
+    const sortButton = findByClass(childElement!, "sort-btn")[0];
+    const original = rowStates();
+    expect(new Set(original).size).toBeGreaterThan(1);
+    await sortButton.listeners.get("click")?.({ preventDefault: () => {} });
+    expect(rowStates()).toEqual([...original].sort((a, b) => a - b));
+    await sortButton.listeners.get("click")?.({ preventDefault: () => {} });
+    expect(rowStates()).toEqual([...original].sort((a, b) => b - a));
+    await sortButton.listeners.get("click")?.({ preventDefault: () => {} });
+    expect(rowStates()).toEqual(original);
 
     const xmlLotl = (await readFile("test/fixtures/lotl-ts119612.xml", "utf8"))
       .replace("https://example.test/member-state.xml", childUrl)
@@ -988,6 +1001,9 @@ describe("API server", () => {
       expect(page.body).toContain(link);
     }
     expect(page.body).toContain('class="hero-band"');
+    expect(page.body).toContain('<div class="result-output" id="json-panel" role="tabpanel" aria-labelledby="json-tab" hidden>');
+    expect(page.body).toContain('id="copy-json" type="button" aria-label="Copy to clipboard"');
+    expect(page.body).not.toContain("Copy JSON");
     expect(page.body).toContain('class="alert alert-destructive alert-floating" id="form-alert" role="alert" hidden');
     expect(page.body).toContain('src="/assets/credimi_logo_negative.svg"');
     expect(page.body).toContain('src="/assets/credimi_logo-transp_white.svg"');
@@ -1070,9 +1086,11 @@ class TestElement {
   }
 
   scrollIntoView(): void {}
+
+  setAttribute(): void {}
 }
 
-async function renderLotlFindingGroups(script: string, report: AuditReport): Promise<string[]> {
+async function renderLotlFindingGroups(script: string, report: AuditReport): Promise<TestElement[]> {
   const elements = new Map<string, TestElement>();
   const element = (id: string): TestElement => {
     const existing = elements.get(id) ?? new TestElement();
@@ -1096,8 +1114,14 @@ async function renderLotlFindingGroups(script: string, report: AuditReport): Pro
   new Function("document", "fetch", "navigator", script)(document, request, {});
   await element("audit-form").listeners.get("submit")?.({ preventDefault: () => {} });
   return element("findings-result").children
-    .filter((group) => group.className.split(" ").includes("result-group"))
-    .map(elementText);
+    .filter((group) => group.className.split(" ").includes("result-group"));
+}
+
+function findByClass(element: TestElement, className: string): TestElement[] {
+  return [
+    ...(element.className.split(" ").includes(className) ? [element] : []),
+    ...element.children.flatMap((child) => findByClass(child, className)),
+  ];
 }
 
 function elementText(element: TestElement): string {
