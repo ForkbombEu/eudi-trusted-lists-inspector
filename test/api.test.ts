@@ -961,7 +961,7 @@ describe("API server", () => {
     expect(response.body).toContain('href="/assets/style.css"');
     expect(response.body).toContain('class="topbar"');
     expect(response.body).toContain('class="hero-band"');
-    expect(response.body).toContain('<div class="footer-sub-bar">Proudly developed by ForkBomb BV</div>');
+    expect(response.body).toContain('<div class="footer-sub-bar">Proudly developed by <a href="https://forkbomb.solutions/" target="_blank" rel="noopener">ForkBomb BV</a></div>');
     expect(
       response.body.split("This app is part of <strong>Credimi Extras</strong>.").length - 1,
     ).toBe(2);
@@ -1020,9 +1020,12 @@ describe("API server", () => {
     expect(script.body).toContain("Negative fixture descriptors");
     expect(script.body).toContain("Fetched TrustedList:");
     expect(script.body).toContain("artifact.ts119602?.checks");
-    expect(css.body).toMatch(
-      /#json-result,\s*#markdown-result\s*\{\s*max-height:\s*680px;/,
-    );
+    for (const id of ["json-result", "markdown-result"]) {
+      expect(page.body).toContain(
+        `<pre id="${id}" class="shiki catppuccin-frappe p-4 w-full min-h-0 grow h-full overflow-auto code-display-scroller scrollbar-on-dark text-sm transition-all max-h-[350px]" tabindex="0"`,
+      );
+    }
+    expect(page.body).toContain('class="alert alert-warning audit-disclaimer"');
     expect(favicon.headers["content-type"]).toContain("image/svg+xml");
     expect(favicon.rawPayload).toEqual(
       await readFile(new URL("../brand/logos/credimi_logo.svg", import.meta.url)),

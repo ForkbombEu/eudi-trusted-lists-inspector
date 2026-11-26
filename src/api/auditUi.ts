@@ -1,5 +1,9 @@
 import { chromeFooter, chromeHead, chromeTop, projectTitle } from "./chrome.js";
 
+/** Credimi's JSON and code output class contract (DESIGN.md §6). */
+const codeDisplayClass =
+  "shiki catppuccin-frappe p-4 w-full min-h-0 grow h-full overflow-auto code-display-scroller scrollbar-on-dark text-sm transition-all max-h-[350px]";
+
 /** A dependency-free browser client for the assessment API. */
 export function renderAuditUiHtml(): string {
   return `<!doctype html>
@@ -25,8 +29,8 @@ export function renderAuditUiHtml(): string {
             <div class="section-intro-heading"><h2 class="section-intro-title" id="audit-title">Run an audit</h2></div>
             <div class="section-intro-description"><p>Choose what to assess, then provide it by URL, local file, or pasted content.</p></div>
           </header>
-          <div class="alert alert-info audit-disclaimer" role="note">
-            <svg class="alert-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M12 16v-4" /><path d="M12 8h.01" /></svg>
+          <div class="alert alert-warning audit-disclaimer" role="note">
+            <svg class="alert-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /><path d="M12 9v4" /><path d="M12 17h.01" /></svg>
             <div><p class="alert-title">Technical evidence only</p><p class="alert-body">This tool reports implemented technical evidence. It is not a legal conformance decision or a production trust decision.</p></div>
           </div>
           <div class="tabs" role="tablist" aria-label="Input type">
@@ -86,9 +90,9 @@ export function renderAuditUiHtml(): string {
           <div id="findings-result" class="result-groups" role="tabpanel" aria-labelledby="findings-tab"></div>
           <div class="result-output" id="json-panel" role="tabpanel" aria-labelledby="json-tab" hidden>
             <button class="btn btn-sm btn-copy result-copy-button" id="copy-json" type="button" aria-label="Copy to clipboard"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg></button>
-            <pre id="json-result"></pre>
+            <pre id="json-result" class="${codeDisplayClass}" tabindex="0"></pre>
           </div>
-          <pre id="markdown-result" role="tabpanel" aria-labelledby="markdown-tab" hidden></pre>
+          <pre id="markdown-result" class="${codeDisplayClass}" tabindex="0" role="tabpanel" aria-labelledby="markdown-tab" hidden></pre>
         </div>
       </section>
     </main>

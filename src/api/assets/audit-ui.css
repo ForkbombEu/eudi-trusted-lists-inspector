@@ -256,15 +256,9 @@ main {
   background: var(--info);
 }
 
-#json-result,
-#markdown-result {
-  max-height: 680px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 /* JSON output: an icon-only copy control (DESIGN.md §11 copy button) sits in
-   the top-right corner, outside the scrolling text so it stays in place. */
+   the top-right corner, outside the scrolling code so it stays in place. The
+   code surface itself is the brand's Catppuccin Frappé scroller (DESIGN.md §6). */
 .result-output {
   position: relative;
 }
@@ -346,6 +340,17 @@ main {
   width: var(--space-12);
   height: var(--space-12);
   flex: 0 0 auto;
+}
+
+/* ForkBomb attribution sub-bar (DESIGN.md §8): only the company name links. */
+.footer-sub-bar a {
+  color: inherit;
+}
+
+.footer-sub-bar a:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
 }
 
 /*

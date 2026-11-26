@@ -38,7 +38,7 @@ export function chromeFooter(): string {
           <div class="footer-links"><div class="footer-col"><h5>Resources</h5><a href="/docs">API docs</a><a href="/openapi.yaml">OpenAPI</a><a href="${repositoryUrl}" target="_blank" rel="noopener noreferrer">Repository</a></div></div>
         </div>
       </div>
-      <div class="footer-sub-bar">Proudly developed by ForkBomb BV</div>
+      <div class="footer-sub-bar">Proudly developed by <a href="https://forkbomb.solutions/" target="_blank" rel="noopener">ForkBomb BV</a></div>
       <div class="credimi-extras-bar-footer"><div class="credimi-extras-bar-inner">This app is part of <strong>Credimi Extras</strong>. Automate all your EUDI testing with <a class="credimi-extras-wordmark-link" href="https://credimi.io" target="_blank" rel="noopener"><img class="credimi-extras-wordmark" src="/assets/credimi_logo-transp_white.svg" alt="Credimi" /></a></div></div>
     </footer>`;
 }

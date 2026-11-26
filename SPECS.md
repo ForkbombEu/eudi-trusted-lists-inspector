@@ -48,7 +48,7 @@ The web UI and the API documentation follow `DESIGN.md`, the Credimi Extras desi
 
 | Canonical asset | Runtime copy | SHA-256 |
 | --- | --- | --- |
-| `brand/style.css` | `src/api/assets/style.css` | `506f0677f9af501a475fa9bcf84eae9e52e8fb8870191855ad30dc2c319b53a4` |
+| `brand/style.css` | `src/api/assets/style.css` | `19fd0a90e1b06b95ae8866faa43b43fa489dbaf9925c3d790dfc5e89914be65b` |
 | `brand/logos/credimi_logo.svg` | `src/api/assets/credimi_logo.svg` | `031885760a9165e9d8d49eab45baca30ba5ed8dd1fbf0b4699fba2de5dc4feac` |
 | `brand/logos/credimi_logo_negative.svg` | `src/api/assets/credimi_logo_negative.svg` | `32df33f9f5ffa696d452e1f65f5d6738b920415c5114db4b010af1f997a8cb3a` |
 | `brand/logos/credimi_logo-transp.svg` | `src/api/assets/credimi_logo-transp.svg` | `8407a3ed0beddc137599f71498f1ca8e68766a2684dba80093ea25e17173eef7` |

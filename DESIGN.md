@@ -203,7 +203,7 @@ on a dark scrim.
 ## 5. Color
 
 Always reference the custom property, never inline a hex. Every token below is
-declared in `brand/style.css` — 102 of them, with no undefined `var()`
+declared in `brand/style.css` — 104 of them, with no undefined `var()`
 reference anywhere in the file.
 
 ### Primary — deep indigo
@@ -377,7 +377,24 @@ v2.4.1             ← .data
 1m 52s             ← sans
 ```
 
+### JSON and code output
+
+Render JSON and source output as a focusable Shiki Catppuccin Frappé `<pre>`,
+using Credimi's class contract:
+
+```html
+<pre class="shiki catppuccin-frappe p-4 w-full min-h-0 grow h-full overflow-auto code-display-scroller scrollbar-on-dark text-sm transition-all max-h-[350px]" tabindex="0"><code>…</code></pre>
+```
+
+`code-display-scroller` supplies the utility-class layout semantics in
+`brand/style.css`, so derived projects do not need Tailwind. It grows within a
+flex region, fills its available height, scrolls in both directions, and caps
+its visible height at 350px. Shiki provides syntax spans and the Catppuccin
+Frappé palette; the shared stylesheet provides the matching surface and dark
+scrollbar. Keep failures in alerts, not in the code output.
+
 ---
+
 
 ## 7. Spacing, radii, elevation
 
@@ -453,10 +470,12 @@ really needs to "lift" — usually it doesn't.
 - **Page side padding**: 24–32px on desktop, 16px on mobile.
 - **Topbar**: sticky, white, 1px hairline bottom border, no shadow, 56px tall
   (`--topbar-height`).
-- **Footer**: deep-indigo slab, full-bleed, with a `rgba(0,0,0,0.3)` overlay
-  bottom strip reading "Proudly developed by ForkBomb BV". The only sanctioned
-  use of translucency — the bottom banner strip in
-  [§13](#13-credimi-extras-cross-promotional-banner) rides on this same fill.
+- **Footer**: deep-indigo slab, full-bleed, with two distinct `rgba(0,0,0,0.3)`
+  bottom sub-bars. The first reads “Proudly developed by
+  [ForkBomb BV](https://forkbomb.solutions/)”; the company name is the only
+  link, opens in a new tab, and uses `rel="noopener"`. The second is the
+  Credimi Extras banner in [§13](#13-credimi-extras-cross-promotional-banner).
+  These are the only sanctioned uses of translucency.
 
 ### Topbar identity
 
@@ -670,6 +689,7 @@ same update so the two agree again.
 | Variant | Border | Text | Icon |
 |---|---|---|---|
 | **Success** | `#096D46` (`--success-border`) | `#096D46` | `check-check` |
+| **Warning** | `--warning-fg` | `--warning-fg` | `triangle-alert` |
 | **Destructive** | `#EF4343` (`--destructive`) | `#EF4343` | `triangle-alert` |
 | **Info** | `--brand-primary` | `--brand-primary` | `circle-info` |
 
@@ -983,18 +1003,23 @@ the page body. It uses the `--brand-secondary` background and `--brand-primary`
 text of the application's own palette, centred content, and an inline 16px
 `credimi_logo.svg` (the mark) before the sentence. The trailing word "Credimi" is the link.
 
-The bottom strip closes the existing footer, after any content already there,
-on a translucent dark fill over the footer's own brand background rather than a
-new colour. Its text is white at reduced opacity, and in place of the trailing
-word it inlines the `credimi_logo-transp_white.svg` wordmark at about 16px
-tall, with `alt="Credimi"`.
+The bottom strip closes the existing footer, after any content already there
+and after the separate ForkBomb attribution sub-bar defined in
+[§8](#8-layout--grid). It uses a translucent dark fill over the footer's own
+brand background rather than a new colour. Its text is white at reduced
+opacity, and in place of the trailing word it inlines the
+`credimi_logo-transp_white.svg` wordmark at about 16px tall, with
+`alt="Credimi"`.
 
-Both strips link to `https://credimi.io` in a new tab, with `rel="noopener"`.
-Neither strip is sticky, dismissible, or animated, and neither is clickable as
-a whole: only the trailing word or wordmark is an anchor, never the bar. The
-sentence must read on one line at desktop width and wrap rather than truncate
-at phone width, and the link must be keyboard reachable with a visible focus
-state.
+The two footer sub-bars remain visually and semantically distinct: the
+ForkBomb attribution comes first, and the Credimi Extras strip follows it.
+
+Both Credimi Extras strips link to `https://credimi.io` in a new tab, with
+`rel="noopener"`. Neither strip is sticky, dismissible, or animated, and
+neither is clickable as a whole: only the trailing word or wordmark is an
+anchor, never the bar. The sentence must read on one line at desktop width and
+wrap rather than truncate at phone width, and the link must be keyboard
+reachable with a visible focus state.
 
 Take colours from the tokens in `brand/style.css` rather than hardcoded
 values, and add the banner's rules to the application stylesheet that loads
@@ -1135,7 +1160,7 @@ The logo SVGs kept their bytes through the move, so their SHA-256 pins in
 ### Still required
 
 Run the undefined-custom-property lint that `AGENTS.md` requires. It passes on
-`brand/style.css` today — 102 tokens defined, zero undefined `var()` references
+`brand/style.css` today — 104 tokens defined, zero undefined `var()` references
 — and it is what keeps a future edit from silently dropping a declaration.
 
 ---
