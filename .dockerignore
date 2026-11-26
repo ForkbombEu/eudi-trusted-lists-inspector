@@ -1,0 +1,23 @@
+# Only package files, src/, openapi/ and schemas/ reach the image.
+.git
+.gitignore
+node_modules
+dist
+coverage
+artifacts
+audit-output
+tl-audit-output
+handoffs
+.worktrees
+.trail
+trail
+.claude
+.env
+.env.*
+!.env-example
+*.log
+test
+docs
+HITL
+directives
+scripts

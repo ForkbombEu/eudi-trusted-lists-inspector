@@ -19,6 +19,15 @@ npm run api
 
 The API listens on `http://127.0.0.1:3000` by default. Use `npm run dev:api` for source-mode development. Copy `.env-example` to `.env` to set `HOST`, `PORT`, `PUBLIC_BASE_URL`, CORS, and audit defaults.
 
+### Docker and Coolify
+
+```sh
+docker build -t eudi-trust-inspector .
+docker run --rm -p 3000:3000 eudi-trust-inspector
+```
+
+On Coolify, create an application from this repository with the **Dockerfile** build pack and set **Ports Exposes** to `3000`. Coolify picks up the image health check on `/healthz`. Set the variables from `.env-example` in the application's environment; `PUBLIC_BASE_URL` (for example `https://inspector.example.org`) is optional, since the OpenAPI server URL otherwise follows the proxy's `Host` and `X-Forwarded-Proto` headers.
+
 ## Quick GUI guide
 
 Every page opens with the Credimi Extras strip and a topbar linking Home, API docs (`/docs`), the raw OpenAPI document, and the repository. The homepage's indigo hero names the task; below it, **Run an audit** offers two tabs, **LoTL** and **TrustedList XML/JSON** (mouse or arrow keys). **Advanced options** sets the timeout, strict mode, JSON LoTE checks and, for LoTL audits, pointer fetching and concurrency. **Run audit** sends the request; a failure appears in a dismissible alert in the bottom-right corner.

@@ -42,6 +42,10 @@ Additional optional/manual reference workflows are exposed as `npm run reference
 
 Keep automated tests deterministic and use mocked network failures where applicable. Maintain focused coverage for input loading, LoTL pointers, artifact detection, XML and JSON/LoTE checks, WE BUILD and EUDI fixtures, certificate chains, report rendering, API routes, OpenAPI contracts, invalid input, and network failures.
 
+## Production and Docker execution
+
+`Dockerfile` builds a two-stage image on `node:24.13.0-bookworm-slim` (the `.mise.toml` Node version): the build stage runs `npm ci` and `npm run build`; the runtime stage installs production dependencies only, `xmlsec1` and `libxml2-utils` (the XML signature and XML Schema backends), and copies `dist/`, `openapi/`, and `schemas/`, which the server reads relative to `dist/`. It runs `node dist/api/server.js` as the unprivileged `node` user, listens on `0.0.0.0:3000`, and reports health from `/healthz` through a Node-based `HEALTHCHECK`. `.dockerignore` keeps the build context to package files, `src/`, `openapi/`, and `schemas/`. Runtime configuration is the environment variables in `.env-example`; behind a reverse proxy, `PUBLIC_BASE_URL` pins the OpenAPI server URL, otherwise it follows the `Host` and `X-Forwarded-Proto` headers.
+
 ## Design assets
 
 The web UI and the API documentation follow `DESIGN.md`, the Credimi Extras design specification vendored from [`ForkbombEu/credimi-extras-template`](https://github.com/ForkbombEu/credimi-extras-template). `brand/` holds the canonical assets; `src/api/assets/` holds their byte-identical runtime copies, served by Fastify under `/assets/` and copied to `dist/api/assets/` by `npm run build`. `fonts/` stays a sibling of `style.css` so its relative `@font-face` URLs resolve.
