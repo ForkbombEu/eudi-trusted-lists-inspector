@@ -6,7 +6,7 @@
 - ESM package (`"type": "module"`) built with TypeScript using `NodeNext` module and resolution settings, ES2022 target, strict type checking, and output in `dist/`.
 - npm is the package manager (`package-lock.json`).
 - The CLI entry point is `dist/cli.js` (`we-build-tl-audit`).
-- Fastify provides the HTTP API; its routes, schemas, OpenAPI serving, and UI are under `src/api/`. The OpenAPI UI uses Stoplight Elements.
+- Fastify provides the HTTP API; its routes, schemas, OpenAPI serving, and UI are under `src/api/`. The OpenAPI UI uses Stoplight Elements. The browser UI highlights its JSON and Markdown output with Shiki 4.6.0 (Catppuccin Frappé, JavaScript regex engine), loaded on first use from `esm.sh`; output larger than 300,000 characters, or any output when the CDN is unreachable, stays plain text on the same surface.
 - Key libraries include `@xmldom/xmldom`, `xpath`, `ajv`, `commander`, `yaml`, and `dotenv`.
 
 Use explicit TypeScript types for public report objects, API request/response bodies, and durable schemas. Avoid `any` in new public interfaces except at a justified compatibility boundary.
