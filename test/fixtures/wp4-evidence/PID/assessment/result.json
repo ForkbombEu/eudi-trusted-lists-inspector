@@ -1,0 +1,210 @@
+{
+  "result": {
+    "detected": { "format": "xml", "artifactKind": "xml_lote" },
+    "extracted": { "trustServiceProviderCount": 2, "serviceCount": 2 },
+    "ts119602": {
+      "conformanceLevel": "non_conformant",
+      "checks": [
+        {
+          "id": "xml_lote.structure.xml_binding",
+          "category": "structure",
+          "status": "pass",
+          "severity": "info",
+          "message": "synthetic binding pass",
+          "evidence": {
+            "binding": "scheme_explicit_xml",
+            "observedRootLocalName": "ListOfTrustedEntities",
+            "observedRootNamespace": "http://uri.etsi.org/019602/v1#"
+          }
+        },
+        {
+          "id": "ts119602.binding.xml_schema",
+          "category": "schema",
+          "status": "fail",
+          "severity": "critical",
+          "message": "synthetic schema failure",
+          "evidence": {
+            "schema": {
+              "sourcePath": "1960201_xml_schema/1960201_xsd_schema.xsd",
+              "sha256": "61def65d304ca5357d745f273c3db2efae8b00de8d857abbaba78725bf690d4e",
+              "sourceTag": "v1.1.1"
+            },
+            "diagnostics": [{ "message": "Element Name: length 0" }]
+          }
+        },
+        {
+          "id": "ts119602.structure.lote_tag",
+          "category": "structure",
+          "status": "fail",
+          "severity": "critical",
+          "message": "synthetic LOTETag failure",
+          "evidence": {
+            "present": true,
+            "validation": {
+              "outcome": "invalid",
+              "diagnostics": [{ "code": "uri.non_empty", "message": "empty" }]
+            }
+          }
+        },
+        {
+          "id": "ts119602.service.name",
+          "category": "services",
+          "status": "fail",
+          "severity": "critical",
+          "message": "synthetic service-name failure",
+          "evidence": {
+            "serviceCount": 2,
+            "invalidServiceCount": 2,
+            "blankNameCount": 2,
+            "nestedNameCount": 0
+          }
+        },
+        {
+          "id": "ts119602.service.digital_identity",
+          "category": "services",
+          "status": "pass",
+          "severity": "info",
+          "message": "synthetic identity pass",
+          "evidence": { "results": [{ "valid": true }], "valid": true }
+        },
+        {
+          "id": "ts119602.service.supply_points",
+          "category": "services",
+          "status": "not_applicable",
+          "severity": "info",
+          "message": "synthetic absent supply points",
+          "evidence": { "results": [] }
+        },
+        {
+          "id": "ts119602.entity.address",
+          "category": "structure",
+          "status": "fail",
+          "severity": "error",
+          "message": "synthetic address failure",
+          "evidence": {
+            "results": [
+              {
+                "invalidPostal": [{}],
+                "electronicUris": [{ "validation": { "outcome": "invalid" } }]
+              }
+            ]
+          }
+        },
+        {
+          "id": "ts119602.entity.first_information_uri_sharing",
+          "category": "structure",
+          "status": "warn",
+          "severity": "warning",
+          "message": "synthetic shared URI warning",
+          "evidence": { "sharedUriCount": 1, "affectedEntityCount": 2 }
+        },
+        {
+          "id": "ts119602.scheme.pointers.structure",
+          "category": "structure",
+          "status": "not_applicable",
+          "severity": "info",
+          "message": "synthetic absent pointers",
+          "evidence": {}
+        },
+        {
+          "id": "ts119602.profile.pid_providers.binding",
+          "category": "profile",
+          "status": "fail",
+          "severity": "critical",
+          "message": "synthetic binding failure",
+          "evidence": {
+            "annex": "D",
+            "observed": "scheme_explicit_xml",
+            "permitted": ["scheme_explicit_json"]
+          }
+        },
+        {
+          "id": "ts119602.profile.pid_providers.scheme_information",
+          "category": "profile",
+          "status": "fail",
+          "severity": "critical",
+          "message": "synthetic scheme-information failure",
+          "evidence": {
+            "informationUris": {
+              "observed": ["https://example.test/info"],
+              "minimum": 2,
+              "valid": false
+            },
+            "pointers": {
+              "observed": 0,
+              "expected": "self_pointer",
+              "valid": false
+            }
+          }
+        },
+        {
+          "id": "ts119602.profile.pid_providers.service",
+          "category": "profile",
+          "status": "fail",
+          "severity": "critical",
+          "message": "synthetic service failure",
+          "evidence": {
+            "results": [
+              {
+                "certificatePurpose": {
+                  "purpose": "service_output_signature_or_seal_verification",
+                  "valid": true,
+                  "observations": []
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "signature.present",
+          "category": "signature",
+          "status": "pass",
+          "severity": "info",
+          "message": "synthetic signature present"
+        },
+        {
+          "id": "signature.cryptographic_verification_result",
+          "category": "signature",
+          "status": "pass",
+          "severity": "info",
+          "message": "synthetic signature integrity pass",
+          "evidence": {
+            "backend": "xmlsec1",
+            "version": "xmlsec1 synthetic",
+            "output": { "stderr": "self-signed certificate\nOK" }
+          }
+        },
+        {
+          "id": "signature.signer_subject.country",
+          "category": "signature",
+          "status": "fail",
+          "severity": "error",
+          "message": "synthetic signer country mismatch",
+          "evidence": { "expected": ["EU"], "observed": ["NL"] }
+        },
+        {
+          "id": "signature.signer_trust",
+          "category": "signature",
+          "status": "not_checked",
+          "severity": "info",
+          "message": "synthetic signer trust not checked",
+          "evidence": { "signerFingerprintSha256": "synthetic-fingerprint" }
+        },
+        {
+          "id": "ts119602.profile.pid_providers.signature",
+          "category": "signature",
+          "status": "not_checked",
+          "severity": "info",
+          "message": "synthetic profile signature not checked"
+        },
+        {
+          "id": "ts119602.coverage.complete",
+          "category": "profile",
+          "status": "not_checked",
+          "severity": "info",
+          "message": "synthetic coverage incomplete"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "observationId": "20990101T000000Z",
+  "collectedAt": "2099-01-01T00:00:00Z",
+  "provenance": {
+    "tool": {
+      "name": "we-build-tl-audit",
+      "version": "0.0.0-test",
+      "revision": null,
+      "revisionSource": "unavailable"
+    },
+    "assessmentTime": "2099-01-01T00:00:05Z",
+    "standards": [
+      {
+        "id": "etsi_ts_119_602",
+        "standard": "ETSI TS 119 602",
+        "version": "1.1.1",
+        "documentUrl": "https://example.test/ts119602",
+        "profiles": [
+          "pid_providers",
+          "wallet_providers",
+          "wrpac_providers",
+          "wrprc_providers",
+          "pub_eaa_providers"
+        ],
+        "schemas": [
+          {
+            "binding": "xml",
+            "sourcePath": "1960201_xml_schema/1960201_xsd_schema.xsd",
+            "sourceRepository": "https://example.test/schemas",
+            "sourceTag": "v1.1.1",
+            "sourceCommit": "synthetic",
+            "sha256": "61def65d304ca5357d745f273c3db2efae8b00de8d857abbaba78725bf690d4e",
+            "bytes": 23663
+          }
+        ]
+      }
+    ]
+  },
+  "artifacts": [
+    {
+      "id": "PID",
+      "name": "PID",
+      "kind": "idunion_lote",
+      "profile": "pid_providers",
+      "url": "https://example.test/PID/tl.xml",
+      "requestedAt": "20990101T000000Z",
+      "fetchedAt": "2099-01-01T00:00:01Z",
+      "httpStatus": 200,
+      "contentType": "application/xml",
+      "timeoutMs": 1000,
+      "maxBytes": 1048576,
+      "artifactFile": "PID/artifact.xml",
+      "assessmentFile": "PID/assessment/result.json",
+      "sha256": "4963a8936718ffb4fb37755685cdaaf7f6e867a270311a855b16a0336ac46ca0",
+      "bytes": 139,
+      "status": "assessed"
+    },
+    {
+      "id": "CredimiPID",
+      "name": "CredimiPID",
+      "kind": "credimi_publisher",
+      "profile": "pid_providers",
+      "url": "https://example.test/credimi/lote.jades",
+      "requestedAt": "20990101T000000Z",
+      "fetchedAt": "2099-01-01T00:00:02Z",
+      "httpStatus": 200,
+      "contentType": "text/plain",
+      "timeoutMs": 1000,
+      "maxBytes": 1048576,
+      "artifactFile": "CredimiPID/artifact.jades",
+      "assessmentFile": "CredimiPID/assessment/result.json",
+      "sha256": "a9fe6ab86d6d0a2d74b91e1bb7010cfb4b17b65158b25fd3e03bf475ad05021f",
+      "bytes": 76,
+      "status": "assessed"
+    },
+    {
+      "id": "Missing",
+      "name": "Missing",
+      "kind": "idunion_lote",
+      "profile": "wallet_providers",
+      "url": "https://example.test/Missing/tl.xml",
+      "requestedAt": "20990101T000000Z",
+      "fetchedAt": "2099-01-01T00:00:03Z",
+      "httpStatus": null,
+      "contentType": "application/xml",
+      "timeoutMs": 1000,
+      "maxBytes": 1048576,
+      "artifactFile": "Missing/artifact.xml",
+      "assessmentFile": "Missing/assessment/result.json",
+      "sha256": null,
+      "bytes": 0,
+      "status": "fetch_failed"
+    }
+  ]
+}

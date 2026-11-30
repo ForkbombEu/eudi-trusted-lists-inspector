@@ -93,11 +93,24 @@ The command refuses to overwrite an existing timestamp directory, fetches each
 endpoint through `curl` with an explicit timeout and size bound, and stores the
 raw bytes, response headers, SHA-256, fetch metadata, and a local Inspector
 report under `artifacts/reference-smoke/ts119602-idunion/<timestamp>/`.
+It also fetches the two ordinary Credimi PID and Wallet `.jades` artifacts and
+records build identity, assessment time and pinned JSON/XML schema hashes in
+`manifest.json` and each saved assessment. It then regenerates
+`docs/wp4-idunion-technical-report.md` and
+`docs/wp4-idunion-evidence-index.json`, which map every fresh status and count
+to a saved result and raw-file hash. Regenerate those files offline with:
+
+```sh
+npm run wp4-report -- --evidence artifacts/reference-smoke/ts119602-idunion/<timestamp>
+```
+
 The saved lists are assessed as local files, so the normal test suite never
 depends on the live responses. The historical service counts (PID 14, Wallet
 25, WRPAC 12, WRPRC 4, PubEAA 17) describe the 30 November 2026 snapshot; they
 are not fixed assertions for later runs. A live observation that predates this
-procedure is not relabelled as a fresh result.
+procedure is not relabelled as a fresh result. The report states that the
+deployed Inspector revision is unknown and that DSS was not run; raw bodies
+remain ignored.
 
 ## Review checklist
 

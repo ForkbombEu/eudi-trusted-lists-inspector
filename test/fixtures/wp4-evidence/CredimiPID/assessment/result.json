@@ -1,0 +1,105 @@
+{
+  "result": {
+    "detected": { "format": "jws", "artifactKind": "json_lote" },
+    "extracted": { "trustServiceProviderCount": 1, "serviceCount": 1 },
+    "ts119602": {
+      "conformanceLevel": "non_conformant",
+      "checks": [
+        {
+          "id": "json_lote.signature.jades_compact_serialization",
+          "category": "signature",
+          "status": "pass",
+          "severity": "info",
+          "message": "synthetic compact JAdES",
+          "evidence": { "errors": [], "detachedPayload": false }
+        },
+        {
+          "id": "json_lote.signature.jades_cryptographic_verification_result",
+          "category": "signature",
+          "status": "pass",
+          "severity": "info",
+          "message": "synthetic JAdES integrity pass",
+          "evidence": { "algorithm": "ES256", "signingInputBytes": 100, "signatureBytes": 64 }
+        },
+        {
+          "id": "json_lote.signature.jades_signer_trust",
+          "category": "signature",
+          "status": "not_checked",
+          "severity": "info",
+          "message": "synthetic signer trust not checked",
+          "evidence": { "signerFingerprintSha256": "synthetic-fingerprint" }
+        },
+        {
+          "id": "ts119602.profile.pid_providers.binding",
+          "category": "profile",
+          "status": "pass",
+          "severity": "info",
+          "message": "synthetic JSON binding pass",
+          "evidence": {
+            "annex": "D",
+            "observed": "scheme_explicit_json",
+            "permitted": ["scheme_explicit_json"]
+          }
+        },
+        {
+          "id": "ts119602.profile.pid_providers.scheme_information",
+          "category": "profile",
+          "status": "pass",
+          "severity": "info",
+          "message": "synthetic scheme information pass",
+          "evidence": {
+            "informationUris": { "observed": ["https://example.test/info", "https://example.test/info2"], "minimum": 2, "valid": true }
+          }
+        },
+        {
+          "id": "ts119602.profile.pid_providers.service",
+          "category": "profile",
+          "status": "inconclusive",
+          "severity": "warning",
+          "message": "synthetic certificate purpose inconclusive",
+          "evidence": {
+            "results": [
+              {
+                "certificatePurpose": {
+                  "purpose": "service_output_signature_or_seal_verification",
+                  "outcome": "inconclusive",
+                  "valid": false,
+                  "certificatePolicies": "not_checked_no_profile_specific_policy_oid_is_defined_by_annex",
+                  "observations": [
+                    {
+                      "subject": "CN=pid-ca.example.test",
+                      "ca": true,
+                      "keyUsage": ["keyCertSign", "crlSign"],
+                      "requiredUsages": ["digitalSignature", "nonRepudiation"],
+                      "basicConstraintsValid": true,
+                      "keyUsageValid": false,
+                      "role": "issuing_ca",
+                      "roleBasis": "key_cert_sign_with_ca",
+                      "outcome": "insufficient_evidence",
+                      "reason": "synthetic possible certification path not established by the artifact",
+                      "valid": false
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "ts119602.profile.pid_providers.signature",
+          "category": "signature",
+          "status": "pass",
+          "severity": "info",
+          "message": "synthetic profile signature pass"
+        },
+        {
+          "id": "ts119602.coverage.complete",
+          "category": "profile",
+          "status": "not_checked",
+          "severity": "info",
+          "message": "synthetic coverage incomplete"
+        }
+      ]
+    }
+  }
+}

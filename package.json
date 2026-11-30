@@ -22,7 +22,8 @@
     "eudi-ri-tlp-fixture-readiness": "scripts/optional/eudi-ri-tlp-fixture-readiness.sh",
     "reference-smoke-run": "scripts/optional/run-reference-smoke.sh",
     "package-reference-smoke": "scripts/optional/package-reference-smoke.sh",
-    "ts119602-idunion-recheck": "scripts/optional/idunion-lote-recheck.sh"
+    "ts119602-idunion-recheck": "scripts/optional/idunion-lote-recheck.sh",
+    "wp4-report": "node dist/report/wp4ReportCli.js"
   },
   "engines": {
     "node": ">=20"

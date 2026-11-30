@@ -1,0 +1,3039 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-11-30T15:02:36.595Z",
+  "observation": {
+    "id": "20261130T150154Z",
+    "collectedAt": "2026-11-30T15:01:54Z",
+    "manifestPath": "artifacts/reference-smoke/ts119602-idunion/20261130T150154Z/manifest.json",
+    "manifestSha256": "83240f49c7c741a18c86b514320fab13746c00d79ea354924d364a9511830950"
+  },
+  "provenance": {
+    "status": "recorded",
+    "tool": {
+      "name": "we-build-tl-audit",
+      "version": "0.1.0",
+      "revision": null,
+      "revisionSource": "unavailable"
+    },
+    "assessmentTime": "2026-11-30T15:01:57.402Z",
+    "standards": [
+      {
+        "id": "etsi_ts_119_612",
+        "standard": "ETSI TS 119 612",
+        "documentUrl": "https://www.etsi.org/deliver/etsi_TS/119600_119699/119612/02.04.01_60/ts_119612v020401p.pdf",
+        "profiles": [
+          "eudiRiTs119612",
+          "weBuildTs119612"
+        ],
+        "version": "2.4.1",
+        "schemas": [
+          {
+            "binding": "xml",
+            "sourcePath": "19612_xsd.xsd",
+            "sourceRepository": "https://forge.etsi.org/rep/esi/x19_612_trusted_lists",
+            "sourceTag": "v2.4.1",
+            "sourceCommit": "812fe781d37ead5b0ad562f2874ef5f67fc3a4dd",
+            "sha256": "0cb6ac0e96f9600934d216513f21e4cc5b41f8c8c28a8e42102a8135b24df3e1",
+            "bytes": 26644
+          }
+        ]
+      },
+      {
+        "id": "etsi_ts_119_602",
+        "standard": "ETSI TS 119 602",
+        "documentUrl": "https://www.etsi.org/deliver/etsi_TS/119600_119699/119602/01.01.01_60/ts_119602v010101p.pdf",
+        "profiles": [
+          "pid_providers",
+          "wallet_providers",
+          "wrpac_providers",
+          "wrprc_providers",
+          "pub_eaa_providers",
+          "registrars_and_registers"
+        ],
+        "version": "1.1.1",
+        "schemas": [
+          {
+            "binding": "json",
+            "sourcePath": "1960201_json_schema/1960201_json_schema.json",
+            "sourceRepository": "https://forge.etsi.org/rep/esi/x19_60201_lists_of_trusted_entities",
+            "sourceTag": "v1.1.1",
+            "sourceCommit": "e84f427f0cde99513b574ef4b5a155ac4a38eab6",
+            "sha256": "f16d60477359b936cefe0c74d5f1c598e3346daf84a6bad1846c712381ca36b4",
+            "bytes": 16734
+          },
+          {
+            "binding": "xml",
+            "sourcePath": "1960201_xml_schema/1960201_xsd_schema.xsd",
+            "sourceRepository": "https://forge.etsi.org/rep/esi/x19_60201_lists_of_trusted_entities",
+            "sourceTag": "v1.1.1",
+            "sourceCommit": "e84f427f0cde99513b574ef4b5a155ac4a38eab6",
+            "sha256": "61def65d304ca5357d745f273c3db2efae8b00de8d857abbaba78725bf690d4e",
+            "bytes": 23663
+          }
+        ]
+      }
+    ],
+    "deployedBuildRevision": "unknown",
+    "deployedBuildNote": "The deployed trust-inspector.credimi.io build was not identified. Its earlier /health response exposed only version 0.1.0, so no source revision is reported as a deployed identity."
+  },
+  "claims": {
+    "completeConformance": false,
+    "authorisedTrust": false,
+    "dssExecuted": false,
+    "notes": [
+      "Parser, schema and signature success do not establish complete normative conformance.",
+      "A valid signature does not establish signer trust, certificate-chain trust or authorisation.",
+      "DSS conclusions are attributed only; DSS was not run or rerun here.",
+      "Locally modified controls are not IDunion artifacts and are not evidence about IDunion."
+    ]
+  },
+  "artifacts": [
+    {
+      "id": "PID",
+      "kind": "idunion_lote",
+      "profile": "pid_providers",
+      "url": "https://tl-api.dev.idunion.info/api/v1/xPnOSuTc/etsi/tl.xml",
+      "fetchedAt": "2026-11-30T15:01:56Z",
+      "httpStatus": 200,
+      "artifactPath": "PID/artifact.xml",
+      "artifactSha256": "cb0f4dc74265434d57427eb31811ad8507a89d497912c93ed19e628c93035f45",
+      "recordedArtifactSha256": "cb0f4dc74265434d57427eb31811ad8507a89d497912c93ed19e628c93035f45",
+      "artifactSha256Verified": true,
+      "bytes": 43720,
+      "resultPath": "PID/assessment/result.json",
+      "resultSha256": "b7d5326b33f2c66776eeacc6fcf1c289fa8a44ec47bb1db1792e603718d8ac02",
+      "assessmentStatus": "assessed",
+      "conformanceLevel": "non_conformant",
+      "serviceCount": 14
+    },
+    {
+      "id": "Wallet",
+      "kind": "idunion_lote",
+      "profile": "wallet_providers",
+      "url": "https://tl-api.dev.idunion.info/api/v1/8djrdSZa/etsi/tl.xml",
+      "fetchedAt": "2026-11-30T15:01:57Z",
+      "httpStatus": 200,
+      "artifactPath": "Wallet/artifact.xml",
+      "artifactSha256": "939a5eb35ddaf8646954e376129d614610160bc2055dc919d0e88cadd0109fce",
+      "recordedArtifactSha256": "939a5eb35ddaf8646954e376129d614610160bc2055dc919d0e88cadd0109fce",
+      "artifactSha256Verified": true,
+      "bytes": 85256,
+      "resultPath": "Wallet/assessment/result.json",
+      "resultSha256": "4c89a4b46d49572301066a176ea0b425af124e60d7c5a588f4e312b2b73f1f5c",
+      "assessmentStatus": "assessed",
+      "conformanceLevel": "non_conformant",
+      "serviceCount": 25
+    },
+    {
+      "id": "WRPAC",
+      "kind": "idunion_lote",
+      "profile": "wrpac_providers",
+      "url": "https://tl-api.dev.idunion.info/api/v1/JZbSJAnT/etsi/tl.xml",
+      "fetchedAt": "2026-11-30T15:01:57Z",
+      "httpStatus": 200,
+      "artifactPath": "WRPAC/artifact.xml",
+      "artifactSha256": "fe352b9a5827ec2831c35e41b80511c644f24bd532c003100724a01314819f63",
+      "recordedArtifactSha256": "fe352b9a5827ec2831c35e41b80511c644f24bd532c003100724a01314819f63",
+      "artifactSha256Verified": true,
+      "bytes": 37831,
+      "resultPath": "WRPAC/assessment/result.json",
+      "resultSha256": "74bf2f0dd93ac250afe4de4b5b680aa3b6588c70b214537fcedae2cd02eea1e8",
+      "assessmentStatus": "assessed",
+      "conformanceLevel": "non_conformant",
+      "serviceCount": 11
+    },
+    {
+      "id": "WRPRC",
+      "kind": "idunion_lote",
+      "profile": "wrprc_providers",
+      "url": "https://tl-api.dev.idunion.info/api/v1/DblnEVuf/etsi/tl.xml",
+      "fetchedAt": "2026-11-30T15:01:58Z",
+      "httpStatus": 200,
+      "artifactPath": "WRPRC/artifact.xml",
+      "artifactSha256": "bb442dff532dc6eddadfdf06b99adefbda3d29dea2c4a812239b732f0db617c5",
+      "recordedArtifactSha256": "bb442dff532dc6eddadfdf06b99adefbda3d29dea2c4a812239b732f0db617c5",
+      "artifactSha256Verified": true,
+      "bytes": 17324,
+      "resultPath": "WRPRC/assessment/result.json",
+      "resultSha256": "24909793d49f17be1e13202c03c98ed640a06817ee2a7060b6ad7595ccedac6b",
+      "assessmentStatus": "assessed",
+      "conformanceLevel": "non_conformant",
+      "serviceCount": 4
+    },
+    {
+      "id": "PubEAA",
+      "kind": "idunion_lote",
+      "profile": "pub_eaa_providers",
+      "url": "https://tl-api.dev.idunion.info/api/v1/OsVKoh6j/etsi/tl.xml",
+      "fetchedAt": "2026-11-30T15:01:58Z",
+      "httpStatus": 200,
+      "artifactPath": "PubEAA/artifact.xml",
+      "artifactSha256": "43f9aa46c35933b59360fc4fcd8589e2c32fd129410e044ef8efddd74942184d",
+      "recordedArtifactSha256": "43f9aa46c35933b59360fc4fcd8589e2c32fd129410e044ef8efddd74942184d",
+      "artifactSha256Verified": true,
+      "bytes": 56542,
+      "resultPath": "PubEAA/assessment/result.json",
+      "resultSha256": "83d469350eee0172c00329e7d68957d4e8be16bcc58ce84955d32c312a344d6d",
+      "assessmentStatus": "assessed",
+      "conformanceLevel": "non_conformant",
+      "serviceCount": 17
+    },
+    {
+      "id": "CredimiPID",
+      "kind": "credimi_publisher",
+      "profile": "pid_providers",
+      "url": "https://lote.credimi.io/lists/eu_credimi_pid_trust_registry_infrastructur/latest/lote.jades",
+      "fetchedAt": "2026-11-30T15:01:59Z",
+      "httpStatus": 200,
+      "artifactPath": "CredimiPID/artifact.jades",
+      "artifactSha256": "792b3e88c514d6bc42190881524684361874a35178d8767eda746df0c5e7ad11",
+      "recordedArtifactSha256": "792b3e88c514d6bc42190881524684361874a35178d8767eda746df0c5e7ad11",
+      "artifactSha256Verified": true,
+      "bytes": 7678,
+      "resultPath": "CredimiPID/assessment/result.json",
+      "resultSha256": "72275a82c8be777b75cb4046e4fcc7687a56a56fd6e8ef5973ebb22f64c4c95f",
+      "assessmentStatus": "assessed",
+      "conformanceLevel": "inconclusive",
+      "serviceCount": null
+    },
+    {
+      "id": "CredimiWallet",
+      "kind": "credimi_publisher",
+      "profile": "wallet_providers",
+      "url": "https://lote.credimi.io/lists/eu_credimi_wallet_trust_registry_infrastruc/latest/lote.jades",
+      "fetchedAt": "2026-11-30T15:01:59Z",
+      "httpStatus": 200,
+      "artifactPath": "CredimiWallet/artifact.jades",
+      "artifactSha256": "5be464d2e7310176cf4b6e2f79f9b0e29fec696d7f0807ac575708f3343fc57a",
+      "recordedArtifactSha256": "5be464d2e7310176cf4b6e2f79f9b0e29fec696d7f0807ac575708f3343fc57a",
+      "artifactSha256Verified": true,
+      "bytes": 10458,
+      "resultPath": "CredimiWallet/assessment/result.json",
+      "resultSha256": "90bce87f5d1e4c2902c274f3a61c4940f0decec09321522bb3f26c1a6e88ad39",
+      "assessmentStatus": "assessed",
+      "conformanceLevel": "not_checked",
+      "serviceCount": null
+    }
+  ],
+  "findings": [
+    {
+      "id": "PID:xml_lote.structure.xml_binding",
+      "section": "structure_schema_profile",
+      "subject": "PID / pid_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "xml_lote.structure.xml_binding",
+      "observedStatus": "pass",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "PID/artifact.xml",
+        "artifactSha256": "cb0f4dc74265434d57427eb31811ad8507a89d497912c93ed19e628c93035f45",
+        "recordedArtifactSha256": "cb0f4dc74265434d57427eb31811ad8507a89d497912c93ed19e628c93035f45",
+        "artifactSha256Verified": true,
+        "resultPath": "PID/assessment/result.json",
+        "resultSha256": "b7d5326b33f2c66776eeacc6fcf1c289fa8a44ec47bb1db1792e603718d8ac02",
+        "evidencePath": "result.ts119602.checks[xml_lote.structure.xml_binding]",
+        "details": {
+          "binding": "etsi_ts_119_602_v1_1_1",
+          "observedRootLocalName": "ListOfTrustedEntities",
+          "observedRootNamespace": "http://uri.etsi.org/019602/v1#"
+        }
+      },
+      "limitation": "The rule observes the root element and namespace. A warning can reflect a WE BUILD compatibility mode rather than normative conformance."
+    },
+    {
+      "id": "PID:ts119602.binding.xml_schema",
+      "section": "structure_schema_profile",
+      "subject": "PID / pid_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.binding.xml_schema",
+      "observedStatus": "fail",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "PID/artifact.xml",
+        "artifactSha256": "cb0f4dc74265434d57427eb31811ad8507a89d497912c93ed19e628c93035f45",
+        "recordedArtifactSha256": "cb0f4dc74265434d57427eb31811ad8507a89d497912c93ed19e628c93035f45",
+        "artifactSha256Verified": true,
+        "resultPath": "PID/assessment/result.json",
+        "resultSha256": "b7d5326b33f2c66776eeacc6fcf1c289fa8a44ec47bb1db1792e603718d8ac02",
+        "evidencePath": "result.ts119602.checks[ts119602.binding.xml_schema]",
+        "details": {
+          "schemaSourcePath": "1960201_xml_schema/1960201_xsd_schema.xsd",
+          "schemaSha256": "61def65d304ca5357d745f273c3db2efae8b00de8d857abbaba78725bf690d4e",
+          "schemaSourceTag": "v1.1.1",
+          "diagnosticCount": 27,
+          "diagnostics": [
+            "element StreetAddress: Schemas validity error : Element '{http://uri.etsi.org/019602/v1#}StreetAddress': [facet 'minLength'] The value has a length of '0'; this underruns the allowed minimum length of '1'.",
+            "element Name: Schemas validity error : Element '{http://uri.etsi.org/019602/v1#}Name': [facet 'minLength'] The value has a length of '0'; this underruns the allowed minimum length of '1'.",
+            "element Name: Schemas validity error : Element '{http://uri.etsi.org/019602/v1#}Name': [facet 'minLength'] The value has a length of '0'; this underruns the allowed minimum length of '1'.",
+            "element StreetAddress: Schemas validity error : Element '{http://uri.etsi.org/019602/v1#}StreetAddress': [facet 'minLength'] The value has a length of '0'; this underruns the allowed minimum length of '1'.",
+            "element Name: Schemas validity error : Element '{http://uri.etsi.org/019602/v1#}Name': [facet 'minLength'] The value has a length of '0'; this underruns the allowed minimum length of '1'."
+          ]
+        }
+      },
+      "limitation": "Schema validity is separate from profile conformance and from signature verification; document text can prevail over a schema diagnostic."
+    },
+    {
+      "id": "PID:ts119602.structure.lote_tag",
+      "section": "structure_schema_profile",
+      "subject": "PID / pid_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.structure.lote_tag",
+      "observedStatus": "fail",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "PID/artifact.xml",
+        "artifactSha256": "cb0f4dc74265434d57427eb31811ad8507a89d497912c93ed19e628c93035f45",
+        "recordedArtifactSha256": "cb0f4dc74265434d57427eb31811ad8507a89d497912c93ed19e628c93035f45",
+        "artifactSha256Verified": true,
+        "resultPath": "PID/assessment/result.json",
+        "resultSha256": "b7d5326b33f2c66776eeacc6fcf1c289fa8a44ec47bb1db1792e603718d8ac02",
+        "evidencePath": "result.ts119602.checks[ts119602.structure.lote_tag]",
+        "details": {
+          "present": true,
+          "outcome": "invalid",
+          "diagnostics": [
+            "uri.non_empty"
+          ]
+        }
+      },
+      "limitation": "The rule checks presence and absolute-URI syntax of LOTETag, not the registration authority."
+    },
+    {
+      "id": "PID:ts119602.service.name",
+      "section": "structure_schema_profile",
+      "subject": "PID / pid_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.service.name",
+      "observedStatus": "fail",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "PID/artifact.xml",
+        "artifactSha256": "cb0f4dc74265434d57427eb31811ad8507a89d497912c93ed19e628c93035f45",
+        "recordedArtifactSha256": "cb0f4dc74265434d57427eb31811ad8507a89d497912c93ed19e628c93035f45",
+        "artifactSha256Verified": true,
+        "resultPath": "PID/assessment/result.json",
+        "resultSha256": "b7d5326b33f2c66776eeacc6fcf1c289fa8a44ec47bb1db1792e603718d8ac02",
+        "evidencePath": "result.ts119602.checks[ts119602.service.name]",
+        "details": {
+          "serviceCount": 14,
+          "invalidServiceCount": 14,
+          "blankNameCount": 14,
+          "nestedNameCount": 0
+        }
+      },
+      "limitation": "The rule detects blank and incorrectly nested ServiceName content. It does not judge whether the remaining name is accurate."
+    },
+    {
+      "id": "PID:ts119602.service.digital_identity",
+      "section": "structure_schema_profile",
+      "subject": "PID / pid_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.service.digital_identity",
+      "observedStatus": "pass",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "PID/artifact.xml",
+        "artifactSha256": "cb0f4dc74265434d57427eb31811ad8507a89d497912c93ed19e628c93035f45",
+        "recordedArtifactSha256": "cb0f4dc74265434d57427eb31811ad8507a89d497912c93ed19e628c93035f45",
+        "artifactSha256Verified": true,
+        "resultPath": "PID/assessment/result.json",
+        "resultSha256": "b7d5326b33f2c66776eeacc6fcf1c289fa8a44ec47bb1db1792e603718d8ac02",
+        "evidencePath": "result.ts119602.checks[ts119602.service.digital_identity]",
+        "details": {
+          "resultCount": 14
+        }
+      },
+      "limitation": "The rule fails empty X509SubjectName or X509SKI values beside a parseable certificate (offline regression test). It does not establish certificate trust or issuer authority."
+    },
+    {
+      "id": "PID:ts119602.service.supply_points",
+      "section": "structure_schema_profile",
+      "subject": "PID / pid_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.service.supply_points",
+      "observedStatus": "not_applicable",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "PID/artifact.xml",
+        "artifactSha256": "cb0f4dc74265434d57427eb31811ad8507a89d497912c93ed19e628c93035f45",
+        "recordedArtifactSha256": "cb0f4dc74265434d57427eb31811ad8507a89d497912c93ed19e628c93035f45",
+        "artifactSha256Verified": true,
+        "resultPath": "PID/assessment/result.json",
+        "resultSha256": "b7d5326b33f2c66776eeacc6fcf1c289fa8a44ec47bb1db1792e603718d8ac02",
+        "evidencePath": "result.ts119602.checks[ts119602.service.supply_points]",
+        "details": {
+          "resultCount": 0,
+          "citation": "ETSI TS 119 602 V1.1.1 clause 6.6.7"
+        }
+      },
+      "limitation": "The rule fails an empty ServiceSupplyPoint (offline regression test). An absent container is reported not_applicable."
+    },
+    {
+      "id": "PID:ts119602.entity.address",
+      "section": "structure_schema_profile",
+      "subject": "PID / pid_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.entity.address",
+      "observedStatus": "fail",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "PID/artifact.xml",
+        "artifactSha256": "cb0f4dc74265434d57427eb31811ad8507a89d497912c93ed19e628c93035f45",
+        "recordedArtifactSha256": "cb0f4dc74265434d57427eb31811ad8507a89d497912c93ed19e628c93035f45",
+        "artifactSha256Verified": true,
+        "resultPath": "PID/assessment/result.json",
+        "resultSha256": "b7d5326b33f2c66776eeacc6fcf1c289fa8a44ec47bb1db1792e603718d8ac02",
+        "evidencePath": "result.ts119602.checks[ts119602.entity.address]",
+        "details": {
+          "entityResultCount": 14,
+          "invalidPostalCount": 9,
+          "invalidElectronicUriCount": 1
+        }
+      },
+      "limitation": "The rule applies local postal/electronic address checks. It is not a complete TS 119 602 profile conclusion."
+    },
+    {
+      "id": "PID:ts119602.entity.first_information_uri_sharing",
+      "section": "structure_schema_profile",
+      "subject": "PID / pid_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.entity.first_information_uri_sharing",
+      "observedStatus": "warn",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "PID/artifact.xml",
+        "artifactSha256": "cb0f4dc74265434d57427eb31811ad8507a89d497912c93ed19e628c93035f45",
+        "recordedArtifactSha256": "cb0f4dc74265434d57427eb31811ad8507a89d497912c93ed19e628c93035f45",
+        "artifactSha256Verified": true,
+        "resultPath": "PID/assessment/result.json",
+        "resultSha256": "b7d5326b33f2c66776eeacc6fcf1c289fa8a44ec47bb1db1792e603718d8ac02",
+        "evidencePath": "result.ts119602.checks[ts119602.entity.first_information_uri_sharing]",
+        "details": {
+          "sharedUriCount": 2,
+          "affectedEntityCount": 4
+        }
+      },
+      "limitation": "The warning is an interoperability observation about a shared first TEInformationURI. It is not a normative uniqueness requirement."
+    },
+    {
+      "id": "PID:ts119602.scheme.pointers.structure",
+      "section": "structure_schema_profile",
+      "subject": "PID / pid_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.scheme.pointers.structure",
+      "observedStatus": "not_applicable",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "PID/artifact.xml",
+        "artifactSha256": "cb0f4dc74265434d57427eb31811ad8507a89d497912c93ed19e628c93035f45",
+        "recordedArtifactSha256": "cb0f4dc74265434d57427eb31811ad8507a89d497912c93ed19e628c93035f45",
+        "artifactSha256Verified": true,
+        "resultPath": "PID/assessment/result.json",
+        "resultSha256": "b7d5326b33f2c66776eeacc6fcf1c289fa8a44ec47bb1db1792e603718d8ac02",
+        "evidencePath": "result.ts119602.checks[ts119602.scheme.pointers.structure]"
+      },
+      "limitation": "An absent pointer container is reported not_applicable; profile-specific pointer expectations are separate."
+    },
+    {
+      "id": "PID:ts119602.profile.pid_providers.binding",
+      "section": "structure_schema_profile",
+      "subject": "PID / pid_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.profile.pid_providers.binding",
+      "observedStatus": "fail",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "PID/artifact.xml",
+        "artifactSha256": "cb0f4dc74265434d57427eb31811ad8507a89d497912c93ed19e628c93035f45",
+        "recordedArtifactSha256": "cb0f4dc74265434d57427eb31811ad8507a89d497912c93ed19e628c93035f45",
+        "artifactSha256Verified": true,
+        "resultPath": "PID/assessment/result.json",
+        "resultSha256": "b7d5326b33f2c66776eeacc6fcf1c289fa8a44ec47bb1db1792e603718d8ac02",
+        "evidencePath": "result.ts119602.checks[ts119602.profile.pid_providers.binding]",
+        "details": {
+          "observed": "scheme_explicit_xml",
+          "permitted": [
+            "scheme_explicit_json"
+          ],
+          "annex": "D"
+        }
+      },
+      "limitation": "Annex D-G permit only the scheme-explicit JSON binding. Annex H permits XML. A schema-valid XML artifact does not satisfy Annex D-G."
+    },
+    {
+      "id": "PID:ts119602.profile.pid_providers.scheme_information",
+      "section": "structure_schema_profile",
+      "subject": "PID / pid_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.profile.pid_providers.scheme_information",
+      "observedStatus": "fail",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "PID/artifact.xml",
+        "artifactSha256": "cb0f4dc74265434d57427eb31811ad8507a89d497912c93ed19e628c93035f45",
+        "recordedArtifactSha256": "cb0f4dc74265434d57427eb31811ad8507a89d497912c93ed19e628c93035f45",
+        "artifactSha256Verified": true,
+        "resultPath": "PID/assessment/result.json",
+        "resultSha256": "b7d5326b33f2c66776eeacc6fcf1c289fa8a44ec47bb1db1792e603718d8ac02",
+        "evidencePath": "result.ts119602.checks[ts119602.profile.pid_providers.scheme_information]",
+        "details": {
+          "informationUrisValid": false,
+          "informationUriMinimum": 2,
+          "pointerCount": 0,
+          "pointerExpectation": "self_pointer",
+          "pointerValid": false
+        }
+      },
+      "limitation": "The rule evaluates a locally decidable subset of the annex scheme-information rules. It is not a complete profile verdict."
+    },
+    {
+      "id": "PID:ts119602.profile.pid_providers.service",
+      "section": "structure_schema_profile",
+      "subject": "PID / pid_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.profile.pid_providers.service",
+      "observedStatus": "fail",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "PID/artifact.xml",
+        "artifactSha256": "cb0f4dc74265434d57427eb31811ad8507a89d497912c93ed19e628c93035f45",
+        "recordedArtifactSha256": "cb0f4dc74265434d57427eb31811ad8507a89d497912c93ed19e628c93035f45",
+        "artifactSha256Verified": true,
+        "resultPath": "PID/assessment/result.json",
+        "resultSha256": "b7d5326b33f2c66776eeacc6fcf1c289fa8a44ec47bb1db1792e603718d8ac02",
+        "evidencePath": "result.ts119602.checks[ts119602.profile.pid_providers.service]",
+        "details": {
+          "serviceResultCount": 14
+        }
+      },
+      "limitation": "The rule evaluates a locally decidable subset of service and history rules. Certificate-purpose policy is local Inspector policy."
+    },
+    {
+      "id": "PID:signature.present",
+      "section": "cryptographic_verification",
+      "subject": "PID / pid_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "signature.present",
+      "observedStatus": "pass",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "PID/artifact.xml",
+        "artifactSha256": "cb0f4dc74265434d57427eb31811ad8507a89d497912c93ed19e628c93035f45",
+        "recordedArtifactSha256": "cb0f4dc74265434d57427eb31811ad8507a89d497912c93ed19e628c93035f45",
+        "artifactSha256Verified": true,
+        "resultPath": "PID/assessment/result.json",
+        "resultSha256": "b7d5326b33f2c66776eeacc6fcf1c289fa8a44ec47bb1db1792e603718d8ac02",
+        "evidencePath": "result.ts119602.checks[signature.present]"
+      },
+      "limitation": "Presence of a signature is not cryptographic validity and is not signer trust."
+    },
+    {
+      "id": "PID:signature.cryptographic_verification_result",
+      "section": "cryptographic_verification",
+      "subject": "PID / pid_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "signature.cryptographic_verification_result",
+      "observedStatus": "pass",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "PID/artifact.xml",
+        "artifactSha256": "cb0f4dc74265434d57427eb31811ad8507a89d497912c93ed19e628c93035f45",
+        "recordedArtifactSha256": "cb0f4dc74265434d57427eb31811ad8507a89d497912c93ed19e628c93035f45",
+        "artifactSha256Verified": true,
+        "resultPath": "PID/assessment/result.json",
+        "resultSha256": "b7d5326b33f2c66776eeacc6fcf1c289fa8a44ec47bb1db1792e603718d8ac02",
+        "evidencePath": "result.ts119602.checks[signature.cryptographic_verification_result]",
+        "details": {
+          "backend": "xmlsec1",
+          "version": "xmlsec1 1.2.39 (openssl)",
+          "certificateVerificationSelfSigned": true,
+          "certificateVerificationFailed": true
+        }
+      },
+      "limitation": "The result covers signature integrity over the signed bytes. It does not establish signer trust, authorisation, or certificate-chain validity."
+    },
+    {
+      "id": "PID:signature.signer_subject.country",
+      "section": "cryptographic_verification",
+      "subject": "PID / pid_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "signature.signer_subject.country",
+      "observedStatus": "fail",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "PID/artifact.xml",
+        "artifactSha256": "cb0f4dc74265434d57427eb31811ad8507a89d497912c93ed19e628c93035f45",
+        "recordedArtifactSha256": "cb0f4dc74265434d57427eb31811ad8507a89d497912c93ed19e628c93035f45",
+        "artifactSha256Verified": true,
+        "resultPath": "PID/assessment/result.json",
+        "resultSha256": "b7d5326b33f2c66776eeacc6fcf1c289fa8a44ec47bb1db1792e603718d8ac02",
+        "evidencePath": "result.ts119602.checks[signature.signer_subject.country]",
+        "details": {
+          "expected": [
+            "EU"
+          ],
+          "observed": [
+            "NL"
+          ]
+        }
+      },
+      "limitation": "The rule compares the signer subject country with scheme metadata. It does not establish trust or authorisation."
+    },
+    {
+      "id": "PID:signature.signer_trust",
+      "section": "trust_authorisation",
+      "subject": "PID / pid_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "signature.signer_trust",
+      "observedStatus": "not_checked",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "PID/artifact.xml",
+        "artifactSha256": "cb0f4dc74265434d57427eb31811ad8507a89d497912c93ed19e628c93035f45",
+        "recordedArtifactSha256": "cb0f4dc74265434d57427eb31811ad8507a89d497912c93ed19e628c93035f45",
+        "artifactSha256Verified": true,
+        "resultPath": "PID/assessment/result.json",
+        "resultSha256": "b7d5326b33f2c66776eeacc6fcf1c289fa8a44ec47bb1db1792e603718d8ac02",
+        "evidencePath": "result.ts119602.checks[signature.signer_trust]",
+        "details": {
+          "signerFingerprintSha256": "568cb0a19336edb9ad89c6dbbf273fea6b89a212128905819b3244648f5abef1"
+        }
+      },
+      "limitation": "No explicit trusted signer certificate set was supplied. Signer trust is not established by an embedded certificate."
+    },
+    {
+      "id": "PID:ts119602.profile.pid_providers.signature",
+      "section": "cryptographic_verification",
+      "subject": "PID / pid_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.profile.pid_providers.signature",
+      "observedStatus": "not_checked",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "PID/artifact.xml",
+        "artifactSha256": "cb0f4dc74265434d57427eb31811ad8507a89d497912c93ed19e628c93035f45",
+        "recordedArtifactSha256": "cb0f4dc74265434d57427eb31811ad8507a89d497912c93ed19e628c93035f45",
+        "artifactSha256Verified": true,
+        "resultPath": "PID/assessment/result.json",
+        "resultSha256": "b7d5326b33f2c66776eeacc6fcf1c289fa8a44ec47bb1db1792e603718d8ac02",
+        "evidencePath": "result.ts119602.checks[ts119602.profile.pid_providers.signature]"
+      },
+      "limitation": "The profile signature rule combines binding and signature evidence. A pass does not establish authorised trust."
+    },
+    {
+      "id": "PID:ts119602.coverage.complete",
+      "section": "structure_schema_profile",
+      "subject": "PID / pid_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.coverage.complete",
+      "observedStatus": "not_checked",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "PID/artifact.xml",
+        "artifactSha256": "cb0f4dc74265434d57427eb31811ad8507a89d497912c93ed19e628c93035f45",
+        "recordedArtifactSha256": "cb0f4dc74265434d57427eb31811ad8507a89d497912c93ed19e628c93035f45",
+        "artifactSha256Verified": true,
+        "resultPath": "PID/assessment/result.json",
+        "resultSha256": "b7d5326b33f2c66776eeacc6fcf1c289fa8a44ec47bb1db1792e603718d8ac02",
+        "evidencePath": "result.ts119602.checks[ts119602.coverage.complete]"
+      },
+      "limitation": "A complete TS 119 602 verdict is blocked by partial and non-conclusive coverage. Zero failures do not complete the assessment."
+    },
+    {
+      "id": "Wallet:xml_lote.structure.xml_binding",
+      "section": "structure_schema_profile",
+      "subject": "Wallet / wallet_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "xml_lote.structure.xml_binding",
+      "observedStatus": "pass",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "Wallet/artifact.xml",
+        "artifactSha256": "939a5eb35ddaf8646954e376129d614610160bc2055dc919d0e88cadd0109fce",
+        "recordedArtifactSha256": "939a5eb35ddaf8646954e376129d614610160bc2055dc919d0e88cadd0109fce",
+        "artifactSha256Verified": true,
+        "resultPath": "Wallet/assessment/result.json",
+        "resultSha256": "4c89a4b46d49572301066a176ea0b425af124e60d7c5a588f4e312b2b73f1f5c",
+        "evidencePath": "result.ts119602.checks[xml_lote.structure.xml_binding]",
+        "details": {
+          "binding": "etsi_ts_119_602_v1_1_1",
+          "observedRootLocalName": "ListOfTrustedEntities",
+          "observedRootNamespace": "http://uri.etsi.org/019602/v1#"
+        }
+      },
+      "limitation": "The rule observes the root element and namespace. A warning can reflect a WE BUILD compatibility mode rather than normative conformance."
+    },
+    {
+      "id": "Wallet:ts119602.binding.xml_schema",
+      "section": "structure_schema_profile",
+      "subject": "Wallet / wallet_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.binding.xml_schema",
+      "observedStatus": "fail",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "Wallet/artifact.xml",
+        "artifactSha256": "939a5eb35ddaf8646954e376129d614610160bc2055dc919d0e88cadd0109fce",
+        "recordedArtifactSha256": "939a5eb35ddaf8646954e376129d614610160bc2055dc919d0e88cadd0109fce",
+        "artifactSha256Verified": true,
+        "resultPath": "Wallet/assessment/result.json",
+        "resultSha256": "4c89a4b46d49572301066a176ea0b425af124e60d7c5a588f4e312b2b73f1f5c",
+        "evidencePath": "result.ts119602.checks[ts119602.binding.xml_schema]",
+        "details": {
+          "schemaSourcePath": "1960201_xml_schema/1960201_xsd_schema.xsd",
+          "schemaSha256": "61def65d304ca5357d745f273c3db2efae8b00de8d857abbaba78725bf690d4e",
+          "schemaSourceTag": "v1.1.1",
+          "diagnosticCount": 19,
+          "diagnostics": [
+            "element StreetAddress: Schemas validity error : Element '{http://uri.etsi.org/019602/v1#}StreetAddress': [facet 'minLength'] The value has a length of '0'; this underruns the allowed minimum length of '1'.",
+            "element Locality: Schemas validity error : Element '{http://uri.etsi.org/019602/v1#}Locality': [facet 'minLength'] The value has a length of '0'; this underruns the allowed minimum length of '1'.",
+            "element StreetAddress: Schemas validity error : Element '{http://uri.etsi.org/019602/v1#}StreetAddress': [facet 'minLength'] The value has a length of '0'; this underruns the allowed minimum length of '1'.",
+            "element StreetAddress: Schemas validity error : Element '{http://uri.etsi.org/019602/v1#}StreetAddress': [facet 'minLength'] The value has a length of '0'; this underruns the allowed minimum length of '1'.",
+            "element Locality: Schemas validity error : Element '{http://uri.etsi.org/019602/v1#}Locality': [facet 'minLength'] The value has a length of '0'; this underruns the allowed minimum length of '1'."
+          ]
+        }
+      },
+      "limitation": "Schema validity is separate from profile conformance and from signature verification; document text can prevail over a schema diagnostic."
+    },
+    {
+      "id": "Wallet:ts119602.structure.lote_tag",
+      "section": "structure_schema_profile",
+      "subject": "Wallet / wallet_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.structure.lote_tag",
+      "observedStatus": "fail",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "Wallet/artifact.xml",
+        "artifactSha256": "939a5eb35ddaf8646954e376129d614610160bc2055dc919d0e88cadd0109fce",
+        "recordedArtifactSha256": "939a5eb35ddaf8646954e376129d614610160bc2055dc919d0e88cadd0109fce",
+        "artifactSha256Verified": true,
+        "resultPath": "Wallet/assessment/result.json",
+        "resultSha256": "4c89a4b46d49572301066a176ea0b425af124e60d7c5a588f4e312b2b73f1f5c",
+        "evidencePath": "result.ts119602.checks[ts119602.structure.lote_tag]",
+        "details": {
+          "present": true,
+          "outcome": "invalid",
+          "diagnostics": [
+            "uri.non_empty"
+          ]
+        }
+      },
+      "limitation": "The rule checks presence and absolute-URI syntax of LOTETag, not the registration authority."
+    },
+    {
+      "id": "Wallet:ts119602.service.name",
+      "section": "structure_schema_profile",
+      "subject": "Wallet / wallet_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.service.name",
+      "observedStatus": "pass",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "Wallet/artifact.xml",
+        "artifactSha256": "939a5eb35ddaf8646954e376129d614610160bc2055dc919d0e88cadd0109fce",
+        "recordedArtifactSha256": "939a5eb35ddaf8646954e376129d614610160bc2055dc919d0e88cadd0109fce",
+        "artifactSha256Verified": true,
+        "resultPath": "Wallet/assessment/result.json",
+        "resultSha256": "4c89a4b46d49572301066a176ea0b425af124e60d7c5a588f4e312b2b73f1f5c",
+        "evidencePath": "result.ts119602.checks[ts119602.service.name]",
+        "details": {
+          "serviceCount": 25,
+          "invalidServiceCount": 0,
+          "blankNameCount": 0,
+          "nestedNameCount": 0
+        }
+      },
+      "limitation": "The rule detects blank and incorrectly nested ServiceName content. It does not judge whether the remaining name is accurate."
+    },
+    {
+      "id": "Wallet:ts119602.service.digital_identity",
+      "section": "structure_schema_profile",
+      "subject": "Wallet / wallet_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.service.digital_identity",
+      "observedStatus": "pass",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "Wallet/artifact.xml",
+        "artifactSha256": "939a5eb35ddaf8646954e376129d614610160bc2055dc919d0e88cadd0109fce",
+        "recordedArtifactSha256": "939a5eb35ddaf8646954e376129d614610160bc2055dc919d0e88cadd0109fce",
+        "artifactSha256Verified": true,
+        "resultPath": "Wallet/assessment/result.json",
+        "resultSha256": "4c89a4b46d49572301066a176ea0b425af124e60d7c5a588f4e312b2b73f1f5c",
+        "evidencePath": "result.ts119602.checks[ts119602.service.digital_identity]",
+        "details": {
+          "resultCount": 25
+        }
+      },
+      "limitation": "The rule fails empty X509SubjectName or X509SKI values beside a parseable certificate (offline regression test). It does not establish certificate trust or issuer authority."
+    },
+    {
+      "id": "Wallet:ts119602.service.supply_points",
+      "section": "structure_schema_profile",
+      "subject": "Wallet / wallet_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.service.supply_points",
+      "observedStatus": "pass",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "Wallet/artifact.xml",
+        "artifactSha256": "939a5eb35ddaf8646954e376129d614610160bc2055dc919d0e88cadd0109fce",
+        "recordedArtifactSha256": "939a5eb35ddaf8646954e376129d614610160bc2055dc919d0e88cadd0109fce",
+        "artifactSha256Verified": true,
+        "resultPath": "Wallet/assessment/result.json",
+        "resultSha256": "4c89a4b46d49572301066a176ea0b425af124e60d7c5a588f4e312b2b73f1f5c",
+        "evidencePath": "result.ts119602.checks[ts119602.service.supply_points]",
+        "details": {
+          "resultCount": 25,
+          "citation": "ETSI TS 119 602 V1.1.1 clause 6.6.7"
+        }
+      },
+      "limitation": "The rule fails an empty ServiceSupplyPoint (offline regression test). An absent container is reported not_applicable."
+    },
+    {
+      "id": "Wallet:ts119602.entity.address",
+      "section": "structure_schema_profile",
+      "subject": "Wallet / wallet_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.entity.address",
+      "observedStatus": "fail",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "Wallet/artifact.xml",
+        "artifactSha256": "939a5eb35ddaf8646954e376129d614610160bc2055dc919d0e88cadd0109fce",
+        "recordedArtifactSha256": "939a5eb35ddaf8646954e376129d614610160bc2055dc919d0e88cadd0109fce",
+        "artifactSha256Verified": true,
+        "resultPath": "Wallet/assessment/result.json",
+        "resultSha256": "4c89a4b46d49572301066a176ea0b425af124e60d7c5a588f4e312b2b73f1f5c",
+        "evidencePath": "result.ts119602.checks[ts119602.entity.address]",
+        "details": {
+          "entityResultCount": 25,
+          "invalidPostalCount": 11,
+          "invalidElectronicUriCount": 5
+        }
+      },
+      "limitation": "The rule applies local postal/electronic address checks. It is not a complete TS 119 602 profile conclusion."
+    },
+    {
+      "id": "Wallet:ts119602.entity.first_information_uri_sharing",
+      "section": "structure_schema_profile",
+      "subject": "Wallet / wallet_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.entity.first_information_uri_sharing",
+      "observedStatus": "warn",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "Wallet/artifact.xml",
+        "artifactSha256": "939a5eb35ddaf8646954e376129d614610160bc2055dc919d0e88cadd0109fce",
+        "recordedArtifactSha256": "939a5eb35ddaf8646954e376129d614610160bc2055dc919d0e88cadd0109fce",
+        "artifactSha256Verified": true,
+        "resultPath": "Wallet/assessment/result.json",
+        "resultSha256": "4c89a4b46d49572301066a176ea0b425af124e60d7c5a588f4e312b2b73f1f5c",
+        "evidencePath": "result.ts119602.checks[ts119602.entity.first_information_uri_sharing]",
+        "details": {
+          "sharedUriCount": 5,
+          "affectedEntityCount": 16
+        }
+      },
+      "limitation": "The warning is an interoperability observation about a shared first TEInformationURI. It is not a normative uniqueness requirement."
+    },
+    {
+      "id": "Wallet:ts119602.scheme.pointers.structure",
+      "section": "structure_schema_profile",
+      "subject": "Wallet / wallet_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.scheme.pointers.structure",
+      "observedStatus": "not_applicable",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "Wallet/artifact.xml",
+        "artifactSha256": "939a5eb35ddaf8646954e376129d614610160bc2055dc919d0e88cadd0109fce",
+        "recordedArtifactSha256": "939a5eb35ddaf8646954e376129d614610160bc2055dc919d0e88cadd0109fce",
+        "artifactSha256Verified": true,
+        "resultPath": "Wallet/assessment/result.json",
+        "resultSha256": "4c89a4b46d49572301066a176ea0b425af124e60d7c5a588f4e312b2b73f1f5c",
+        "evidencePath": "result.ts119602.checks[ts119602.scheme.pointers.structure]"
+      },
+      "limitation": "An absent pointer container is reported not_applicable; profile-specific pointer expectations are separate."
+    },
+    {
+      "id": "Wallet:ts119602.profile.wallet_providers.binding",
+      "section": "structure_schema_profile",
+      "subject": "Wallet / wallet_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.profile.wallet_providers.binding",
+      "observedStatus": "fail",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "Wallet/artifact.xml",
+        "artifactSha256": "939a5eb35ddaf8646954e376129d614610160bc2055dc919d0e88cadd0109fce",
+        "recordedArtifactSha256": "939a5eb35ddaf8646954e376129d614610160bc2055dc919d0e88cadd0109fce",
+        "artifactSha256Verified": true,
+        "resultPath": "Wallet/assessment/result.json",
+        "resultSha256": "4c89a4b46d49572301066a176ea0b425af124e60d7c5a588f4e312b2b73f1f5c",
+        "evidencePath": "result.ts119602.checks[ts119602.profile.wallet_providers.binding]",
+        "details": {
+          "observed": "scheme_explicit_xml",
+          "permitted": [
+            "scheme_explicit_json"
+          ],
+          "annex": "E"
+        }
+      },
+      "limitation": "Annex D-G permit only the scheme-explicit JSON binding. Annex H permits XML. A schema-valid XML artifact does not satisfy Annex D-G."
+    },
+    {
+      "id": "Wallet:ts119602.profile.wallet_providers.scheme_information",
+      "section": "structure_schema_profile",
+      "subject": "Wallet / wallet_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.profile.wallet_providers.scheme_information",
+      "observedStatus": "fail",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "Wallet/artifact.xml",
+        "artifactSha256": "939a5eb35ddaf8646954e376129d614610160bc2055dc919d0e88cadd0109fce",
+        "recordedArtifactSha256": "939a5eb35ddaf8646954e376129d614610160bc2055dc919d0e88cadd0109fce",
+        "artifactSha256Verified": true,
+        "resultPath": "Wallet/assessment/result.json",
+        "resultSha256": "4c89a4b46d49572301066a176ea0b425af124e60d7c5a588f4e312b2b73f1f5c",
+        "evidencePath": "result.ts119602.checks[ts119602.profile.wallet_providers.scheme_information]",
+        "details": {
+          "informationUrisValid": false,
+          "informationUriMinimum": 2,
+          "pointerCount": 0,
+          "pointerExpectation": "self_pointer",
+          "pointerValid": false
+        }
+      },
+      "limitation": "The rule evaluates a locally decidable subset of the annex scheme-information rules. It is not a complete profile verdict."
+    },
+    {
+      "id": "Wallet:ts119602.profile.wallet_providers.service",
+      "section": "structure_schema_profile",
+      "subject": "Wallet / wallet_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.profile.wallet_providers.service",
+      "observedStatus": "fail",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "Wallet/artifact.xml",
+        "artifactSha256": "939a5eb35ddaf8646954e376129d614610160bc2055dc919d0e88cadd0109fce",
+        "recordedArtifactSha256": "939a5eb35ddaf8646954e376129d614610160bc2055dc919d0e88cadd0109fce",
+        "artifactSha256Verified": true,
+        "resultPath": "Wallet/assessment/result.json",
+        "resultSha256": "4c89a4b46d49572301066a176ea0b425af124e60d7c5a588f4e312b2b73f1f5c",
+        "evidencePath": "result.ts119602.checks[ts119602.profile.wallet_providers.service]",
+        "details": {
+          "serviceResultCount": 25
+        }
+      },
+      "limitation": "The rule evaluates a locally decidable subset of service and history rules. Certificate-purpose policy is local Inspector policy."
+    },
+    {
+      "id": "Wallet:signature.present",
+      "section": "cryptographic_verification",
+      "subject": "Wallet / wallet_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "signature.present",
+      "observedStatus": "pass",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "Wallet/artifact.xml",
+        "artifactSha256": "939a5eb35ddaf8646954e376129d614610160bc2055dc919d0e88cadd0109fce",
+        "recordedArtifactSha256": "939a5eb35ddaf8646954e376129d614610160bc2055dc919d0e88cadd0109fce",
+        "artifactSha256Verified": true,
+        "resultPath": "Wallet/assessment/result.json",
+        "resultSha256": "4c89a4b46d49572301066a176ea0b425af124e60d7c5a588f4e312b2b73f1f5c",
+        "evidencePath": "result.ts119602.checks[signature.present]"
+      },
+      "limitation": "Presence of a signature is not cryptographic validity and is not signer trust."
+    },
+    {
+      "id": "Wallet:signature.cryptographic_verification_result",
+      "section": "cryptographic_verification",
+      "subject": "Wallet / wallet_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "signature.cryptographic_verification_result",
+      "observedStatus": "pass",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "Wallet/artifact.xml",
+        "artifactSha256": "939a5eb35ddaf8646954e376129d614610160bc2055dc919d0e88cadd0109fce",
+        "recordedArtifactSha256": "939a5eb35ddaf8646954e376129d614610160bc2055dc919d0e88cadd0109fce",
+        "artifactSha256Verified": true,
+        "resultPath": "Wallet/assessment/result.json",
+        "resultSha256": "4c89a4b46d49572301066a176ea0b425af124e60d7c5a588f4e312b2b73f1f5c",
+        "evidencePath": "result.ts119602.checks[signature.cryptographic_verification_result]",
+        "details": {
+          "backend": "xmlsec1",
+          "version": "xmlsec1 1.2.39 (openssl)",
+          "certificateVerificationSelfSigned": true,
+          "certificateVerificationFailed": true
+        }
+      },
+      "limitation": "The result covers signature integrity over the signed bytes. It does not establish signer trust, authorisation, or certificate-chain validity."
+    },
+    {
+      "id": "Wallet:signature.signer_subject.country",
+      "section": "cryptographic_verification",
+      "subject": "Wallet / wallet_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "signature.signer_subject.country",
+      "observedStatus": "fail",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "Wallet/artifact.xml",
+        "artifactSha256": "939a5eb35ddaf8646954e376129d614610160bc2055dc919d0e88cadd0109fce",
+        "recordedArtifactSha256": "939a5eb35ddaf8646954e376129d614610160bc2055dc919d0e88cadd0109fce",
+        "artifactSha256Verified": true,
+        "resultPath": "Wallet/assessment/result.json",
+        "resultSha256": "4c89a4b46d49572301066a176ea0b425af124e60d7c5a588f4e312b2b73f1f5c",
+        "evidencePath": "result.ts119602.checks[signature.signer_subject.country]",
+        "details": {
+          "expected": [
+            "EU"
+          ],
+          "observed": [
+            "NL"
+          ]
+        }
+      },
+      "limitation": "The rule compares the signer subject country with scheme metadata. It does not establish trust or authorisation."
+    },
+    {
+      "id": "Wallet:signature.signer_trust",
+      "section": "trust_authorisation",
+      "subject": "Wallet / wallet_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "signature.signer_trust",
+      "observedStatus": "not_checked",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "Wallet/artifact.xml",
+        "artifactSha256": "939a5eb35ddaf8646954e376129d614610160bc2055dc919d0e88cadd0109fce",
+        "recordedArtifactSha256": "939a5eb35ddaf8646954e376129d614610160bc2055dc919d0e88cadd0109fce",
+        "artifactSha256Verified": true,
+        "resultPath": "Wallet/assessment/result.json",
+        "resultSha256": "4c89a4b46d49572301066a176ea0b425af124e60d7c5a588f4e312b2b73f1f5c",
+        "evidencePath": "result.ts119602.checks[signature.signer_trust]",
+        "details": {
+          "signerFingerprintSha256": "0e4b7ef11b56b22bc1d739a7210a7f277b35e11a8dab3c0d20ec2259277b819a"
+        }
+      },
+      "limitation": "No explicit trusted signer certificate set was supplied. Signer trust is not established by an embedded certificate."
+    },
+    {
+      "id": "Wallet:ts119602.profile.wallet_providers.signature",
+      "section": "cryptographic_verification",
+      "subject": "Wallet / wallet_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.profile.wallet_providers.signature",
+      "observedStatus": "not_checked",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "Wallet/artifact.xml",
+        "artifactSha256": "939a5eb35ddaf8646954e376129d614610160bc2055dc919d0e88cadd0109fce",
+        "recordedArtifactSha256": "939a5eb35ddaf8646954e376129d614610160bc2055dc919d0e88cadd0109fce",
+        "artifactSha256Verified": true,
+        "resultPath": "Wallet/assessment/result.json",
+        "resultSha256": "4c89a4b46d49572301066a176ea0b425af124e60d7c5a588f4e312b2b73f1f5c",
+        "evidencePath": "result.ts119602.checks[ts119602.profile.wallet_providers.signature]"
+      },
+      "limitation": "The profile signature rule combines binding and signature evidence. A pass does not establish authorised trust."
+    },
+    {
+      "id": "Wallet:ts119602.coverage.complete",
+      "section": "structure_schema_profile",
+      "subject": "Wallet / wallet_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.coverage.complete",
+      "observedStatus": "not_checked",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "Wallet/artifact.xml",
+        "artifactSha256": "939a5eb35ddaf8646954e376129d614610160bc2055dc919d0e88cadd0109fce",
+        "recordedArtifactSha256": "939a5eb35ddaf8646954e376129d614610160bc2055dc919d0e88cadd0109fce",
+        "artifactSha256Verified": true,
+        "resultPath": "Wallet/assessment/result.json",
+        "resultSha256": "4c89a4b46d49572301066a176ea0b425af124e60d7c5a588f4e312b2b73f1f5c",
+        "evidencePath": "result.ts119602.checks[ts119602.coverage.complete]"
+      },
+      "limitation": "A complete TS 119 602 verdict is blocked by partial and non-conclusive coverage. Zero failures do not complete the assessment."
+    },
+    {
+      "id": "WRPAC:xml_lote.structure.xml_binding",
+      "section": "structure_schema_profile",
+      "subject": "WRPAC / wrpac_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "xml_lote.structure.xml_binding",
+      "observedStatus": "pass",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "WRPAC/artifact.xml",
+        "artifactSha256": "fe352b9a5827ec2831c35e41b80511c644f24bd532c003100724a01314819f63",
+        "recordedArtifactSha256": "fe352b9a5827ec2831c35e41b80511c644f24bd532c003100724a01314819f63",
+        "artifactSha256Verified": true,
+        "resultPath": "WRPAC/assessment/result.json",
+        "resultSha256": "74bf2f0dd93ac250afe4de4b5b680aa3b6588c70b214537fcedae2cd02eea1e8",
+        "evidencePath": "result.ts119602.checks[xml_lote.structure.xml_binding]",
+        "details": {
+          "binding": "etsi_ts_119_602_v1_1_1",
+          "observedRootLocalName": "ListOfTrustedEntities",
+          "observedRootNamespace": "http://uri.etsi.org/019602/v1#"
+        }
+      },
+      "limitation": "The rule observes the root element and namespace. A warning can reflect a WE BUILD compatibility mode rather than normative conformance."
+    },
+    {
+      "id": "WRPAC:ts119602.binding.xml_schema",
+      "section": "structure_schema_profile",
+      "subject": "WRPAC / wrpac_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.binding.xml_schema",
+      "observedStatus": "fail",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "WRPAC/artifact.xml",
+        "artifactSha256": "fe352b9a5827ec2831c35e41b80511c644f24bd532c003100724a01314819f63",
+        "recordedArtifactSha256": "fe352b9a5827ec2831c35e41b80511c644f24bd532c003100724a01314819f63",
+        "artifactSha256Verified": true,
+        "resultPath": "WRPAC/assessment/result.json",
+        "resultSha256": "74bf2f0dd93ac250afe4de4b5b680aa3b6588c70b214537fcedae2cd02eea1e8",
+        "evidencePath": "result.ts119602.checks[ts119602.binding.xml_schema]",
+        "details": {
+          "schemaSourcePath": "1960201_xml_schema/1960201_xsd_schema.xsd",
+          "schemaSha256": "61def65d304ca5357d745f273c3db2efae8b00de8d857abbaba78725bf690d4e",
+          "schemaSourceTag": "v1.1.1",
+          "diagnosticCount": 23,
+          "diagnostics": [
+            "element Name: Schemas validity error : Element '{http://uri.etsi.org/019602/v1#}Name': [facet 'minLength'] The value has a length of '0'; this underruns the allowed minimum length of '1'.",
+            "element StreetAddress: Schemas validity error : Element '{http://uri.etsi.org/019602/v1#}StreetAddress': [facet 'minLength'] The value has a length of '0'; this underruns the allowed minimum length of '1'.",
+            "element Name: Schemas validity error : Element '{http://uri.etsi.org/019602/v1#}Name': [facet 'minLength'] The value has a length of '0'; this underruns the allowed minimum length of '1'.",
+            "element StreetAddress: Schemas validity error : Element '{http://uri.etsi.org/019602/v1#}StreetAddress': [facet 'minLength'] The value has a length of '0'; this underruns the allowed minimum length of '1'.",
+            "element Name: Schemas validity error : Element '{http://uri.etsi.org/019602/v1#}Name': [facet 'minLength'] The value has a length of '0'; this underruns the allowed minimum length of '1'."
+          ]
+        }
+      },
+      "limitation": "Schema validity is separate from profile conformance and from signature verification; document text can prevail over a schema diagnostic."
+    },
+    {
+      "id": "WRPAC:ts119602.structure.lote_tag",
+      "section": "structure_schema_profile",
+      "subject": "WRPAC / wrpac_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.structure.lote_tag",
+      "observedStatus": "fail",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "WRPAC/artifact.xml",
+        "artifactSha256": "fe352b9a5827ec2831c35e41b80511c644f24bd532c003100724a01314819f63",
+        "recordedArtifactSha256": "fe352b9a5827ec2831c35e41b80511c644f24bd532c003100724a01314819f63",
+        "artifactSha256Verified": true,
+        "resultPath": "WRPAC/assessment/result.json",
+        "resultSha256": "74bf2f0dd93ac250afe4de4b5b680aa3b6588c70b214537fcedae2cd02eea1e8",
+        "evidencePath": "result.ts119602.checks[ts119602.structure.lote_tag]",
+        "details": {
+          "present": true,
+          "outcome": "invalid",
+          "diagnostics": [
+            "uri.non_empty"
+          ]
+        }
+      },
+      "limitation": "The rule checks presence and absolute-URI syntax of LOTETag, not the registration authority."
+    },
+    {
+      "id": "WRPAC:ts119602.service.name",
+      "section": "structure_schema_profile",
+      "subject": "WRPAC / wrpac_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.service.name",
+      "observedStatus": "fail",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "WRPAC/artifact.xml",
+        "artifactSha256": "fe352b9a5827ec2831c35e41b80511c644f24bd532c003100724a01314819f63",
+        "recordedArtifactSha256": "fe352b9a5827ec2831c35e41b80511c644f24bd532c003100724a01314819f63",
+        "artifactSha256Verified": true,
+        "resultPath": "WRPAC/assessment/result.json",
+        "resultSha256": "74bf2f0dd93ac250afe4de4b5b680aa3b6588c70b214537fcedae2cd02eea1e8",
+        "evidencePath": "result.ts119602.checks[ts119602.service.name]",
+        "details": {
+          "serviceCount": 11,
+          "invalidServiceCount": 11,
+          "blankNameCount": 11,
+          "nestedNameCount": 0
+        }
+      },
+      "limitation": "The rule detects blank and incorrectly nested ServiceName content. It does not judge whether the remaining name is accurate."
+    },
+    {
+      "id": "WRPAC:ts119602.service.digital_identity",
+      "section": "structure_schema_profile",
+      "subject": "WRPAC / wrpac_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.service.digital_identity",
+      "observedStatus": "pass",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "WRPAC/artifact.xml",
+        "artifactSha256": "fe352b9a5827ec2831c35e41b80511c644f24bd532c003100724a01314819f63",
+        "recordedArtifactSha256": "fe352b9a5827ec2831c35e41b80511c644f24bd532c003100724a01314819f63",
+        "artifactSha256Verified": true,
+        "resultPath": "WRPAC/assessment/result.json",
+        "resultSha256": "74bf2f0dd93ac250afe4de4b5b680aa3b6588c70b214537fcedae2cd02eea1e8",
+        "evidencePath": "result.ts119602.checks[ts119602.service.digital_identity]",
+        "details": {
+          "resultCount": 11
+        }
+      },
+      "limitation": "The rule fails empty X509SubjectName or X509SKI values beside a parseable certificate (offline regression test). It does not establish certificate trust or issuer authority."
+    },
+    {
+      "id": "WRPAC:ts119602.service.supply_points",
+      "section": "structure_schema_profile",
+      "subject": "WRPAC / wrpac_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.service.supply_points",
+      "observedStatus": "not_applicable",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "WRPAC/artifact.xml",
+        "artifactSha256": "fe352b9a5827ec2831c35e41b80511c644f24bd532c003100724a01314819f63",
+        "recordedArtifactSha256": "fe352b9a5827ec2831c35e41b80511c644f24bd532c003100724a01314819f63",
+        "artifactSha256Verified": true,
+        "resultPath": "WRPAC/assessment/result.json",
+        "resultSha256": "74bf2f0dd93ac250afe4de4b5b680aa3b6588c70b214537fcedae2cd02eea1e8",
+        "evidencePath": "result.ts119602.checks[ts119602.service.supply_points]",
+        "details": {
+          "resultCount": 0,
+          "citation": "ETSI TS 119 602 V1.1.1 clause 6.6.7"
+        }
+      },
+      "limitation": "The rule fails an empty ServiceSupplyPoint (offline regression test). An absent container is reported not_applicable."
+    },
+    {
+      "id": "WRPAC:ts119602.entity.address",
+      "section": "structure_schema_profile",
+      "subject": "WRPAC / wrpac_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.entity.address",
+      "observedStatus": "fail",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "WRPAC/artifact.xml",
+        "artifactSha256": "fe352b9a5827ec2831c35e41b80511c644f24bd532c003100724a01314819f63",
+        "recordedArtifactSha256": "fe352b9a5827ec2831c35e41b80511c644f24bd532c003100724a01314819f63",
+        "artifactSha256Verified": true,
+        "resultPath": "WRPAC/assessment/result.json",
+        "resultSha256": "74bf2f0dd93ac250afe4de4b5b680aa3b6588c70b214537fcedae2cd02eea1e8",
+        "evidencePath": "result.ts119602.checks[ts119602.entity.address]",
+        "details": {
+          "entityResultCount": 11,
+          "invalidPostalCount": 8,
+          "invalidElectronicUriCount": 1
+        }
+      },
+      "limitation": "The rule applies local postal/electronic address checks. It is not a complete TS 119 602 profile conclusion."
+    },
+    {
+      "id": "WRPAC:ts119602.entity.first_information_uri_sharing",
+      "section": "structure_schema_profile",
+      "subject": "WRPAC / wrpac_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.entity.first_information_uri_sharing",
+      "observedStatus": "warn",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "WRPAC/artifact.xml",
+        "artifactSha256": "fe352b9a5827ec2831c35e41b80511c644f24bd532c003100724a01314819f63",
+        "recordedArtifactSha256": "fe352b9a5827ec2831c35e41b80511c644f24bd532c003100724a01314819f63",
+        "artifactSha256Verified": true,
+        "resultPath": "WRPAC/assessment/result.json",
+        "resultSha256": "74bf2f0dd93ac250afe4de4b5b680aa3b6588c70b214537fcedae2cd02eea1e8",
+        "evidencePath": "result.ts119602.checks[ts119602.entity.first_information_uri_sharing]",
+        "details": {
+          "sharedUriCount": 2,
+          "affectedEntityCount": 7
+        }
+      },
+      "limitation": "The warning is an interoperability observation about a shared first TEInformationURI. It is not a normative uniqueness requirement."
+    },
+    {
+      "id": "WRPAC:ts119602.scheme.pointers.structure",
+      "section": "structure_schema_profile",
+      "subject": "WRPAC / wrpac_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.scheme.pointers.structure",
+      "observedStatus": "not_applicable",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "WRPAC/artifact.xml",
+        "artifactSha256": "fe352b9a5827ec2831c35e41b80511c644f24bd532c003100724a01314819f63",
+        "recordedArtifactSha256": "fe352b9a5827ec2831c35e41b80511c644f24bd532c003100724a01314819f63",
+        "artifactSha256Verified": true,
+        "resultPath": "WRPAC/assessment/result.json",
+        "resultSha256": "74bf2f0dd93ac250afe4de4b5b680aa3b6588c70b214537fcedae2cd02eea1e8",
+        "evidencePath": "result.ts119602.checks[ts119602.scheme.pointers.structure]"
+      },
+      "limitation": "An absent pointer container is reported not_applicable; profile-specific pointer expectations are separate."
+    },
+    {
+      "id": "WRPAC:ts119602.profile.wrpac_providers.binding",
+      "section": "structure_schema_profile",
+      "subject": "WRPAC / wrpac_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.profile.wrpac_providers.binding",
+      "observedStatus": "fail",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "WRPAC/artifact.xml",
+        "artifactSha256": "fe352b9a5827ec2831c35e41b80511c644f24bd532c003100724a01314819f63",
+        "recordedArtifactSha256": "fe352b9a5827ec2831c35e41b80511c644f24bd532c003100724a01314819f63",
+        "artifactSha256Verified": true,
+        "resultPath": "WRPAC/assessment/result.json",
+        "resultSha256": "74bf2f0dd93ac250afe4de4b5b680aa3b6588c70b214537fcedae2cd02eea1e8",
+        "evidencePath": "result.ts119602.checks[ts119602.profile.wrpac_providers.binding]",
+        "details": {
+          "observed": "scheme_explicit_xml",
+          "permitted": [
+            "scheme_explicit_json"
+          ],
+          "annex": "F"
+        }
+      },
+      "limitation": "Annex D-G permit only the scheme-explicit JSON binding. Annex H permits XML. A schema-valid XML artifact does not satisfy Annex D-G."
+    },
+    {
+      "id": "WRPAC:ts119602.profile.wrpac_providers.scheme_information",
+      "section": "structure_schema_profile",
+      "subject": "WRPAC / wrpac_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.profile.wrpac_providers.scheme_information",
+      "observedStatus": "fail",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "WRPAC/artifact.xml",
+        "artifactSha256": "fe352b9a5827ec2831c35e41b80511c644f24bd532c003100724a01314819f63",
+        "recordedArtifactSha256": "fe352b9a5827ec2831c35e41b80511c644f24bd532c003100724a01314819f63",
+        "artifactSha256Verified": true,
+        "resultPath": "WRPAC/assessment/result.json",
+        "resultSha256": "74bf2f0dd93ac250afe4de4b5b680aa3b6588c70b214537fcedae2cd02eea1e8",
+        "evidencePath": "result.ts119602.checks[ts119602.profile.wrpac_providers.scheme_information]",
+        "details": {
+          "informationUrisValid": false,
+          "informationUriMinimum": 2,
+          "pointerCount": 0,
+          "pointerExpectation": "self_pointer",
+          "pointerValid": false
+        }
+      },
+      "limitation": "The rule evaluates a locally decidable subset of the annex scheme-information rules. It is not a complete profile verdict."
+    },
+    {
+      "id": "WRPAC:ts119602.profile.wrpac_providers.service",
+      "section": "structure_schema_profile",
+      "subject": "WRPAC / wrpac_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.profile.wrpac_providers.service",
+      "observedStatus": "fail",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "WRPAC/artifact.xml",
+        "artifactSha256": "fe352b9a5827ec2831c35e41b80511c644f24bd532c003100724a01314819f63",
+        "recordedArtifactSha256": "fe352b9a5827ec2831c35e41b80511c644f24bd532c003100724a01314819f63",
+        "artifactSha256Verified": true,
+        "resultPath": "WRPAC/assessment/result.json",
+        "resultSha256": "74bf2f0dd93ac250afe4de4b5b680aa3b6588c70b214537fcedae2cd02eea1e8",
+        "evidencePath": "result.ts119602.checks[ts119602.profile.wrpac_providers.service]",
+        "details": {
+          "serviceResultCount": 11
+        }
+      },
+      "limitation": "The rule evaluates a locally decidable subset of service and history rules. Certificate-purpose policy is local Inspector policy."
+    },
+    {
+      "id": "WRPAC:signature.present",
+      "section": "cryptographic_verification",
+      "subject": "WRPAC / wrpac_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "signature.present",
+      "observedStatus": "pass",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "WRPAC/artifact.xml",
+        "artifactSha256": "fe352b9a5827ec2831c35e41b80511c644f24bd532c003100724a01314819f63",
+        "recordedArtifactSha256": "fe352b9a5827ec2831c35e41b80511c644f24bd532c003100724a01314819f63",
+        "artifactSha256Verified": true,
+        "resultPath": "WRPAC/assessment/result.json",
+        "resultSha256": "74bf2f0dd93ac250afe4de4b5b680aa3b6588c70b214537fcedae2cd02eea1e8",
+        "evidencePath": "result.ts119602.checks[signature.present]"
+      },
+      "limitation": "Presence of a signature is not cryptographic validity and is not signer trust."
+    },
+    {
+      "id": "WRPAC:signature.cryptographic_verification_result",
+      "section": "cryptographic_verification",
+      "subject": "WRPAC / wrpac_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "signature.cryptographic_verification_result",
+      "observedStatus": "pass",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "WRPAC/artifact.xml",
+        "artifactSha256": "fe352b9a5827ec2831c35e41b80511c644f24bd532c003100724a01314819f63",
+        "recordedArtifactSha256": "fe352b9a5827ec2831c35e41b80511c644f24bd532c003100724a01314819f63",
+        "artifactSha256Verified": true,
+        "resultPath": "WRPAC/assessment/result.json",
+        "resultSha256": "74bf2f0dd93ac250afe4de4b5b680aa3b6588c70b214537fcedae2cd02eea1e8",
+        "evidencePath": "result.ts119602.checks[signature.cryptographic_verification_result]",
+        "details": {
+          "backend": "xmlsec1",
+          "version": "xmlsec1 1.2.39 (openssl)",
+          "certificateVerificationSelfSigned": true,
+          "certificateVerificationFailed": true
+        }
+      },
+      "limitation": "The result covers signature integrity over the signed bytes. It does not establish signer trust, authorisation, or certificate-chain validity."
+    },
+    {
+      "id": "WRPAC:signature.signer_subject.country",
+      "section": "cryptographic_verification",
+      "subject": "WRPAC / wrpac_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "signature.signer_subject.country",
+      "observedStatus": "fail",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "WRPAC/artifact.xml",
+        "artifactSha256": "fe352b9a5827ec2831c35e41b80511c644f24bd532c003100724a01314819f63",
+        "recordedArtifactSha256": "fe352b9a5827ec2831c35e41b80511c644f24bd532c003100724a01314819f63",
+        "artifactSha256Verified": true,
+        "resultPath": "WRPAC/assessment/result.json",
+        "resultSha256": "74bf2f0dd93ac250afe4de4b5b680aa3b6588c70b214537fcedae2cd02eea1e8",
+        "evidencePath": "result.ts119602.checks[signature.signer_subject.country]",
+        "details": {
+          "expected": [
+            "EU"
+          ],
+          "observed": [
+            "NL"
+          ]
+        }
+      },
+      "limitation": "The rule compares the signer subject country with scheme metadata. It does not establish trust or authorisation."
+    },
+    {
+      "id": "WRPAC:signature.signer_trust",
+      "section": "trust_authorisation",
+      "subject": "WRPAC / wrpac_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "signature.signer_trust",
+      "observedStatus": "not_checked",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "WRPAC/artifact.xml",
+        "artifactSha256": "fe352b9a5827ec2831c35e41b80511c644f24bd532c003100724a01314819f63",
+        "recordedArtifactSha256": "fe352b9a5827ec2831c35e41b80511c644f24bd532c003100724a01314819f63",
+        "artifactSha256Verified": true,
+        "resultPath": "WRPAC/assessment/result.json",
+        "resultSha256": "74bf2f0dd93ac250afe4de4b5b680aa3b6588c70b214537fcedae2cd02eea1e8",
+        "evidencePath": "result.ts119602.checks[signature.signer_trust]",
+        "details": {
+          "signerFingerprintSha256": "6fc8f621f6925c43beabd80199c6db0f42e6983995e98e182188d5f5481637a5"
+        }
+      },
+      "limitation": "No explicit trusted signer certificate set was supplied. Signer trust is not established by an embedded certificate."
+    },
+    {
+      "id": "WRPAC:ts119602.profile.wrpac_providers.signature",
+      "section": "cryptographic_verification",
+      "subject": "WRPAC / wrpac_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.profile.wrpac_providers.signature",
+      "observedStatus": "not_checked",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "WRPAC/artifact.xml",
+        "artifactSha256": "fe352b9a5827ec2831c35e41b80511c644f24bd532c003100724a01314819f63",
+        "recordedArtifactSha256": "fe352b9a5827ec2831c35e41b80511c644f24bd532c003100724a01314819f63",
+        "artifactSha256Verified": true,
+        "resultPath": "WRPAC/assessment/result.json",
+        "resultSha256": "74bf2f0dd93ac250afe4de4b5b680aa3b6588c70b214537fcedae2cd02eea1e8",
+        "evidencePath": "result.ts119602.checks[ts119602.profile.wrpac_providers.signature]"
+      },
+      "limitation": "The profile signature rule combines binding and signature evidence. A pass does not establish authorised trust."
+    },
+    {
+      "id": "WRPAC:ts119602.coverage.complete",
+      "section": "structure_schema_profile",
+      "subject": "WRPAC / wrpac_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.coverage.complete",
+      "observedStatus": "not_checked",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "WRPAC/artifact.xml",
+        "artifactSha256": "fe352b9a5827ec2831c35e41b80511c644f24bd532c003100724a01314819f63",
+        "recordedArtifactSha256": "fe352b9a5827ec2831c35e41b80511c644f24bd532c003100724a01314819f63",
+        "artifactSha256Verified": true,
+        "resultPath": "WRPAC/assessment/result.json",
+        "resultSha256": "74bf2f0dd93ac250afe4de4b5b680aa3b6588c70b214537fcedae2cd02eea1e8",
+        "evidencePath": "result.ts119602.checks[ts119602.coverage.complete]"
+      },
+      "limitation": "A complete TS 119 602 verdict is blocked by partial and non-conclusive coverage. Zero failures do not complete the assessment."
+    },
+    {
+      "id": "WRPRC:xml_lote.structure.xml_binding",
+      "section": "structure_schema_profile",
+      "subject": "WRPRC / wrprc_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "xml_lote.structure.xml_binding",
+      "observedStatus": "pass",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "WRPRC/artifact.xml",
+        "artifactSha256": "bb442dff532dc6eddadfdf06b99adefbda3d29dea2c4a812239b732f0db617c5",
+        "recordedArtifactSha256": "bb442dff532dc6eddadfdf06b99adefbda3d29dea2c4a812239b732f0db617c5",
+        "artifactSha256Verified": true,
+        "resultPath": "WRPRC/assessment/result.json",
+        "resultSha256": "24909793d49f17be1e13202c03c98ed640a06817ee2a7060b6ad7595ccedac6b",
+        "evidencePath": "result.ts119602.checks[xml_lote.structure.xml_binding]",
+        "details": {
+          "binding": "etsi_ts_119_602_v1_1_1",
+          "observedRootLocalName": "ListOfTrustedEntities",
+          "observedRootNamespace": "http://uri.etsi.org/019602/v1#"
+        }
+      },
+      "limitation": "The rule observes the root element and namespace. A warning can reflect a WE BUILD compatibility mode rather than normative conformance."
+    },
+    {
+      "id": "WRPRC:ts119602.binding.xml_schema",
+      "section": "structure_schema_profile",
+      "subject": "WRPRC / wrprc_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.binding.xml_schema",
+      "observedStatus": "fail",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "WRPRC/artifact.xml",
+        "artifactSha256": "bb442dff532dc6eddadfdf06b99adefbda3d29dea2c4a812239b732f0db617c5",
+        "recordedArtifactSha256": "bb442dff532dc6eddadfdf06b99adefbda3d29dea2c4a812239b732f0db617c5",
+        "artifactSha256Verified": true,
+        "resultPath": "WRPRC/assessment/result.json",
+        "resultSha256": "24909793d49f17be1e13202c03c98ed640a06817ee2a7060b6ad7595ccedac6b",
+        "evidencePath": "result.ts119602.checks[ts119602.binding.xml_schema]",
+        "details": {
+          "schemaSourcePath": "1960201_xml_schema/1960201_xsd_schema.xsd",
+          "schemaSha256": "61def65d304ca5357d745f273c3db2efae8b00de8d857abbaba78725bf690d4e",
+          "schemaSourceTag": "v1.1.1",
+          "diagnosticCount": 8,
+          "diagnostics": [
+            "element Name: Schemas validity error : Element '{http://uri.etsi.org/019602/v1#}Name': [facet 'minLength'] The value has a length of '0'; this underruns the allowed minimum length of '1'.",
+            "element StreetAddress: Schemas validity error : Element '{http://uri.etsi.org/019602/v1#}StreetAddress': [facet 'minLength'] The value has a length of '0'; this underruns the allowed minimum length of '1'.",
+            "element Name: Schemas validity error : Element '{http://uri.etsi.org/019602/v1#}Name': [facet 'minLength'] The value has a length of '0'; this underruns the allowed minimum length of '1'.",
+            "element Name: Schemas validity error : Element '{http://uri.etsi.org/019602/v1#}Name': [facet 'minLength'] The value has a length of '0'; this underruns the allowed minimum length of '1'.",
+            "element StreetAddress: Schemas validity error : Element '{http://uri.etsi.org/019602/v1#}StreetAddress': [facet 'minLength'] The value has a length of '0'; this underruns the allowed minimum length of '1'."
+          ]
+        }
+      },
+      "limitation": "Schema validity is separate from profile conformance and from signature verification; document text can prevail over a schema diagnostic."
+    },
+    {
+      "id": "WRPRC:ts119602.structure.lote_tag",
+      "section": "structure_schema_profile",
+      "subject": "WRPRC / wrprc_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.structure.lote_tag",
+      "observedStatus": "fail",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "WRPRC/artifact.xml",
+        "artifactSha256": "bb442dff532dc6eddadfdf06b99adefbda3d29dea2c4a812239b732f0db617c5",
+        "recordedArtifactSha256": "bb442dff532dc6eddadfdf06b99adefbda3d29dea2c4a812239b732f0db617c5",
+        "artifactSha256Verified": true,
+        "resultPath": "WRPRC/assessment/result.json",
+        "resultSha256": "24909793d49f17be1e13202c03c98ed640a06817ee2a7060b6ad7595ccedac6b",
+        "evidencePath": "result.ts119602.checks[ts119602.structure.lote_tag]",
+        "details": {
+          "present": true,
+          "outcome": "invalid",
+          "diagnostics": [
+            "uri.non_empty"
+          ]
+        }
+      },
+      "limitation": "The rule checks presence and absolute-URI syntax of LOTETag, not the registration authority."
+    },
+    {
+      "id": "WRPRC:ts119602.service.name",
+      "section": "structure_schema_profile",
+      "subject": "WRPRC / wrprc_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.service.name",
+      "observedStatus": "fail",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "WRPRC/artifact.xml",
+        "artifactSha256": "bb442dff532dc6eddadfdf06b99adefbda3d29dea2c4a812239b732f0db617c5",
+        "recordedArtifactSha256": "bb442dff532dc6eddadfdf06b99adefbda3d29dea2c4a812239b732f0db617c5",
+        "artifactSha256Verified": true,
+        "resultPath": "WRPRC/assessment/result.json",
+        "resultSha256": "24909793d49f17be1e13202c03c98ed640a06817ee2a7060b6ad7595ccedac6b",
+        "evidencePath": "result.ts119602.checks[ts119602.service.name]",
+        "details": {
+          "serviceCount": 4,
+          "invalidServiceCount": 4,
+          "blankNameCount": 4,
+          "nestedNameCount": 0
+        }
+      },
+      "limitation": "The rule detects blank and incorrectly nested ServiceName content. It does not judge whether the remaining name is accurate."
+    },
+    {
+      "id": "WRPRC:ts119602.service.digital_identity",
+      "section": "structure_schema_profile",
+      "subject": "WRPRC / wrprc_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.service.digital_identity",
+      "observedStatus": "pass",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "WRPRC/artifact.xml",
+        "artifactSha256": "bb442dff532dc6eddadfdf06b99adefbda3d29dea2c4a812239b732f0db617c5",
+        "recordedArtifactSha256": "bb442dff532dc6eddadfdf06b99adefbda3d29dea2c4a812239b732f0db617c5",
+        "artifactSha256Verified": true,
+        "resultPath": "WRPRC/assessment/result.json",
+        "resultSha256": "24909793d49f17be1e13202c03c98ed640a06817ee2a7060b6ad7595ccedac6b",
+        "evidencePath": "result.ts119602.checks[ts119602.service.digital_identity]",
+        "details": {
+          "resultCount": 4
+        }
+      },
+      "limitation": "The rule fails empty X509SubjectName or X509SKI values beside a parseable certificate (offline regression test). It does not establish certificate trust or issuer authority."
+    },
+    {
+      "id": "WRPRC:ts119602.service.supply_points",
+      "section": "structure_schema_profile",
+      "subject": "WRPRC / wrprc_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.service.supply_points",
+      "observedStatus": "not_applicable",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "WRPRC/artifact.xml",
+        "artifactSha256": "bb442dff532dc6eddadfdf06b99adefbda3d29dea2c4a812239b732f0db617c5",
+        "recordedArtifactSha256": "bb442dff532dc6eddadfdf06b99adefbda3d29dea2c4a812239b732f0db617c5",
+        "artifactSha256Verified": true,
+        "resultPath": "WRPRC/assessment/result.json",
+        "resultSha256": "24909793d49f17be1e13202c03c98ed640a06817ee2a7060b6ad7595ccedac6b",
+        "evidencePath": "result.ts119602.checks[ts119602.service.supply_points]",
+        "details": {
+          "resultCount": 0,
+          "citation": "ETSI TS 119 602 V1.1.1 clause 6.6.7"
+        }
+      },
+      "limitation": "The rule fails an empty ServiceSupplyPoint (offline regression test). An absent container is reported not_applicable."
+    },
+    {
+      "id": "WRPRC:ts119602.entity.address",
+      "section": "structure_schema_profile",
+      "subject": "WRPRC / wrprc_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.entity.address",
+      "observedStatus": "fail",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "WRPRC/artifact.xml",
+        "artifactSha256": "bb442dff532dc6eddadfdf06b99adefbda3d29dea2c4a812239b732f0db617c5",
+        "recordedArtifactSha256": "bb442dff532dc6eddadfdf06b99adefbda3d29dea2c4a812239b732f0db617c5",
+        "artifactSha256Verified": true,
+        "resultPath": "WRPRC/assessment/result.json",
+        "resultSha256": "24909793d49f17be1e13202c03c98ed640a06817ee2a7060b6ad7595ccedac6b",
+        "evidencePath": "result.ts119602.checks[ts119602.entity.address]",
+        "details": {
+          "entityResultCount": 4,
+          "invalidPostalCount": 2,
+          "invalidElectronicUriCount": 0
+        }
+      },
+      "limitation": "The rule applies local postal/electronic address checks. It is not a complete TS 119 602 profile conclusion."
+    },
+    {
+      "id": "WRPRC:ts119602.entity.first_information_uri_sharing",
+      "section": "structure_schema_profile",
+      "subject": "WRPRC / wrprc_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.entity.first_information_uri_sharing",
+      "observedStatus": "warn",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "WRPRC/artifact.xml",
+        "artifactSha256": "bb442dff532dc6eddadfdf06b99adefbda3d29dea2c4a812239b732f0db617c5",
+        "recordedArtifactSha256": "bb442dff532dc6eddadfdf06b99adefbda3d29dea2c4a812239b732f0db617c5",
+        "artifactSha256Verified": true,
+        "resultPath": "WRPRC/assessment/result.json",
+        "resultSha256": "24909793d49f17be1e13202c03c98ed640a06817ee2a7060b6ad7595ccedac6b",
+        "evidencePath": "result.ts119602.checks[ts119602.entity.first_information_uri_sharing]",
+        "details": {
+          "sharedUriCount": 1,
+          "affectedEntityCount": 2
+        }
+      },
+      "limitation": "The warning is an interoperability observation about a shared first TEInformationURI. It is not a normative uniqueness requirement."
+    },
+    {
+      "id": "WRPRC:ts119602.scheme.pointers.structure",
+      "section": "structure_schema_profile",
+      "subject": "WRPRC / wrprc_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.scheme.pointers.structure",
+      "observedStatus": "not_applicable",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "WRPRC/artifact.xml",
+        "artifactSha256": "bb442dff532dc6eddadfdf06b99adefbda3d29dea2c4a812239b732f0db617c5",
+        "recordedArtifactSha256": "bb442dff532dc6eddadfdf06b99adefbda3d29dea2c4a812239b732f0db617c5",
+        "artifactSha256Verified": true,
+        "resultPath": "WRPRC/assessment/result.json",
+        "resultSha256": "24909793d49f17be1e13202c03c98ed640a06817ee2a7060b6ad7595ccedac6b",
+        "evidencePath": "result.ts119602.checks[ts119602.scheme.pointers.structure]"
+      },
+      "limitation": "An absent pointer container is reported not_applicable; profile-specific pointer expectations are separate."
+    },
+    {
+      "id": "WRPRC:ts119602.profile.wrprc_providers.binding",
+      "section": "structure_schema_profile",
+      "subject": "WRPRC / wrprc_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.profile.wrprc_providers.binding",
+      "observedStatus": "fail",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "WRPRC/artifact.xml",
+        "artifactSha256": "bb442dff532dc6eddadfdf06b99adefbda3d29dea2c4a812239b732f0db617c5",
+        "recordedArtifactSha256": "bb442dff532dc6eddadfdf06b99adefbda3d29dea2c4a812239b732f0db617c5",
+        "artifactSha256Verified": true,
+        "resultPath": "WRPRC/assessment/result.json",
+        "resultSha256": "24909793d49f17be1e13202c03c98ed640a06817ee2a7060b6ad7595ccedac6b",
+        "evidencePath": "result.ts119602.checks[ts119602.profile.wrprc_providers.binding]",
+        "details": {
+          "observed": "scheme_explicit_xml",
+          "permitted": [
+            "scheme_explicit_json"
+          ],
+          "annex": "G"
+        }
+      },
+      "limitation": "Annex D-G permit only the scheme-explicit JSON binding. Annex H permits XML. A schema-valid XML artifact does not satisfy Annex D-G."
+    },
+    {
+      "id": "WRPRC:ts119602.profile.wrprc_providers.scheme_information",
+      "section": "structure_schema_profile",
+      "subject": "WRPRC / wrprc_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.profile.wrprc_providers.scheme_information",
+      "observedStatus": "fail",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "WRPRC/artifact.xml",
+        "artifactSha256": "bb442dff532dc6eddadfdf06b99adefbda3d29dea2c4a812239b732f0db617c5",
+        "recordedArtifactSha256": "bb442dff532dc6eddadfdf06b99adefbda3d29dea2c4a812239b732f0db617c5",
+        "artifactSha256Verified": true,
+        "resultPath": "WRPRC/assessment/result.json",
+        "resultSha256": "24909793d49f17be1e13202c03c98ed640a06817ee2a7060b6ad7595ccedac6b",
+        "evidencePath": "result.ts119602.checks[ts119602.profile.wrprc_providers.scheme_information]",
+        "details": {
+          "informationUrisValid": false,
+          "informationUriMinimum": 2,
+          "pointerCount": 0,
+          "pointerExpectation": "self_pointer",
+          "pointerValid": false
+        }
+      },
+      "limitation": "The rule evaluates a locally decidable subset of the annex scheme-information rules. It is not a complete profile verdict."
+    },
+    {
+      "id": "WRPRC:ts119602.profile.wrprc_providers.service",
+      "section": "structure_schema_profile",
+      "subject": "WRPRC / wrprc_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.profile.wrprc_providers.service",
+      "observedStatus": "fail",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "WRPRC/artifact.xml",
+        "artifactSha256": "bb442dff532dc6eddadfdf06b99adefbda3d29dea2c4a812239b732f0db617c5",
+        "recordedArtifactSha256": "bb442dff532dc6eddadfdf06b99adefbda3d29dea2c4a812239b732f0db617c5",
+        "artifactSha256Verified": true,
+        "resultPath": "WRPRC/assessment/result.json",
+        "resultSha256": "24909793d49f17be1e13202c03c98ed640a06817ee2a7060b6ad7595ccedac6b",
+        "evidencePath": "result.ts119602.checks[ts119602.profile.wrprc_providers.service]",
+        "details": {
+          "serviceResultCount": 4
+        }
+      },
+      "limitation": "The rule evaluates a locally decidable subset of service and history rules. Certificate-purpose policy is local Inspector policy."
+    },
+    {
+      "id": "WRPRC:signature.present",
+      "section": "cryptographic_verification",
+      "subject": "WRPRC / wrprc_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "signature.present",
+      "observedStatus": "pass",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "WRPRC/artifact.xml",
+        "artifactSha256": "bb442dff532dc6eddadfdf06b99adefbda3d29dea2c4a812239b732f0db617c5",
+        "recordedArtifactSha256": "bb442dff532dc6eddadfdf06b99adefbda3d29dea2c4a812239b732f0db617c5",
+        "artifactSha256Verified": true,
+        "resultPath": "WRPRC/assessment/result.json",
+        "resultSha256": "24909793d49f17be1e13202c03c98ed640a06817ee2a7060b6ad7595ccedac6b",
+        "evidencePath": "result.ts119602.checks[signature.present]"
+      },
+      "limitation": "Presence of a signature is not cryptographic validity and is not signer trust."
+    },
+    {
+      "id": "WRPRC:signature.cryptographic_verification_result",
+      "section": "cryptographic_verification",
+      "subject": "WRPRC / wrprc_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "signature.cryptographic_verification_result",
+      "observedStatus": "pass",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "WRPRC/artifact.xml",
+        "artifactSha256": "bb442dff532dc6eddadfdf06b99adefbda3d29dea2c4a812239b732f0db617c5",
+        "recordedArtifactSha256": "bb442dff532dc6eddadfdf06b99adefbda3d29dea2c4a812239b732f0db617c5",
+        "artifactSha256Verified": true,
+        "resultPath": "WRPRC/assessment/result.json",
+        "resultSha256": "24909793d49f17be1e13202c03c98ed640a06817ee2a7060b6ad7595ccedac6b",
+        "evidencePath": "result.ts119602.checks[signature.cryptographic_verification_result]",
+        "details": {
+          "backend": "xmlsec1",
+          "version": "xmlsec1 1.2.39 (openssl)",
+          "certificateVerificationSelfSigned": true,
+          "certificateVerificationFailed": true
+        }
+      },
+      "limitation": "The result covers signature integrity over the signed bytes. It does not establish signer trust, authorisation, or certificate-chain validity."
+    },
+    {
+      "id": "WRPRC:signature.signer_subject.country",
+      "section": "cryptographic_verification",
+      "subject": "WRPRC / wrprc_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "signature.signer_subject.country",
+      "observedStatus": "fail",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "WRPRC/artifact.xml",
+        "artifactSha256": "bb442dff532dc6eddadfdf06b99adefbda3d29dea2c4a812239b732f0db617c5",
+        "recordedArtifactSha256": "bb442dff532dc6eddadfdf06b99adefbda3d29dea2c4a812239b732f0db617c5",
+        "artifactSha256Verified": true,
+        "resultPath": "WRPRC/assessment/result.json",
+        "resultSha256": "24909793d49f17be1e13202c03c98ed640a06817ee2a7060b6ad7595ccedac6b",
+        "evidencePath": "result.ts119602.checks[signature.signer_subject.country]",
+        "details": {
+          "expected": [
+            "EU"
+          ],
+          "observed": [
+            "NL"
+          ]
+        }
+      },
+      "limitation": "The rule compares the signer subject country with scheme metadata. It does not establish trust or authorisation."
+    },
+    {
+      "id": "WRPRC:signature.signer_trust",
+      "section": "trust_authorisation",
+      "subject": "WRPRC / wrprc_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "signature.signer_trust",
+      "observedStatus": "not_checked",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "WRPRC/artifact.xml",
+        "artifactSha256": "bb442dff532dc6eddadfdf06b99adefbda3d29dea2c4a812239b732f0db617c5",
+        "recordedArtifactSha256": "bb442dff532dc6eddadfdf06b99adefbda3d29dea2c4a812239b732f0db617c5",
+        "artifactSha256Verified": true,
+        "resultPath": "WRPRC/assessment/result.json",
+        "resultSha256": "24909793d49f17be1e13202c03c98ed640a06817ee2a7060b6ad7595ccedac6b",
+        "evidencePath": "result.ts119602.checks[signature.signer_trust]",
+        "details": {
+          "signerFingerprintSha256": "2beb18e5eb541aee5070cd2f08caa4d7eb0b2eb5d7707c3f3df8f848ad8389e1"
+        }
+      },
+      "limitation": "No explicit trusted signer certificate set was supplied. Signer trust is not established by an embedded certificate."
+    },
+    {
+      "id": "WRPRC:ts119602.profile.wrprc_providers.signature",
+      "section": "cryptographic_verification",
+      "subject": "WRPRC / wrprc_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.profile.wrprc_providers.signature",
+      "observedStatus": "not_checked",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "WRPRC/artifact.xml",
+        "artifactSha256": "bb442dff532dc6eddadfdf06b99adefbda3d29dea2c4a812239b732f0db617c5",
+        "recordedArtifactSha256": "bb442dff532dc6eddadfdf06b99adefbda3d29dea2c4a812239b732f0db617c5",
+        "artifactSha256Verified": true,
+        "resultPath": "WRPRC/assessment/result.json",
+        "resultSha256": "24909793d49f17be1e13202c03c98ed640a06817ee2a7060b6ad7595ccedac6b",
+        "evidencePath": "result.ts119602.checks[ts119602.profile.wrprc_providers.signature]"
+      },
+      "limitation": "The profile signature rule combines binding and signature evidence. A pass does not establish authorised trust."
+    },
+    {
+      "id": "WRPRC:ts119602.coverage.complete",
+      "section": "structure_schema_profile",
+      "subject": "WRPRC / wrprc_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.coverage.complete",
+      "observedStatus": "not_checked",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "WRPRC/artifact.xml",
+        "artifactSha256": "bb442dff532dc6eddadfdf06b99adefbda3d29dea2c4a812239b732f0db617c5",
+        "recordedArtifactSha256": "bb442dff532dc6eddadfdf06b99adefbda3d29dea2c4a812239b732f0db617c5",
+        "artifactSha256Verified": true,
+        "resultPath": "WRPRC/assessment/result.json",
+        "resultSha256": "24909793d49f17be1e13202c03c98ed640a06817ee2a7060b6ad7595ccedac6b",
+        "evidencePath": "result.ts119602.checks[ts119602.coverage.complete]"
+      },
+      "limitation": "A complete TS 119 602 verdict is blocked by partial and non-conclusive coverage. Zero failures do not complete the assessment."
+    },
+    {
+      "id": "PubEAA:xml_lote.structure.xml_binding",
+      "section": "structure_schema_profile",
+      "subject": "PubEAA / pub_eaa_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "xml_lote.structure.xml_binding",
+      "observedStatus": "pass",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "PubEAA/artifact.xml",
+        "artifactSha256": "43f9aa46c35933b59360fc4fcd8589e2c32fd129410e044ef8efddd74942184d",
+        "recordedArtifactSha256": "43f9aa46c35933b59360fc4fcd8589e2c32fd129410e044ef8efddd74942184d",
+        "artifactSha256Verified": true,
+        "resultPath": "PubEAA/assessment/result.json",
+        "resultSha256": "83d469350eee0172c00329e7d68957d4e8be16bcc58ce84955d32c312a344d6d",
+        "evidencePath": "result.ts119602.checks[xml_lote.structure.xml_binding]",
+        "details": {
+          "binding": "etsi_ts_119_602_v1_1_1",
+          "observedRootLocalName": "ListOfTrustedEntities",
+          "observedRootNamespace": "http://uri.etsi.org/019602/v1#"
+        }
+      },
+      "limitation": "The rule observes the root element and namespace. A warning can reflect a WE BUILD compatibility mode rather than normative conformance."
+    },
+    {
+      "id": "PubEAA:ts119602.binding.xml_schema",
+      "section": "structure_schema_profile",
+      "subject": "PubEAA / pub_eaa_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.binding.xml_schema",
+      "observedStatus": "fail",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "PubEAA/artifact.xml",
+        "artifactSha256": "43f9aa46c35933b59360fc4fcd8589e2c32fd129410e044ef8efddd74942184d",
+        "recordedArtifactSha256": "43f9aa46c35933b59360fc4fcd8589e2c32fd129410e044ef8efddd74942184d",
+        "artifactSha256Verified": true,
+        "resultPath": "PubEAA/assessment/result.json",
+        "resultSha256": "83d469350eee0172c00329e7d68957d4e8be16bcc58ce84955d32c312a344d6d",
+        "evidencePath": "result.ts119602.checks[ts119602.binding.xml_schema]",
+        "details": {
+          "schemaSourcePath": "1960201_xml_schema/1960201_xsd_schema.xsd",
+          "schemaSha256": "61def65d304ca5357d745f273c3db2efae8b00de8d857abbaba78725bf690d4e",
+          "schemaSourceTag": "v1.1.1",
+          "diagnosticCount": 29,
+          "diagnostics": [
+            "element StreetAddress: Schemas validity error : Element '{http://uri.etsi.org/019602/v1#}StreetAddress': [facet 'minLength'] The value has a length of '0'; this underruns the allowed minimum length of '1'.",
+            "element Name: Schemas validity error : Element '{http://uri.etsi.org/019602/v1#}Name': [facet 'minLength'] The value has a length of '0'; this underruns the allowed minimum length of '1'.",
+            "element Name: Schemas validity error : Element '{http://uri.etsi.org/019602/v1#}Name': [facet 'minLength'] The value has a length of '0'; this underruns the allowed minimum length of '1'.",
+            "element Name: Schemas validity error : Element '{http://uri.etsi.org/019602/v1#}Name': [facet 'minLength'] The value has a length of '0'; this underruns the allowed minimum length of '1'.",
+            "element StreetAddress: Schemas validity error : Element '{http://uri.etsi.org/019602/v1#}StreetAddress': [facet 'minLength'] The value has a length of '0'; this underruns the allowed minimum length of '1'."
+          ]
+        }
+      },
+      "limitation": "Schema validity is separate from profile conformance and from signature verification; document text can prevail over a schema diagnostic."
+    },
+    {
+      "id": "PubEAA:ts119602.structure.lote_tag",
+      "section": "structure_schema_profile",
+      "subject": "PubEAA / pub_eaa_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.structure.lote_tag",
+      "observedStatus": "fail",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "PubEAA/artifact.xml",
+        "artifactSha256": "43f9aa46c35933b59360fc4fcd8589e2c32fd129410e044ef8efddd74942184d",
+        "recordedArtifactSha256": "43f9aa46c35933b59360fc4fcd8589e2c32fd129410e044ef8efddd74942184d",
+        "artifactSha256Verified": true,
+        "resultPath": "PubEAA/assessment/result.json",
+        "resultSha256": "83d469350eee0172c00329e7d68957d4e8be16bcc58ce84955d32c312a344d6d",
+        "evidencePath": "result.ts119602.checks[ts119602.structure.lote_tag]",
+        "details": {
+          "present": true,
+          "outcome": "invalid",
+          "diagnostics": [
+            "uri.non_empty"
+          ]
+        }
+      },
+      "limitation": "The rule checks presence and absolute-URI syntax of LOTETag, not the registration authority."
+    },
+    {
+      "id": "PubEAA:ts119602.service.name",
+      "section": "structure_schema_profile",
+      "subject": "PubEAA / pub_eaa_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.service.name",
+      "observedStatus": "fail",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "PubEAA/artifact.xml",
+        "artifactSha256": "43f9aa46c35933b59360fc4fcd8589e2c32fd129410e044ef8efddd74942184d",
+        "recordedArtifactSha256": "43f9aa46c35933b59360fc4fcd8589e2c32fd129410e044ef8efddd74942184d",
+        "artifactSha256Verified": true,
+        "resultPath": "PubEAA/assessment/result.json",
+        "resultSha256": "83d469350eee0172c00329e7d68957d4e8be16bcc58ce84955d32c312a344d6d",
+        "evidencePath": "result.ts119602.checks[ts119602.service.name]",
+        "details": {
+          "serviceCount": 17,
+          "invalidServiceCount": 17,
+          "blankNameCount": 17,
+          "nestedNameCount": 0
+        }
+      },
+      "limitation": "The rule detects blank and incorrectly nested ServiceName content. It does not judge whether the remaining name is accurate."
+    },
+    {
+      "id": "PubEAA:ts119602.service.digital_identity",
+      "section": "structure_schema_profile",
+      "subject": "PubEAA / pub_eaa_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.service.digital_identity",
+      "observedStatus": "pass",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "PubEAA/artifact.xml",
+        "artifactSha256": "43f9aa46c35933b59360fc4fcd8589e2c32fd129410e044ef8efddd74942184d",
+        "recordedArtifactSha256": "43f9aa46c35933b59360fc4fcd8589e2c32fd129410e044ef8efddd74942184d",
+        "artifactSha256Verified": true,
+        "resultPath": "PubEAA/assessment/result.json",
+        "resultSha256": "83d469350eee0172c00329e7d68957d4e8be16bcc58ce84955d32c312a344d6d",
+        "evidencePath": "result.ts119602.checks[ts119602.service.digital_identity]",
+        "details": {
+          "resultCount": 17
+        }
+      },
+      "limitation": "The rule fails empty X509SubjectName or X509SKI values beside a parseable certificate (offline regression test). It does not establish certificate trust or issuer authority."
+    },
+    {
+      "id": "PubEAA:ts119602.service.supply_points",
+      "section": "structure_schema_profile",
+      "subject": "PubEAA / pub_eaa_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.service.supply_points",
+      "observedStatus": "not_applicable",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "PubEAA/artifact.xml",
+        "artifactSha256": "43f9aa46c35933b59360fc4fcd8589e2c32fd129410e044ef8efddd74942184d",
+        "recordedArtifactSha256": "43f9aa46c35933b59360fc4fcd8589e2c32fd129410e044ef8efddd74942184d",
+        "artifactSha256Verified": true,
+        "resultPath": "PubEAA/assessment/result.json",
+        "resultSha256": "83d469350eee0172c00329e7d68957d4e8be16bcc58ce84955d32c312a344d6d",
+        "evidencePath": "result.ts119602.checks[ts119602.service.supply_points]",
+        "details": {
+          "resultCount": 0,
+          "citation": "ETSI TS 119 602 V1.1.1 clause 6.6.7"
+        }
+      },
+      "limitation": "The rule fails an empty ServiceSupplyPoint (offline regression test). An absent container is reported not_applicable."
+    },
+    {
+      "id": "PubEAA:ts119602.entity.address",
+      "section": "structure_schema_profile",
+      "subject": "PubEAA / pub_eaa_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.entity.address",
+      "observedStatus": "fail",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "PubEAA/artifact.xml",
+        "artifactSha256": "43f9aa46c35933b59360fc4fcd8589e2c32fd129410e044ef8efddd74942184d",
+        "recordedArtifactSha256": "43f9aa46c35933b59360fc4fcd8589e2c32fd129410e044ef8efddd74942184d",
+        "artifactSha256Verified": true,
+        "resultPath": "PubEAA/assessment/result.json",
+        "resultSha256": "83d469350eee0172c00329e7d68957d4e8be16bcc58ce84955d32c312a344d6d",
+        "evidencePath": "result.ts119602.checks[ts119602.entity.address]",
+        "details": {
+          "entityResultCount": 17,
+          "invalidPostalCount": 8,
+          "invalidElectronicUriCount": 1
+        }
+      },
+      "limitation": "The rule applies local postal/electronic address checks. It is not a complete TS 119 602 profile conclusion."
+    },
+    {
+      "id": "PubEAA:ts119602.entity.first_information_uri_sharing",
+      "section": "structure_schema_profile",
+      "subject": "PubEAA / pub_eaa_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.entity.first_information_uri_sharing",
+      "observedStatus": "warn",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "PubEAA/artifact.xml",
+        "artifactSha256": "43f9aa46c35933b59360fc4fcd8589e2c32fd129410e044ef8efddd74942184d",
+        "recordedArtifactSha256": "43f9aa46c35933b59360fc4fcd8589e2c32fd129410e044ef8efddd74942184d",
+        "artifactSha256Verified": true,
+        "resultPath": "PubEAA/assessment/result.json",
+        "resultSha256": "83d469350eee0172c00329e7d68957d4e8be16bcc58ce84955d32c312a344d6d",
+        "evidencePath": "result.ts119602.checks[ts119602.entity.first_information_uri_sharing]",
+        "details": {
+          "sharedUriCount": 5,
+          "affectedEntityCount": 12
+        }
+      },
+      "limitation": "The warning is an interoperability observation about a shared first TEInformationURI. It is not a normative uniqueness requirement."
+    },
+    {
+      "id": "PubEAA:ts119602.scheme.pointers.structure",
+      "section": "structure_schema_profile",
+      "subject": "PubEAA / pub_eaa_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.scheme.pointers.structure",
+      "observedStatus": "not_applicable",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "PubEAA/artifact.xml",
+        "artifactSha256": "43f9aa46c35933b59360fc4fcd8589e2c32fd129410e044ef8efddd74942184d",
+        "recordedArtifactSha256": "43f9aa46c35933b59360fc4fcd8589e2c32fd129410e044ef8efddd74942184d",
+        "artifactSha256Verified": true,
+        "resultPath": "PubEAA/assessment/result.json",
+        "resultSha256": "83d469350eee0172c00329e7d68957d4e8be16bcc58ce84955d32c312a344d6d",
+        "evidencePath": "result.ts119602.checks[ts119602.scheme.pointers.structure]"
+      },
+      "limitation": "An absent pointer container is reported not_applicable; profile-specific pointer expectations are separate."
+    },
+    {
+      "id": "PubEAA:ts119602.profile.pub_eaa_providers.binding",
+      "section": "structure_schema_profile",
+      "subject": "PubEAA / pub_eaa_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.profile.pub_eaa_providers.binding",
+      "observedStatus": "pass",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "PubEAA/artifact.xml",
+        "artifactSha256": "43f9aa46c35933b59360fc4fcd8589e2c32fd129410e044ef8efddd74942184d",
+        "recordedArtifactSha256": "43f9aa46c35933b59360fc4fcd8589e2c32fd129410e044ef8efddd74942184d",
+        "artifactSha256Verified": true,
+        "resultPath": "PubEAA/assessment/result.json",
+        "resultSha256": "83d469350eee0172c00329e7d68957d4e8be16bcc58ce84955d32c312a344d6d",
+        "evidencePath": "result.ts119602.checks[ts119602.profile.pub_eaa_providers.binding]",
+        "details": {
+          "observed": "scheme_explicit_xml",
+          "permitted": [
+            "scheme_explicit_json",
+            "scheme_explicit_xml",
+            "ts119612_alternative_xml"
+          ],
+          "annex": "H"
+        }
+      },
+      "limitation": "Annex D-G permit only the scheme-explicit JSON binding. Annex H permits XML. A schema-valid XML artifact does not satisfy Annex D-G."
+    },
+    {
+      "id": "PubEAA:ts119602.profile.pub_eaa_providers.scheme_information",
+      "section": "structure_schema_profile",
+      "subject": "PubEAA / pub_eaa_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.profile.pub_eaa_providers.scheme_information",
+      "observedStatus": "pass",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "PubEAA/artifact.xml",
+        "artifactSha256": "43f9aa46c35933b59360fc4fcd8589e2c32fd129410e044ef8efddd74942184d",
+        "recordedArtifactSha256": "43f9aa46c35933b59360fc4fcd8589e2c32fd129410e044ef8efddd74942184d",
+        "artifactSha256Verified": true,
+        "resultPath": "PubEAA/assessment/result.json",
+        "resultSha256": "83d469350eee0172c00329e7d68957d4e8be16bcc58ce84955d32c312a344d6d",
+        "evidencePath": "result.ts119602.checks[ts119602.profile.pub_eaa_providers.scheme_information]",
+        "details": {
+          "informationUrisValid": true,
+          "informationUriMinimum": 1,
+          "pointerCount": 0,
+          "pointerExpectation": "absent",
+          "pointerValid": true
+        }
+      },
+      "limitation": "The rule evaluates a locally decidable subset of the annex scheme-information rules. It is not a complete profile verdict."
+    },
+    {
+      "id": "PubEAA:ts119602.profile.pub_eaa_providers.service",
+      "section": "structure_schema_profile",
+      "subject": "PubEAA / pub_eaa_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.profile.pub_eaa_providers.service",
+      "observedStatus": "fail",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "PubEAA/artifact.xml",
+        "artifactSha256": "43f9aa46c35933b59360fc4fcd8589e2c32fd129410e044ef8efddd74942184d",
+        "recordedArtifactSha256": "43f9aa46c35933b59360fc4fcd8589e2c32fd129410e044ef8efddd74942184d",
+        "artifactSha256Verified": true,
+        "resultPath": "PubEAA/assessment/result.json",
+        "resultSha256": "83d469350eee0172c00329e7d68957d4e8be16bcc58ce84955d32c312a344d6d",
+        "evidencePath": "result.ts119602.checks[ts119602.profile.pub_eaa_providers.service]",
+        "details": {
+          "serviceResultCount": 17
+        }
+      },
+      "limitation": "The rule evaluates a locally decidable subset of service and history rules. Certificate-purpose policy is local Inspector policy."
+    },
+    {
+      "id": "PubEAA:signature.present",
+      "section": "cryptographic_verification",
+      "subject": "PubEAA / pub_eaa_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "signature.present",
+      "observedStatus": "pass",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "PubEAA/artifact.xml",
+        "artifactSha256": "43f9aa46c35933b59360fc4fcd8589e2c32fd129410e044ef8efddd74942184d",
+        "recordedArtifactSha256": "43f9aa46c35933b59360fc4fcd8589e2c32fd129410e044ef8efddd74942184d",
+        "artifactSha256Verified": true,
+        "resultPath": "PubEAA/assessment/result.json",
+        "resultSha256": "83d469350eee0172c00329e7d68957d4e8be16bcc58ce84955d32c312a344d6d",
+        "evidencePath": "result.ts119602.checks[signature.present]"
+      },
+      "limitation": "Presence of a signature is not cryptographic validity and is not signer trust."
+    },
+    {
+      "id": "PubEAA:signature.cryptographic_verification_result",
+      "section": "cryptographic_verification",
+      "subject": "PubEAA / pub_eaa_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "signature.cryptographic_verification_result",
+      "observedStatus": "pass",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "PubEAA/artifact.xml",
+        "artifactSha256": "43f9aa46c35933b59360fc4fcd8589e2c32fd129410e044ef8efddd74942184d",
+        "recordedArtifactSha256": "43f9aa46c35933b59360fc4fcd8589e2c32fd129410e044ef8efddd74942184d",
+        "artifactSha256Verified": true,
+        "resultPath": "PubEAA/assessment/result.json",
+        "resultSha256": "83d469350eee0172c00329e7d68957d4e8be16bcc58ce84955d32c312a344d6d",
+        "evidencePath": "result.ts119602.checks[signature.cryptographic_verification_result]",
+        "details": {
+          "backend": "xmlsec1",
+          "version": "xmlsec1 1.2.39 (openssl)",
+          "certificateVerificationSelfSigned": true,
+          "certificateVerificationFailed": true
+        }
+      },
+      "limitation": "The result covers signature integrity over the signed bytes. It does not establish signer trust, authorisation, or certificate-chain validity."
+    },
+    {
+      "id": "PubEAA:signature.signer_subject.country",
+      "section": "cryptographic_verification",
+      "subject": "PubEAA / pub_eaa_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "signature.signer_subject.country",
+      "observedStatus": "fail",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "PubEAA/artifact.xml",
+        "artifactSha256": "43f9aa46c35933b59360fc4fcd8589e2c32fd129410e044ef8efddd74942184d",
+        "recordedArtifactSha256": "43f9aa46c35933b59360fc4fcd8589e2c32fd129410e044ef8efddd74942184d",
+        "artifactSha256Verified": true,
+        "resultPath": "PubEAA/assessment/result.json",
+        "resultSha256": "83d469350eee0172c00329e7d68957d4e8be16bcc58ce84955d32c312a344d6d",
+        "evidencePath": "result.ts119602.checks[signature.signer_subject.country]",
+        "details": {
+          "expected": [
+            "EU"
+          ],
+          "observed": [
+            "NL"
+          ]
+        }
+      },
+      "limitation": "The rule compares the signer subject country with scheme metadata. It does not establish trust or authorisation."
+    },
+    {
+      "id": "PubEAA:signature.signer_trust",
+      "section": "trust_authorisation",
+      "subject": "PubEAA / pub_eaa_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "signature.signer_trust",
+      "observedStatus": "not_checked",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "PubEAA/artifact.xml",
+        "artifactSha256": "43f9aa46c35933b59360fc4fcd8589e2c32fd129410e044ef8efddd74942184d",
+        "recordedArtifactSha256": "43f9aa46c35933b59360fc4fcd8589e2c32fd129410e044ef8efddd74942184d",
+        "artifactSha256Verified": true,
+        "resultPath": "PubEAA/assessment/result.json",
+        "resultSha256": "83d469350eee0172c00329e7d68957d4e8be16bcc58ce84955d32c312a344d6d",
+        "evidencePath": "result.ts119602.checks[signature.signer_trust]",
+        "details": {
+          "signerFingerprintSha256": "f6ba453df013eb4f2add58f56b2b60d30a8621454811978e10a27438a9af557e"
+        }
+      },
+      "limitation": "No explicit trusted signer certificate set was supplied. Signer trust is not established by an embedded certificate."
+    },
+    {
+      "id": "PubEAA:ts119602.profile.pub_eaa_providers.signature",
+      "section": "cryptographic_verification",
+      "subject": "PubEAA / pub_eaa_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.profile.pub_eaa_providers.signature",
+      "observedStatus": "fail",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "PubEAA/artifact.xml",
+        "artifactSha256": "43f9aa46c35933b59360fc4fcd8589e2c32fd129410e044ef8efddd74942184d",
+        "recordedArtifactSha256": "43f9aa46c35933b59360fc4fcd8589e2c32fd129410e044ef8efddd74942184d",
+        "artifactSha256Verified": true,
+        "resultPath": "PubEAA/assessment/result.json",
+        "resultSha256": "83d469350eee0172c00329e7d68957d4e8be16bcc58ce84955d32c312a344d6d",
+        "evidencePath": "result.ts119602.checks[ts119602.profile.pub_eaa_providers.signature]"
+      },
+      "limitation": "The profile signature rule combines binding and signature evidence. A pass does not establish authorised trust."
+    },
+    {
+      "id": "PubEAA:ts119602.coverage.complete",
+      "section": "structure_schema_profile",
+      "subject": "PubEAA / pub_eaa_providers",
+      "subjectKind": "idunion_lote",
+      "ruleId": "ts119602.coverage.complete",
+      "observedStatus": "not_checked",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "PubEAA/artifact.xml",
+        "artifactSha256": "43f9aa46c35933b59360fc4fcd8589e2c32fd129410e044ef8efddd74942184d",
+        "recordedArtifactSha256": "43f9aa46c35933b59360fc4fcd8589e2c32fd129410e044ef8efddd74942184d",
+        "artifactSha256Verified": true,
+        "resultPath": "PubEAA/assessment/result.json",
+        "resultSha256": "83d469350eee0172c00329e7d68957d4e8be16bcc58ce84955d32c312a344d6d",
+        "evidencePath": "result.ts119602.checks[ts119602.coverage.complete]"
+      },
+      "limitation": "A complete TS 119 602 verdict is blocked by partial and non-conclusive coverage. Zero failures do not complete the assessment."
+    },
+    {
+      "id": "CredimiPID:json_lote.signature.jades_compact_serialization",
+      "section": "cryptographic_verification",
+      "subject": "CredimiPID / pid_providers",
+      "subjectKind": "credimi_publisher",
+      "ruleId": "json_lote.signature.jades_compact_serialization",
+      "observedStatus": "pass",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "CredimiPID/artifact.jades",
+        "artifactSha256": "792b3e88c514d6bc42190881524684361874a35178d8767eda746df0c5e7ad11",
+        "recordedArtifactSha256": "792b3e88c514d6bc42190881524684361874a35178d8767eda746df0c5e7ad11",
+        "artifactSha256Verified": true,
+        "resultPath": "CredimiPID/assessment/result.json",
+        "resultSha256": "72275a82c8be777b75cb4046e4fcc7687a56a56fd6e8ef5973ebb22f64c4c95f",
+        "evidencePath": "result.ts119602.checks[json_lote.signature.jades_compact_serialization]",
+        "details": {
+          "errors": [],
+          "detachedPayload": false
+        }
+      },
+      "limitation": "Compact JAdES serialization only; it does not establish signer trust."
+    },
+    {
+      "id": "CredimiPID:json_lote.signature.jades_cryptographic_verification_result",
+      "section": "cryptographic_verification",
+      "subject": "CredimiPID / pid_providers",
+      "subjectKind": "credimi_publisher",
+      "ruleId": "json_lote.signature.jades_cryptographic_verification_result",
+      "observedStatus": "pass",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "CredimiPID/artifact.jades",
+        "artifactSha256": "792b3e88c514d6bc42190881524684361874a35178d8767eda746df0c5e7ad11",
+        "recordedArtifactSha256": "792b3e88c514d6bc42190881524684361874a35178d8767eda746df0c5e7ad11",
+        "artifactSha256Verified": true,
+        "resultPath": "CredimiPID/assessment/result.json",
+        "resultSha256": "72275a82c8be777b75cb4046e4fcc7687a56a56fd6e8ef5973ebb22f64c4c95f",
+        "evidencePath": "result.ts119602.checks[json_lote.signature.jades_cryptographic_verification_result]",
+        "details": {
+          "algorithm": "ES256",
+          "signingInputBytes": 7591,
+          "signatureBytes": 64
+        }
+      },
+      "limitation": "The result covers JAdES signature integrity. It does not establish signer trust, authorisation, or certificate-chain validity."
+    },
+    {
+      "id": "CredimiPID:json_lote.signature.jades_signer_trust",
+      "section": "trust_authorisation",
+      "subject": "CredimiPID / pid_providers",
+      "subjectKind": "credimi_publisher",
+      "ruleId": "json_lote.signature.jades_signer_trust",
+      "observedStatus": "not_checked",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "CredimiPID/artifact.jades",
+        "artifactSha256": "792b3e88c514d6bc42190881524684361874a35178d8767eda746df0c5e7ad11",
+        "recordedArtifactSha256": "792b3e88c514d6bc42190881524684361874a35178d8767eda746df0c5e7ad11",
+        "artifactSha256Verified": true,
+        "resultPath": "CredimiPID/assessment/result.json",
+        "resultSha256": "72275a82c8be777b75cb4046e4fcc7687a56a56fd6e8ef5973ebb22f64c4c95f",
+        "evidencePath": "result.ts119602.checks[json_lote.signature.jades_signer_trust]",
+        "details": {
+          "signerFingerprintSha256": "8afc705873a34d94bfd7fe3430e0b6693b5fdb5fc02af3c6f458f457283b073d"
+        }
+      },
+      "limitation": "No explicit trusted signer certificate set was supplied. Signer trust is not established by an embedded x5c certificate."
+    },
+    {
+      "id": "CredimiPID:ts119602.profile.pid_providers.binding",
+      "section": "structure_schema_profile",
+      "subject": "CredimiPID / pid_providers",
+      "subjectKind": "credimi_publisher",
+      "ruleId": "ts119602.profile.pid_providers.binding",
+      "observedStatus": "pass",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "CredimiPID/artifact.jades",
+        "artifactSha256": "792b3e88c514d6bc42190881524684361874a35178d8767eda746df0c5e7ad11",
+        "recordedArtifactSha256": "792b3e88c514d6bc42190881524684361874a35178d8767eda746df0c5e7ad11",
+        "artifactSha256Verified": true,
+        "resultPath": "CredimiPID/assessment/result.json",
+        "resultSha256": "72275a82c8be777b75cb4046e4fcc7687a56a56fd6e8ef5973ebb22f64c4c95f",
+        "evidencePath": "result.ts119602.checks[ts119602.profile.pid_providers.binding]",
+        "details": {
+          "observed": "scheme_explicit_json",
+          "permitted": [
+            "scheme_explicit_json"
+          ],
+          "annex": "D"
+        }
+      },
+      "limitation": "The binding rule selects the permitted binding; it does not by itself establish complete profile conformance."
+    },
+    {
+      "id": "CredimiPID:ts119602.profile.pid_providers.scheme_information",
+      "section": "structure_schema_profile",
+      "subject": "CredimiPID / pid_providers",
+      "subjectKind": "credimi_publisher",
+      "ruleId": "ts119602.profile.pid_providers.scheme_information",
+      "observedStatus": "pass",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "CredimiPID/artifact.jades",
+        "artifactSha256": "792b3e88c514d6bc42190881524684361874a35178d8767eda746df0c5e7ad11",
+        "recordedArtifactSha256": "792b3e88c514d6bc42190881524684361874a35178d8767eda746df0c5e7ad11",
+        "artifactSha256Verified": true,
+        "resultPath": "CredimiPID/assessment/result.json",
+        "resultSha256": "72275a82c8be777b75cb4046e4fcc7687a56a56fd6e8ef5973ebb22f64c4c95f",
+        "evidencePath": "result.ts119602.checks[ts119602.profile.pid_providers.scheme_information]",
+        "details": {
+          "informationUrisValid": true,
+          "informationUriMinimum": 2,
+          "pointerCount": 1,
+          "pointerExpectation": "self_pointer",
+          "pointerValid": true
+        }
+      },
+      "limitation": "The rule evaluates a locally decidable subset of the annex scheme-information rules."
+    },
+    {
+      "id": "CredimiPID:ts119602.profile.pid_providers.service",
+      "section": "structure_schema_profile",
+      "subject": "CredimiPID / pid_providers",
+      "subjectKind": "credimi_publisher",
+      "ruleId": "ts119602.profile.pid_providers.service",
+      "observedStatus": "inconclusive",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "CredimiPID/artifact.jades",
+        "artifactSha256": "792b3e88c514d6bc42190881524684361874a35178d8767eda746df0c5e7ad11",
+        "recordedArtifactSha256": "792b3e88c514d6bc42190881524684361874a35178d8767eda746df0c5e7ad11",
+        "artifactSha256Verified": true,
+        "resultPath": "CredimiPID/assessment/result.json",
+        "resultSha256": "72275a82c8be777b75cb4046e4fcc7687a56a56fd6e8ef5973ebb22f64c4c95f",
+        "evidencePath": "result.ts119602.checks[ts119602.profile.pid_providers.service]",
+        "details": {
+          "serviceResultCount": 1
+        }
+      },
+      "limitation": "The rule evaluates a locally decidable subset of service and history rules. Certificate-purpose policy is local Inspector policy."
+    },
+    {
+      "id": "CredimiPID:ts119602.profile.pid_providers.signature",
+      "section": "cryptographic_verification",
+      "subject": "CredimiPID / pid_providers",
+      "subjectKind": "credimi_publisher",
+      "ruleId": "ts119602.profile.pid_providers.signature",
+      "observedStatus": "pass",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "CredimiPID/artifact.jades",
+        "artifactSha256": "792b3e88c514d6bc42190881524684361874a35178d8767eda746df0c5e7ad11",
+        "recordedArtifactSha256": "792b3e88c514d6bc42190881524684361874a35178d8767eda746df0c5e7ad11",
+        "artifactSha256Verified": true,
+        "resultPath": "CredimiPID/assessment/result.json",
+        "resultSha256": "72275a82c8be777b75cb4046e4fcc7687a56a56fd6e8ef5973ebb22f64c4c95f",
+        "evidencePath": "result.ts119602.checks[ts119602.profile.pid_providers.signature]"
+      },
+      "limitation": "The profile signature rule does not establish authorised trust."
+    },
+    {
+      "id": "CredimiPID:ts119602.coverage.complete",
+      "section": "structure_schema_profile",
+      "subject": "CredimiPID / pid_providers",
+      "subjectKind": "credimi_publisher",
+      "ruleId": "ts119602.coverage.complete",
+      "observedStatus": "not_checked",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "CredimiPID/artifact.jades",
+        "artifactSha256": "792b3e88c514d6bc42190881524684361874a35178d8767eda746df0c5e7ad11",
+        "recordedArtifactSha256": "792b3e88c514d6bc42190881524684361874a35178d8767eda746df0c5e7ad11",
+        "artifactSha256Verified": true,
+        "resultPath": "CredimiPID/assessment/result.json",
+        "resultSha256": "72275a82c8be777b75cb4046e4fcc7687a56a56fd6e8ef5973ebb22f64c4c95f",
+        "evidencePath": "result.ts119602.checks[ts119602.coverage.complete]"
+      },
+      "limitation": "A complete TS 119 602 verdict is blocked by partial and non-conclusive coverage. Zero failures do not complete the assessment."
+    },
+    {
+      "id": "CredimiPID:certificatePurpose",
+      "section": "trust_authorisation",
+      "subject": "CredimiPID / pid_providers certificate purpose",
+      "subjectKind": "credimi_publisher",
+      "ruleId": "ts119602.profile.pid_providers.service#certificatePurpose",
+      "observedStatus": "inconclusive",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "CredimiPID/artifact.jades",
+        "artifactSha256": "792b3e88c514d6bc42190881524684361874a35178d8767eda746df0c5e7ad11",
+        "recordedArtifactSha256": "792b3e88c514d6bc42190881524684361874a35178d8767eda746df0c5e7ad11",
+        "artifactSha256Verified": true,
+        "resultPath": "CredimiPID/assessment/result.json",
+        "resultSha256": "72275a82c8be777b75cb4046e4fcc7687a56a56fd6e8ef5973ebb22f64c4c95f",
+        "evidencePath": "result.ts119602.checks[ts119602.profile.pid_providers.service].evidence.results[*].certificatePurpose",
+        "details": {
+          "certificatePurpose": [
+            {
+              "purpose": "pid_signature_or_seal_verification",
+              "outcome": "inconclusive",
+              "valid": false,
+              "observations": [
+                {
+                  "subject": "C=IT\nST=Lazio\nL=Roma\nO=Istituto Poligrafico e Zecca dello Stato S.P.A.\nOU=IT\nCN=pid-ca.wallet.ipzs.it\norganizationIdentifier=NTRIT-00399810589\nemailAddress=protocollo@pec.ipzs.it",
+                  "ca": true,
+                  "keyUsage": [
+                    "keyCertSign",
+                    "crlSign"
+                  ],
+                  "requiredUsages": [
+                    "digitalSignature",
+                    "nonRepudiation"
+                  ],
+                  "basicConstraintsValid": true,
+                  "keyUsageValid": true,
+                  "role": "issuing_ca",
+                  "roleBasis": "asserted_key_usage",
+                  "outcome": "insufficient_evidence",
+                  "reason": "KeyUsage asserts keyCertSign and BasicConstraints CA is true; this is a possible certification path, but the ServiceDigitalIdentity lists no signing certificate or signature evidence, so the artifact cannot establish that this CA issues the PID signing certificates.",
+                  "valid": false
+                }
+              ],
+              "certificatePolicies": "not_checked_no_profile_specific_policy_oid_is_defined_by_annex"
+            }
+          ]
+        }
+      },
+      "limitation": "The certificate-role mapping is local Inspector policy documented in STANDARDS.md (Annex D and Annex E service certificate roles); it does not establish a PKIX path, signer authorisation, approved-wallet status or private-key possession."
+    },
+    {
+      "id": "CredimiWallet:json_lote.signature.jades_compact_serialization",
+      "section": "cryptographic_verification",
+      "subject": "CredimiWallet / wallet_providers",
+      "subjectKind": "credimi_publisher",
+      "ruleId": "json_lote.signature.jades_compact_serialization",
+      "observedStatus": "pass",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "CredimiWallet/artifact.jades",
+        "artifactSha256": "5be464d2e7310176cf4b6e2f79f9b0e29fec696d7f0807ac575708f3343fc57a",
+        "recordedArtifactSha256": "5be464d2e7310176cf4b6e2f79f9b0e29fec696d7f0807ac575708f3343fc57a",
+        "artifactSha256Verified": true,
+        "resultPath": "CredimiWallet/assessment/result.json",
+        "resultSha256": "90bce87f5d1e4c2902c274f3a61c4940f0decec09321522bb3f26c1a6e88ad39",
+        "evidencePath": "result.ts119602.checks[json_lote.signature.jades_compact_serialization]",
+        "details": {
+          "errors": [],
+          "detachedPayload": false
+        }
+      },
+      "limitation": "Compact JAdES serialization only; it does not establish signer trust."
+    },
+    {
+      "id": "CredimiWallet:json_lote.signature.jades_cryptographic_verification_result",
+      "section": "cryptographic_verification",
+      "subject": "CredimiWallet / wallet_providers",
+      "subjectKind": "credimi_publisher",
+      "ruleId": "json_lote.signature.jades_cryptographic_verification_result",
+      "observedStatus": "pass",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "CredimiWallet/artifact.jades",
+        "artifactSha256": "5be464d2e7310176cf4b6e2f79f9b0e29fec696d7f0807ac575708f3343fc57a",
+        "recordedArtifactSha256": "5be464d2e7310176cf4b6e2f79f9b0e29fec696d7f0807ac575708f3343fc57a",
+        "artifactSha256Verified": true,
+        "resultPath": "CredimiWallet/assessment/result.json",
+        "resultSha256": "90bce87f5d1e4c2902c274f3a61c4940f0decec09321522bb3f26c1a6e88ad39",
+        "evidencePath": "result.ts119602.checks[json_lote.signature.jades_cryptographic_verification_result]",
+        "details": {
+          "algorithm": "ES256",
+          "signingInputBytes": 10371,
+          "signatureBytes": 64
+        }
+      },
+      "limitation": "The result covers JAdES signature integrity. It does not establish signer trust, authorisation, or certificate-chain validity."
+    },
+    {
+      "id": "CredimiWallet:json_lote.signature.jades_signer_trust",
+      "section": "trust_authorisation",
+      "subject": "CredimiWallet / wallet_providers",
+      "subjectKind": "credimi_publisher",
+      "ruleId": "json_lote.signature.jades_signer_trust",
+      "observedStatus": "not_checked",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "CredimiWallet/artifact.jades",
+        "artifactSha256": "5be464d2e7310176cf4b6e2f79f9b0e29fec696d7f0807ac575708f3343fc57a",
+        "recordedArtifactSha256": "5be464d2e7310176cf4b6e2f79f9b0e29fec696d7f0807ac575708f3343fc57a",
+        "artifactSha256Verified": true,
+        "resultPath": "CredimiWallet/assessment/result.json",
+        "resultSha256": "90bce87f5d1e4c2902c274f3a61c4940f0decec09321522bb3f26c1a6e88ad39",
+        "evidencePath": "result.ts119602.checks[json_lote.signature.jades_signer_trust]",
+        "details": {
+          "signerFingerprintSha256": "c58a683bbeec80e3c35dd7049dede82d7ae95ec58e5d925ff69fc835114b0854"
+        }
+      },
+      "limitation": "No explicit trusted signer certificate set was supplied. Signer trust is not established by an embedded x5c certificate."
+    },
+    {
+      "id": "CredimiWallet:ts119602.profile.wallet_providers.binding",
+      "section": "structure_schema_profile",
+      "subject": "CredimiWallet / wallet_providers",
+      "subjectKind": "credimi_publisher",
+      "ruleId": "ts119602.profile.wallet_providers.binding",
+      "observedStatus": "pass",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "CredimiWallet/artifact.jades",
+        "artifactSha256": "5be464d2e7310176cf4b6e2f79f9b0e29fec696d7f0807ac575708f3343fc57a",
+        "recordedArtifactSha256": "5be464d2e7310176cf4b6e2f79f9b0e29fec696d7f0807ac575708f3343fc57a",
+        "artifactSha256Verified": true,
+        "resultPath": "CredimiWallet/assessment/result.json",
+        "resultSha256": "90bce87f5d1e4c2902c274f3a61c4940f0decec09321522bb3f26c1a6e88ad39",
+        "evidencePath": "result.ts119602.checks[ts119602.profile.wallet_providers.binding]",
+        "details": {
+          "observed": "scheme_explicit_json",
+          "permitted": [
+            "scheme_explicit_json"
+          ],
+          "annex": "E"
+        }
+      },
+      "limitation": "The binding rule selects the permitted binding; it does not by itself establish complete profile conformance."
+    },
+    {
+      "id": "CredimiWallet:ts119602.profile.wallet_providers.scheme_information",
+      "section": "structure_schema_profile",
+      "subject": "CredimiWallet / wallet_providers",
+      "subjectKind": "credimi_publisher",
+      "ruleId": "ts119602.profile.wallet_providers.scheme_information",
+      "observedStatus": "pass",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "CredimiWallet/artifact.jades",
+        "artifactSha256": "5be464d2e7310176cf4b6e2f79f9b0e29fec696d7f0807ac575708f3343fc57a",
+        "recordedArtifactSha256": "5be464d2e7310176cf4b6e2f79f9b0e29fec696d7f0807ac575708f3343fc57a",
+        "artifactSha256Verified": true,
+        "resultPath": "CredimiWallet/assessment/result.json",
+        "resultSha256": "90bce87f5d1e4c2902c274f3a61c4940f0decec09321522bb3f26c1a6e88ad39",
+        "evidencePath": "result.ts119602.checks[ts119602.profile.wallet_providers.scheme_information]",
+        "details": {
+          "informationUrisValid": true,
+          "informationUriMinimum": 2,
+          "pointerCount": 1,
+          "pointerExpectation": "self_pointer",
+          "pointerValid": true
+        }
+      },
+      "limitation": "The rule evaluates a locally decidable subset of the annex scheme-information rules."
+    },
+    {
+      "id": "CredimiWallet:ts119602.profile.wallet_providers.service",
+      "section": "structure_schema_profile",
+      "subject": "CredimiWallet / wallet_providers",
+      "subjectKind": "credimi_publisher",
+      "ruleId": "ts119602.profile.wallet_providers.service",
+      "observedStatus": "pass",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "CredimiWallet/artifact.jades",
+        "artifactSha256": "5be464d2e7310176cf4b6e2f79f9b0e29fec696d7f0807ac575708f3343fc57a",
+        "recordedArtifactSha256": "5be464d2e7310176cf4b6e2f79f9b0e29fec696d7f0807ac575708f3343fc57a",
+        "artifactSha256Verified": true,
+        "resultPath": "CredimiWallet/assessment/result.json",
+        "resultSha256": "90bce87f5d1e4c2902c274f3a61c4940f0decec09321522bb3f26c1a6e88ad39",
+        "evidencePath": "result.ts119602.checks[ts119602.profile.wallet_providers.service]",
+        "details": {
+          "serviceResultCount": 2
+        }
+      },
+      "limitation": "The rule evaluates a locally decidable subset of service and history rules. Certificate-purpose policy is local Inspector policy."
+    },
+    {
+      "id": "CredimiWallet:ts119602.profile.wallet_providers.signature",
+      "section": "cryptographic_verification",
+      "subject": "CredimiWallet / wallet_providers",
+      "subjectKind": "credimi_publisher",
+      "ruleId": "ts119602.profile.wallet_providers.signature",
+      "observedStatus": "pass",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "CredimiWallet/artifact.jades",
+        "artifactSha256": "5be464d2e7310176cf4b6e2f79f9b0e29fec696d7f0807ac575708f3343fc57a",
+        "recordedArtifactSha256": "5be464d2e7310176cf4b6e2f79f9b0e29fec696d7f0807ac575708f3343fc57a",
+        "artifactSha256Verified": true,
+        "resultPath": "CredimiWallet/assessment/result.json",
+        "resultSha256": "90bce87f5d1e4c2902c274f3a61c4940f0decec09321522bb3f26c1a6e88ad39",
+        "evidencePath": "result.ts119602.checks[ts119602.profile.wallet_providers.signature]"
+      },
+      "limitation": "The profile signature rule does not establish authorised trust."
+    },
+    {
+      "id": "CredimiWallet:ts119602.coverage.complete",
+      "section": "structure_schema_profile",
+      "subject": "CredimiWallet / wallet_providers",
+      "subjectKind": "credimi_publisher",
+      "ruleId": "ts119602.coverage.complete",
+      "observedStatus": "not_checked",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "CredimiWallet/artifact.jades",
+        "artifactSha256": "5be464d2e7310176cf4b6e2f79f9b0e29fec696d7f0807ac575708f3343fc57a",
+        "recordedArtifactSha256": "5be464d2e7310176cf4b6e2f79f9b0e29fec696d7f0807ac575708f3343fc57a",
+        "artifactSha256Verified": true,
+        "resultPath": "CredimiWallet/assessment/result.json",
+        "resultSha256": "90bce87f5d1e4c2902c274f3a61c4940f0decec09321522bb3f26c1a6e88ad39",
+        "evidencePath": "result.ts119602.checks[ts119602.coverage.complete]"
+      },
+      "limitation": "A complete TS 119 602 verdict is blocked by partial and non-conclusive coverage. Zero failures do not complete the assessment."
+    },
+    {
+      "id": "CredimiWallet:certificatePurpose",
+      "section": "trust_authorisation",
+      "subject": "CredimiWallet / wallet_providers certificate purpose",
+      "subjectKind": "credimi_publisher",
+      "ruleId": "ts119602.profile.wallet_providers.service#certificatePurpose",
+      "observedStatus": "pass",
+      "statusSource": "assessment_result",
+      "evidence": {
+        "artifactPath": "CredimiWallet/artifact.jades",
+        "artifactSha256": "5be464d2e7310176cf4b6e2f79f9b0e29fec696d7f0807ac575708f3343fc57a",
+        "recordedArtifactSha256": "5be464d2e7310176cf4b6e2f79f9b0e29fec696d7f0807ac575708f3343fc57a",
+        "artifactSha256Verified": true,
+        "resultPath": "CredimiWallet/assessment/result.json",
+        "resultSha256": "90bce87f5d1e4c2902c274f3a61c4940f0decec09321522bb3f26c1a6e88ad39",
+        "evidencePath": "result.ts119602.checks[ts119602.profile.wallet_providers.service].evidence.results[*].certificatePurpose",
+        "details": {
+          "certificatePurpose": [
+            {
+              "purpose": "wallet_unit_component_authentication_and_validation",
+              "outcome": "pass",
+              "valid": true,
+              "observations": [
+                {
+                  "subject": "C=IT\nST=Lazio\nL=Roma\nO=Istituto Poligrafico e Zecca dello Stato S.P.A.\nOU=IT\nCN=pid-ca.wallet.ipzs.it\norganizationIdentifier=NTRIT-00399810589\nemailAddress=protocollo@pec.ipzs.it",
+                  "ca": true,
+                  "keyUsage": [
+                    "keyCertSign",
+                    "crlSign"
+                  ],
+                  "requiredUsages": [
+                    "digitalSignature",
+                    "nonRepudiation"
+                  ],
+                  "basicConstraintsValid": true,
+                  "keyUsageValid": true,
+                  "role": "issuing_ca",
+                  "roleBasis": "asserted_key_usage",
+                  "outcome": "compatible",
+                  "reason": "KeyUsage asserts keyCertSign and BasicConstraints CA is true; the issuing CA can validate wallet-unit component certificates.",
+                  "valid": true
+                }
+              ],
+              "certificatePolicies": "not_checked_no_profile_specific_policy_oid_is_defined_by_annex"
+            },
+            {
+              "purpose": "wallet_unit_component_authentication_and_validation",
+              "outcome": "pass",
+              "valid": true,
+              "observations": [
+                {
+                  "subject": "C=IT\nST=Lazio\nL=Roma\nO=Istituto Poligrafico e Zecca dello Stato S.P.A.\nOU=IT\nCN=pid-ca.wallet.ipzs.it\norganizationIdentifier=NTRIT-00399810589\nemailAddress=protocollo@pec.ipzs.it",
+                  "ca": true,
+                  "keyUsage": [
+                    "keyCertSign",
+                    "crlSign"
+                  ],
+                  "requiredUsages": [
+                    "digitalSignature",
+                    "nonRepudiation"
+                  ],
+                  "basicConstraintsValid": true,
+                  "keyUsageValid": true,
+                  "role": "issuing_ca",
+                  "roleBasis": "asserted_key_usage",
+                  "outcome": "compatible",
+                  "reason": "KeyUsage asserts keyCertSign and BasicConstraints CA is true; the issuing CA can validate wallet-unit component certificates.",
+                  "valid": true
+                }
+              ],
+              "certificatePolicies": "not_checked_no_profile_specific_policy_oid_is_defined_by_annex"
+            }
+          ]
+        }
+      },
+      "limitation": "The certificate-role mapping is local Inspector policy documented in STANDARDS.md (Annex D and Annex E service certificate roles); it does not establish a PKIX path, signer authorisation, approved-wallet status or private-key possession."
+    }
+  ],
+  "historicalObservations": [
+    {
+      "id": "earlier-inspector-api-run",
+      "measure": "services",
+      "attributedTo": "Earlier Inspector API run recorded in the Trust Inspector #5 prompt",
+      "recordedAt": "2026-11-30 (time of day not retained in this repository)",
+      "source": "Trust Inspector issue #5 evidence context",
+      "counts": {
+        "PID": 14,
+        "Wallet": 25,
+        "WRPAC": 12,
+        "WRPRC": 4,
+        "PubEAA": 17
+      },
+      "observedStatus": "All five lists reported non_conformant.",
+      "signatures": "Original XML signatures reported as cryptographically valid for all five lists.",
+      "rawHashAvailable": false,
+      "notes": [
+        "The earlier raw API responses and hashes were not retained in this repository.",
+        "These counts are historical observations, not assertions about the fresh snapshot.",
+        "Missing hashes are recorded as unavailable rather than reconstructed."
+      ]
+    },
+    {
+      "id": "wp4-165-pseudobun",
+      "measure": "empty_x509_subject_or_ski",
+      "attributedTo": "pseudobun, WP4 issue #165 (opened 2026-11-23T10:50:22Z)",
+      "recordedAt": "2026-11-23T10:50:22Z",
+      "source": "https://github.com/webuild-consortium/wp4-trust-group/issues/165",
+      "counts": {
+        "PID": 14,
+        "Wallet": null,
+        "WRPAC": 12,
+        "WRPRC": 4,
+        "PubEAA": 16
+      },
+      "observedStatus": "Reported empty X509SubjectName/X509SKI siblings beside certificates; Wallet was not among the four lists inspected.",
+      "signatures": "The issue did not assert signature verification results.",
+      "rawHashAvailable": false,
+      "notes": [
+        "The issue covers PID, PubEAA, WRPAC and WRPRC, not Wallet.",
+        "These are counts of DigitalId entries with empty X509 siblings, not service counts; they are not comparable with the service-count rows.",
+        "The issue body is public record, but its original fetched bytes are not retained here."
+      ]
+    },
+    {
+      "id": "earlier-supplied-docx",
+      "measure": "services",
+      "attributedTo": "Earlier supplied attachment named LoTE_WEBUILD_EN.docx",
+      "recordedAt": "Date not recorded in this repository",
+      "source": "LoTE_WEBUILD_EN.docx (not available locally)",
+      "counts": {
+        "PID": null,
+        "Wallet": null,
+        "WRPAC": null,
+        "WRPRC": null,
+        "PubEAA": 16
+      },
+      "observedStatus": "The attachment described DSS 6.5.1 parsing tests: wrong root prevented parsing, correcting the wrapper let entries load, direct-text names restored names, and original signatures were separately checked.",
+      "signatures": "The attachment reported separate signature checks; the details are not retained.",
+      "rawHashAvailable": false,
+      "notes": [
+        "The attachment is not available in this repository and was not independently re-read.",
+        "Its PubEAA service count was 16.",
+        "No DSS command, parser version output or log is available from that report here."
+      ]
+    }
+  ],
+  "controls": [
+    {
+      "id": "local-idunion-unqualified-root",
+      "path": "test/fixtures/ts119602-idunion-unqualified-root.xml",
+      "label": "Local control only: a small synthetic/derived fixture. It is not an IDunion republished artifact and must not be cited as one.",
+      "purpose": "Exercises the unqualified root and empty name mechanics without claiming to reproduce a live snapshot.",
+      "available": true,
+      "sha256": "932b4716d70c73ee60aac320a8a624c7f54efc76bc55e8db8bdc18a489e98bfc"
+    },
+    {
+      "id": "local-pub-eaa-signed",
+      "path": "test/fixtures/ts119602-pub-eaa-signed.xml",
+      "label": "Local signed control only: a synthetic fixture re-signed with throwaway test key material. It is not an IDunion republished artifact.",
+      "purpose": "Exercises Annex H.4 profile and signature checks on controlled bytes.",
+      "available": true,
+      "sha256": "b38c938db3449c080c1a061bcf9d121710a0806a89ec513cc9b4361b478d1c33"
+    },
+    {
+      "id": "local-pub-eaa-signed-territory-de",
+      "path": "test/fixtures/ts119602-pub-eaa-signed-territory-de.xml",
+      "label": "Local negative control only: a synthetic fixture with a signer country mismatch. It is not an IDunion republished artifact.",
+      "purpose": "Exercises the separation between cryptographic signature validity and scheme-territory agreement.",
+      "available": true,
+      "sha256": "0e33db982652ce801427a74ffcd376fa5f1eb0d462af31ec0dd66cb88c2a530d"
+    }
+  ],
+  "communications": [
+    {
+      "id": "wp4-154",
+      "url": "https://github.com/webuild-consortium/wp4-trust-group/issues/154",
+      "occurredAt": "2026-11-05T10:30:29Z",
+      "author": "leifj",
+      "kind": "issue",
+      "scope": "Opened as 'IDunion-generated LoTE lists have empty ServiceName values'.",
+      "limitation": "The issue was not opened by Forkbomb."
+    },
+    {
+      "id": "wp4-154-comment",
+      "url": "https://github.com/webuild-consortium/wp4-trust-group/issues/154#issuecomment-6850150689",
+      "occurredAt": "2026-11-13T10:18:55Z",
+      "author": "andrea-dintino",
+      "kind": "comment",
+      "scope": "Comment text: 'Our Trust Inspector detects the issue, see screenshot'.",
+      "limitation": "The record is a screenshot comment, not a written rule identifier, evidence index or conformance statement."
+    },
+    {
+      "id": "wp4-155",
+      "url": "https://github.com/webuild-consortium/wp4-trust-group/issues/155",
+      "occurredAt": "2026-11-05T10:30:30Z",
+      "author": "leifj",
+      "kind": "issue",
+      "scope": "Opened as 'TEInformationURI[0] is a per-country scheme URI shared by all entities of a country'.",
+      "limitation": "The issue was not opened by Forkbomb."
+    },
+    {
+      "id": "wp4-155-comment",
+      "url": "https://github.com/webuild-consortium/wp4-trust-group/issues/155#issuecomment-6850172788",
+      "occurredAt": "2026-11-13T10:20:29Z",
+      "author": "andrea-dintino",
+      "kind": "comment",
+      "scope": "Comment text: the Inspector 'detects the issue and marks it as \"Warning\"'.",
+      "limitation": "The record is a screenshot comment. It establishes a warning observation, not a normative failure or complete conformance."
+    },
+    {
+      "id": "wp4-165",
+      "url": "https://github.com/webuild-consortium/wp4-trust-group/issues/165",
+      "occurredAt": "2026-11-23T10:50:22Z",
+      "author": "pseudobun",
+      "kind": "issue",
+      "scope": "Opened as '[BUG] IDunion LoTE XML: unqualified root, empty X509/supply-point elements, no self-pointer' for PID, PubEAA, WRPAC and WRPRC.",
+      "limitation": "This record belongs to pseudobun. The Inspector's later observation is independent and may differ because the snapshots differ."
+    },
+    {
+      "id": "wp4-164",
+      "url": "https://github.com/webuild-consortium/wp4-trust-group/issues/164",
+      "occurredAt": "2026-11-23T10:35:29Z",
+      "author": "pseudobun",
+      "kind": "issue",
+      "scope": "Opened for the list sequence number not being incremented.",
+      "limitation": "The Inspector does not currently report a sequence-monotonicity rule; this report does not assess that defect."
+    },
+    {
+      "id": "wp4-173",
+      "url": "https://github.com/webuild-consortium/wp4-trust-group/pull/173",
+      "occurredAt": "2026-11-30T11:53:22Z",
+      "author": "peppelinux",
+      "kind": "pull-request",
+      "scope": "Open, unmerged WP4 CI pull request adding LoTE XML root/namespace, non-empty LOTETag, Name-structure and pinned-XSD checks, and JSON + JAdES binding gating for Annex D/E/F/G/I participant lists.",
+      "limitation": "Its state was observed on 2026-11-30; merge status may change and is not part of this report's evidence."
+    }
+  ],
+  "dss": {
+    "executed": false,
+    "attributedVersion": "DSS 6.5.1",
+    "attributedReport": "LoTE_WEBUILD_EN.docx (earlier supplied attachment; not available locally)",
+    "note": "The earlier supplied analysis reported DSS 6.5.1 tests. This implementation did not run or rerun DSS, has no pinned DSS version command or parser output, and preserves the DSS conclusions only as attributed findings from that earlier report."
+  },
+  "migrations": [
+    {
+      "annexes": [
+        "Annex D (PID providers)",
+        "Annex E (Wallet providers)",
+        "Annex F (WRPAC providers)",
+        "Annex G (WRPRC providers)"
+      ],
+      "required": "The scheme-explicit JSON binding with a JAdES signature remains required even if the XML serialization is repaired.",
+      "note": "Annex D-G permit scheme_explicit_json only. A valid XML schema result cannot substitute for the permitted binding."
+    },
+    {
+      "annexes": [
+        "Annex I (Registrars and registers)"
+      ],
+      "required": "The scheme-explicit JSON binding with a JAdES signature is required.",
+      "note": "This report does not assess a registrar list; the requirement is recorded to keep the Annex D-G/I binding boundary clear."
+    },
+    {
+      "annexes": [
+        "Annex H (Pub-EAA providers)"
+      ],
+      "required": "The JSON binding, the scheme-explicit XML binding, or the ETSI TS 119 612 alternative XML binding is permitted.",
+      "note": "PubEAA XML is permitted, but XML permission does not establish profile conformance, schema validity or authorised trust."
+    },
+    {
+      "annexes": [
+        "ETSI TS 119 612 EAA and QEAA roles"
+      ],
+      "required": "Keep the EAA and QEAA roles distinct; do not infer QEAA from a generic pointer.",
+      "note": "The Inspector reports exact current-service EAA and EAA/Q observations separately when fetched XML evidence is available."
+    }
+  ],
+  "certificatePurpose": {
+    "source": "Trust Inspector #2, documented in STANDARDS.md (Annex D and Annex E service certificate roles)",
+    "policy": "KeyUsage role mapping is local Inspector policy, not an additional ETSI text requirement. Annex D/E tables require certificates that can verify signatures or authenticate/validate wallet components; they do not prescribe a KeyUsage combination, certificate-policy OID or direct-signer-versus-certification-path choice.",
+    "rules": [
+      "PID direct signing certificate with digitalSignature or nonRepudiation: pass.",
+      "PID CA-only certificate (CA=true and keyCertSign) with no direct signing certificate: inconclusive, with bounded evidence that a certification path is possible but not established by the artifact.",
+      "Wallet direct component-authentication certificate with digitalSignature or nonRepudiation: pass.",
+      "Wallet issuing CA with keyCertSign and CA=true: pass.",
+      "Missing KeyUsage: inconclusive rather than a positive role finding."
+    ]
+  },
+  "reviewedSourceRevisions": {
+    "inspector": "4302158a41762ada3f167191ad315f04cd59c677 (reviewed source revision cited by the task; not a deployed-build identity)",
+    "publisher": "54a1d914723715b699f3db00d575e6380fd494f4 (reviewed source revision cited by the task; not a deployed-build identity)"
+  }
+}

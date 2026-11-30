@@ -52,5 +52,7 @@ The offline suite keeps four results separate:
   (`ts119602.entity.first_information_uri_sharing`), not an invented uniqueness
   rule.
 - The optional live recheck is `npm run ts119602-idunion-recheck`; it records
-  raw bytes, headers, timestamps, hashes and local reports under ignored
-  `artifacts/reference-smoke/ts119602-idunion/`. It never runs from `npm test`.
+  raw bytes, headers, timestamps, hashes, provenance and local reports under
+  ignored `artifacts/reference-smoke/ts119602-idunion/`, then regenerates the
+  WP4 report in `docs/wp4-idunion-technical-report.md` and its evidence index.
+  It never runs from `npm test`.

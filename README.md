@@ -50,6 +50,24 @@ For signed LoTL/LoTE inputs, the embedded `ds:KeyInfo` signing certificate is co
 
 TS 119 602 Annex D and Annex E service certificates use separate role rules documented in [STANDARDS.md](STANDARDS.md#annex-d-and-annex-e-service-certificate-roles). PID requires direct signing usage (`digitalSignature` or `nonRepudiation`); a `keyCertSign`-only issuing CA is reported as bounded `inconclusive` evidence for a possible certification path, not as a pass or a failure, and a listed direct signing certificate still passes the PID service. Wallet accepts either direct component authentication or an issuing CA with `keyCertSign` and `BasicConstraints CA=true`. Missing KeyUsage makes the service finding `inconclusive`, and the service message names the certificate and constraint. These role results do not assert list-signing validity, PKIX trust, revocation, approved-wallet status, signer authorisation, or private-key possession.
 
+## WP4 IDunion technical report
+
+The reproducible WP4 report is [docs/wp4-idunion-technical-report.md](docs/wp4-idunion-technical-report.md), with the schema-versioned machine-readable index in [docs/wp4-idunion-evidence-index.json](docs/wp4-idunion-evidence-index.json). The report separates cryptographic verification, structure/schema/profile validation, attributed DSS parsing and trust/authorisation. Every fresh status and count is tied to a saved result, a raw artifact and its SHA-256. It records the fresh IDunion service counts next to the historical observations, the ordinary Credimi PID and Wallet publisher results, and the Annex D-G JSON migration boundary. The deployed `trust-inspector.credimi.io` revision is written as unknown, DSS 6.5.1 is attributed only to the earlier supplied report, and parser or signature success is never presented as complete conformance or authorised trust.
+
+One bounded command collects the five IDunion lists and both ordinary Credimi publisher artifacts, records build and pinned-standard provenance, writes the ignored evidence manifest, and regenerates the committed report and index:
+
+```sh
+npm run ts119602-idunion-recheck
+```
+
+To regenerate offline from a saved evidence directory:
+
+```sh
+npm run wp4-report -- --evidence artifacts/reference-smoke/ts119602-idunion/<timestamp>
+```
+
+Raw XML/JAdES bytes, headers and per-artifact results stay under ignored `artifacts/`; only the report and evidence index are committed. `docs/` holds durable reviewed documentation, while `artifacts/handoffs/` is reserved for session handoffs, so the report lives in `docs/`. Locally modified fixtures are labelled as controls and are never presented as IDunion artifacts.
+
 ## CLI Examples
 
 | Function                     | Example                                                                                                                             |
