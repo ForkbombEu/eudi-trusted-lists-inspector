@@ -11,12 +11,14 @@ export function buildAuditReport(args: {
   negativeFixtureDescriptors: AuditReport["negativeFixtureDescriptors"];
   results: TrustedListAuditResult[];
   version: string;
+  provenance: AuditReport["provenance"];
 }): AuditReport {
   const results = args.results;
   return {
     schemaVersion: 7,
     tool: { name: "we-build-tl-audit", version: args.version },
     generatedAt: args.generatedAt,
+    provenance: args.provenance,
     input: args.input,
     lotl: args.lotl,
     lotlAssessment: args.lotlAssessment,

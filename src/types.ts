@@ -1,4 +1,5 @@
 import type { EudiTrustRole } from "./eudi/roles.js";
+import type { AuditProvenance } from "./provenance.js";
 import type { Ts119602CoverageAudit } from "./standards/ts119602Coverage.js";
 import type { Ts119612CoverageAudit } from "./standards/ts119612Coverage.js";
 
@@ -241,6 +242,8 @@ export interface AuditReport {
     version: string;
   };
   generatedAt: string;
+  /** Immutable build identity, assessment time, and pinned schema provenance. */
+  provenance: AuditProvenance;
   input: {
     source: string;
     kind: "file" | "url" | "json" | "xml";
@@ -364,6 +367,8 @@ export interface TrustedListAuditResult {
     certificates?: CertificateSummary[];
     jsonLote?: Record<string, unknown>;
   };
+  /** Present on single-artifact API responses; LoTL reports carry provenance at the report root. */
+  provenance?: AuditProvenance;
 }
 
 /**

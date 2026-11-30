@@ -24,16 +24,23 @@ paths:
           description: Server is healthy.
           content:
             application/json:
-              schema:
-                type: object
-                required: [ok, name, version]
-                properties:
-                  ok: { type: boolean, const: true }
-                  name: { type: string, const: we-build-tl-audit }
-                  version: { type: string }
+              schema: { $ref: '#/components/schemas/HealthResponse' }
               examples:
                 ok:
-                  value: { ok: true, name: we-build-tl-audit, version: 0.1.0 }
+                  value: { ok: true, name: we-build-tl-audit, version: 0.1.0, revision: null, revisionSource: unavailable }
+  /health:
+    get:
+      summary: Health check alias
+      description: Same response as /healthz, including the deployed build revision and its source.
+      responses:
+        '200':
+          description: Server is healthy.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HealthResponse' }
+              examples:
+                ok:
+                  value: { ok: true, name: we-build-tl-audit, version: 0.1.0, revision: null, revisionSource: unavailable }
   /openapi.yaml:
     get:
       summary: OpenAPI YAML specification
@@ -457,6 +464,71 @@ components:
           schema:
             $ref: '#/components/schemas/ApiErrorResponse'
   schemas:
+    HealthResponse:
+      type: object
+      additionalProperties: false
+      required: [ok, name, version, revision, revisionSource]
+      properties:
+        ok: { type: boolean, const: true }
+        name: { type: string, const: we-build-tl-audit }
+        version: { type: string }
+        revision:
+          type: [string, 'null']
+          description: Deployed build revision embedded at build time or configured with BUILD_REVISION; null when unknown.
+        revisionSource:
+          type: string
+          enum: [embedded_build, environment, unavailable]
+    BuildInfo:
+      type: object
+      additionalProperties: false
+      required: [name, version, revision, revisionSource]
+      properties:
+        name: { type: string, const: we-build-tl-audit }
+        version: { type: string }
+        revision:
+          type: [string, 'null']
+          description: Deployed build revision; a source-checkout revision is not a deployment identity.
+        revisionSource:
+          type: string
+          enum: [embedded_build, environment, unavailable]
+    SchemaProvenance:
+      type: object
+      additionalProperties: false
+      required: [binding, sourcePath, sourceRepository, sourceTag, sourceCommit, sha256, bytes]
+      properties:
+        binding: { type: string, enum: [xml, json] }
+        sourcePath: { type: string, description: Manifest-relative validated schema entrypoint. }
+        sourceRepository: { type: [string, 'null'] }
+        sourceTag: { type: [string, 'null'] }
+        sourceCommit: { type: [string, 'null'] }
+        sha256: { type: string, pattern: '^[A-Fa-f0-9]{64}$' }
+        bytes: { type: integer, minimum: 0 }
+    AppliedStandardProvenance:
+      type: object
+      additionalProperties: false
+      required: [id, standard, version, documentUrl, profiles, schemas]
+      properties:
+        id: { type: string, enum: [etsi_ts_119_612, etsi_ts_119_602] }
+        standard: { type: string }
+        version: { type: string }
+        documentUrl: { type: string, format: uri }
+        profiles:
+          type: array
+          items: { type: string }
+        schemas:
+          type: array
+          items: { $ref: '#/components/schemas/SchemaProvenance' }
+    AuditProvenance:
+      type: object
+      additionalProperties: false
+      required: [tool, assessmentTime, standards]
+      properties:
+        tool: { $ref: '#/components/schemas/BuildInfo' }
+        assessmentTime: { type: string, format: date-time }
+        standards:
+          description: Standard bundles this release can assess, with pinned schema provenance; each artifact result records which standards apply.
+          type: array
+          items: { $ref: '#/components/schemas/AppliedStandardProvenance' }
     ConformanceLevel:
       type: string
       enum: [conformant, partially_conformant, non_conformant, not_applicable, not_checked, unsupported, inconclusive, fetch_failed, parse_failed]
@@ -739,7 +811,7 @@ components:
           type: string
     AuditReport:
       type: object
-      required: [schemaVersion, tool, generatedAt, input, lotl, weBuildProfile, fixtureReadiness, fcafTrustedAuthorities, negativeFixtureDescriptors, summary, results]
+      required: [schemaVersion, tool, generatedAt, provenance, input, lotl, weBuildProfile, fixtureReadiness, fcafTrustedAuthorities, negativeFixtureDescriptors, summary, results]
       properties:
         schemaVersion: { type: integer, const: 7 }
         tool:
@@ -748,7 +820,9 @@ components:
           properties:
             name: { type: string, const: we-build-tl-audit }
             version: { type: string }
-        generatedAt: { type: string, format: date-time }
+        generatedAt: { type: string, format: date-time, description: Assessment time; equals provenance.assessmentTime. }
+        provenance:
+          $ref: '#/components/schemas/AuditProvenance'
         input:
           type: object
           required: [source, kind]
@@ -1026,6 +1100,9 @@ components:
             jsonLote:
               type: object
               additionalProperties: true
+        provenance:
+          $ref: '#/components/schemas/AuditProvenance'
+          description: Present on single-artifact API responses; LoTL reports carry it at the report root.
     StandardAssessment:
       type: object
       required: [applicable, conformanceLevel, score, checks, mandatoryFailures, warnings]

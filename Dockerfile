@@ -1,16 +1,18 @@
 # EUDI Trust Inspector — production image for the Fastify API and web UI.
-# Build: docker build -t eudi-trust-inspector .
+# Build: docker build --build-arg BUILD_REVISION="$(git rev-parse HEAD)" -t eudi-trust-inspector .
 # Run:   docker run --rm -p 3000:3000 eudi-trust-inspector
 
 ARG NODE_VERSION=24.13.0
 
 FROM node:${NODE_VERSION}-bookworm-slim AS build
+# Deployed revision embedded in dist/build-revision.json; empty means unavailable.
+ARG BUILD_REVISION=
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY tsconfig.json ./
 COPY src ./src
-RUN npm run build
+RUN npm run build && BUILD_REVISION="${BUILD_REVISION}" node src/build/embed-build-revision.mjs
 
 FROM node:${NODE_VERSION}-bookworm-slim AS runtime
 # xmlsec1 verifies XML signatures; xmllint (libxml2-utils) validates XML Schema.

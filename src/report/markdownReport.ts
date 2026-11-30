@@ -1,4 +1,5 @@
 import type { AuditReport, CheckResult, TrustedListAuditResult } from "../types.js";
+import { describeBuildRevision } from "../provenance.js";
 import type { Ts119602CoverageAudit } from "../standards/ts119602Coverage.js";
 import type { Ts119612CoverageAudit } from "../standards/ts119612Coverage.js";
 
@@ -10,6 +11,7 @@ export function renderMarkdownReport(report: AuditReport): string {
   lines.push(`Report schema: v${report.schemaVersion}`);
   lines.push(`Input: ${report.input.source}`);
   lines.push("");
+  renderProvenance(lines, report);
   lines.push("## LoTL summary");
   lines.push("");
   lines.push(`- Scheme operator: ${value(report.lotl.schemeOperatorName)}`);
@@ -76,6 +78,33 @@ export function renderMarkdownReport(report: AuditReport): string {
   }
 
   return `${lines.join("\n")}\n`;
+}
+
+function renderProvenance(lines: string[], report: AuditReport): void {
+  lines.push("## Provenance");
+  lines.push("");
+  lines.push(`- Tool: ${report.tool.name} ${report.tool.version}`);
+  lines.push(`- Build revision: ${report.provenance?.tool ? describeBuildRevision(report.provenance.tool) : "not recorded in this report"}`);
+  lines.push(`- Assessment time: ${report.provenance?.assessmentTime ?? report.generatedAt}`);
+  const standards = report.provenance?.standards ?? [];
+  if (standards.length === 0) {
+    lines.push("- Standard bundles: not recorded in this report");
+    lines.push("");
+    return;
+  }
+  for (const standard of standards) {
+    lines.push(`- ${standard.standard} ${standard.version}: profiles ${standard.profiles.join(", ") || "none"}`);
+    if (standard.schemas.length === 0) {
+      lines.push("  - Pinned schema provenance: not available");
+      continue;
+    }
+    for (const schema of standard.schemas) {
+      lines.push(
+        `  - ${schema.binding.toUpperCase()} schema ${schema.sourcePath}; SHA-256 ${schema.sha256}; source ${value(schema.sourceRepository)} ${value(schema.sourceTag)} ${value(schema.sourceCommit)}`,
+      );
+    }
+  }
+  lines.push("");
 }
 
 function renderResult(lines: string[], result: TrustedListAuditResult, heading?: string): void {

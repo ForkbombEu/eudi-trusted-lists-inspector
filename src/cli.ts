@@ -1,16 +1,15 @@
 #!/usr/bin/env node
-import { createRequire } from "node:module";
 import { Command } from "commander";
 import { runAudit } from "./audit.js";
+import { loadBuildInfo } from "./provenance.js";
 import { referenceSourceIds, resolveReferenceSource } from "./referenceSources.js";
 
-const require = createRequire(import.meta.url);
-const pkg = require("../package.json") as { version: string };
+const build = loadBuildInfo();
 
 const program = new Command()
   .name("we-build-tl-audit")
   .description("Audit a JSON, enveloping compact JWS, or ETSI TS 119 612 XML LoTL and its referenced trusted lists.")
-  .version(pkg.version)
+  .version(build.version)
   .option("--input <path-or-url>", "Local path or URL to a JSON, compact JWS, or XML LoTL.")
   .option("--reference-source <id>", `Named reference source (${referenceSourceIds().join(", ")}).`)
   .option("--out-dir <dir>", "Output directory.", "./tl-audit-output")
@@ -60,7 +59,7 @@ try {
       priorLote: opts.priorLote,
       generateNegativeFixtures: opts.generateNegativeFixtures,
     },
-    pkg.version,
+    build,
   );
   console.log(`Wrote ${opts.outDir}/report.json and ${opts.outDir}/report.md`);
   console.log(`Pointers: ${report.summary.totalPointers}; fetched: ${report.summary.fetched}; failed: ${report.summary.fetchFailed}`);

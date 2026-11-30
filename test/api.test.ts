@@ -4,6 +4,7 @@ import { describe, expect, it, afterEach, vi } from "vitest";
 import YAML from "yaml";
 import { buildServer } from "../src/api/server.js";
 import { parseCompactJades } from "../src/json/jades.js";
+import { createBuildInfo } from "../src/provenance.js";
 import type { AuditReport, TrustedListAuditResult } from "../src/types.js";
 
 const originalFetch = globalThis.fetch;
@@ -57,15 +58,52 @@ describe("API server", () => {
     expect(undefinedRefs).toEqual([]);
   });
 
-  it("returns healthz", async () => {
-    const app = await buildServer();
-    const response = await app.inject({ method: "GET", url: "/healthz" });
-    expect(response.statusCode).toBe(200);
-    expect(response.json()).toMatchObject({
+  it("returns healthz and health with the deployed build identity", async () => {
+    const build = createBuildInfo({ version: "0.1.0", embeddedRevision: "e".repeat(40) });
+    const app = await buildServer({ build });
+    const healthz = await app.inject({ method: "GET", url: "/healthz" });
+    const health = await app.inject({ method: "GET", url: "/health" });
+    expect(healthz.statusCode).toBe(200);
+    expect(health.statusCode).toBe(200);
+    expect(healthz.json()).toEqual({
       ok: true,
       name: "we-build-tl-audit",
       version: "0.1.0",
+      revision: "e".repeat(40),
+      revisionSource: "embedded_build",
     });
+    expect(health.json()).toEqual(healthz.json());
+    await app.close();
+  });
+
+  it("shares injected build, assessment time and schema provenance across health, artifact JSON and LoTL reports", async () => {
+    const build = createBuildInfo({ version: "7.7.7-test", embeddedRevision: "d".repeat(40) });
+    const assessmentTime = "2026-11-30T12:00:00.000Z";
+    const app = await buildServer({ build, now: () => new Date(assessmentTime) });
+    const content = await readFile("test/fixtures/lotl.json", "utf8");
+
+    const artifact = await app.inject({
+      method: "POST",
+      url: "/api/audit/artifact",
+      payload: { content, source: "fixture-lotl.json" },
+    });
+    expect(artifact.statusCode).toBe(200);
+    const artifactProvenance = artifact.json().result.provenance;
+    expect(artifactProvenance).toMatchObject({ tool: build, assessmentTime });
+    expect(artifactProvenance.standards).toEqual(
+      expect.arrayContaining([expect.objectContaining({ standard: "ETSI TS 119 612", version: "2.4.1" })]),
+    );
+
+    const lotl = await app.inject({
+      method: "POST",
+      url: "/api/audit/lotl",
+      payload: { content, options: { fetch: false } },
+    });
+    expect(lotl.statusCode).toBe(200);
+    const body = lotl.json();
+    expect(body.report.provenance).toEqual(artifactProvenance);
+    expect(body.markdown).toContain("## Provenance");
+    expect(body.markdown).toContain(`Build revision: ${"d".repeat(40)} (embedded in the build)`);
     await app.close();
   });
 
@@ -811,6 +849,7 @@ describe("API server", () => {
     const parsedJson = jsonResponse.json();
     for (const path of [
       "/",
+      "/health",
       "/healthz",
       "/api/v1/audit/url",
       "/api/v1/audit/json",
@@ -867,6 +906,18 @@ describe("API server", () => {
     expect(
       parsedJson.components.schemas.AuditReport.properties.lotlAssessment.$ref,
     ).toBe("#/components/schemas/TrustedListAuditResult");
+    expect(parsedJson.components.schemas.AuditReport.required).toContain("provenance");
+    expect(parsedJson.components.schemas.AuditReport.properties.provenance.$ref).toBe(
+      "#/components/schemas/AuditProvenance",
+    );
+    expect(
+      parsedJson.components.schemas.TrustedListAuditResult.properties.provenance.$ref,
+    ).toBe("#/components/schemas/AuditProvenance");
+    expect(parsedJson.components.schemas.HealthResponse.properties.revisionSource.enum).toEqual([
+      "embedded_build",
+      "environment",
+      "unavailable",
+    ]);
     expect(parsedJson.components.schemas.AuditReport.required).not.toContain("lotlAssessment");
     expect(
       parsedJson.components.schemas.TrustedListAuditResult.required,

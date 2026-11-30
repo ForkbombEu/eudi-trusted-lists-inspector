@@ -12,6 +12,8 @@ import type { EudiTrustRole } from "../eudi/roles.js";
 import { isUrl } from "../input.js";
 import { parseLotl } from "../lotl.js";
 import { renderMarkdownReport } from "../report/markdownReport.js";
+import { createAuditProvenance, loadAppliedStandardsProvenance } from "../provenance.js";
+import type { BuildInfo } from "../provenance.js";
 import type {
   AuditReport,
   TrustedListAuditResult,
@@ -36,8 +38,10 @@ import {
 } from "./schemas.js";
 
 export interface RouteOptions {
-  version: string;
+  build: BuildInfo;
   config: ApiRuntimeConfig;
+  /** Test seam for a deterministic assessment clock. */
+  now?: () => Date;
 }
 
 interface AuditUrlBody {
@@ -163,11 +167,15 @@ export async function registerRoutes(
     );
   });
 
-  app.get("/healthz", async () => ({
+  const health = async () => ({
     ok: true,
-    name: "we-build-tl-audit",
-    version: options.version,
-  }));
+    name: options.build.name,
+    version: options.build.version,
+    revision: options.build.revision,
+    revisionSource: options.build.revisionSource,
+  });
+  app.get("/health", health);
+  app.get("/healthz", health);
 
   app.get("/openapi.yaml", async (request, reply) => {
     reply.type("application/yaml");
@@ -200,8 +208,9 @@ export async function registerRoutes(
             options.config.auditDefaults,
           ),
           context: request.body.context,
+          now: options.now,
         },
-        options.version,
+        options.build,
       );
       return {
         report: result.json,
@@ -222,8 +231,9 @@ export async function registerRoutes(
             options.config.auditDefaults,
           ),
           context: request.body.context,
+          now: options.now,
         },
-        options.version,
+        options.build,
       );
       return {
         report: result.json,
@@ -270,6 +280,7 @@ export async function registerRoutes(
         request.body.options,
         options.config.auditDefaults,
       );
+      const assessmentTime = (options.now?.() ?? new Date()).toISOString();
       const result = await assessArtifactUrl({
         url: request.body.url,
         declared: request.body.declared,
@@ -278,7 +289,7 @@ export async function registerRoutes(
         includeJsonLoteChecks: artifactOptions.includeJsonLoteChecks,
         context: request.body.context,
       });
-      return { result };
+      return { result: await withAssessmentProvenance(result, options, assessmentTime) };
     },
   );
 
@@ -290,6 +301,7 @@ export async function registerRoutes(
         request.body.options,
         options.config.auditDefaults,
       );
+      const assessmentTime = (options.now?.() ?? new Date()).toISOString();
       const result = await assessArtifactContent({
         content: request.body.content,
         source: request.body.source,
@@ -298,7 +310,7 @@ export async function registerRoutes(
         ...artifactOptions,
         context: request.body.context,
       });
-      return { result };
+      return { result: await withAssessmentProvenance(result, options, assessmentTime) };
     },
   );
 
@@ -349,16 +361,32 @@ async function auditLotl(
     ...defaultAuditOptions(body.options, routeOptions.config.auditDefaults),
     rpacChain: body.rpacChain,
     context: body.context,
+    now: routeOptions.now,
   };
   if (body.url !== undefined) {
     if (!isUrl(body.url))
       throw app.httpErrors.badRequest("Invalid URL.", { code: "invalid_url" });
-    return runAuditFromUrl(body.url, auditOptions, routeOptions.version);
+    return runAuditFromUrl(body.url, auditOptions, routeOptions.build);
   }
   if (body.content !== undefined) {
-    return runAuditFromContent(body.content, auditOptions, routeOptions.version);
+    return runAuditFromContent(body.content, auditOptions, routeOptions.build);
   }
-  return runAuditFromJson(body.lotl, auditOptions, routeOptions.version);
+  return runAuditFromJson(body.lotl, auditOptions, routeOptions.build);
+}
+
+async function withAssessmentProvenance(
+  result: TrustedListAuditResult,
+  routeOptions: RouteOptions,
+  assessmentTime: string,
+): Promise<TrustedListAuditResult> {
+  return {
+    ...result,
+    provenance: createAuditProvenance({
+      tool: routeOptions.build,
+      assessmentTime,
+      standards: await loadAppliedStandardsProvenance(),
+    }),
+  };
 }
 
 function lotlText(value: unknown): string {

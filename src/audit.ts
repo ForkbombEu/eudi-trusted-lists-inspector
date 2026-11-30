@@ -22,6 +22,12 @@ import { assessTs119612Context } from "./standards/ts119612Context.js";
 import { auditTs119612Coverage, ts119612CoverageFinding } from "./standards/ts119612Coverage.js";
 import { buildAuditReport } from "./report/jsonReport.js";
 import { renderMarkdownReport } from "./report/markdownReport.js";
+import {
+  createAuditProvenance,
+  loadAppliedStandardsProvenance,
+  toBuildInfo,
+} from "./provenance.js";
+import type { AppliedStandardProvenance, BuildInfo } from "./provenance.js";
 import type { ArtifactKind, AuditReport, CheckResult, CliOptions, PointerInfo, StandardApplicability, TrustedListAuditResult, TrustListContextOptions } from "./types.js";
 import { assessTs119612Xml } from "./xml/ts119612Checks.js";
 import { assessXmlLoteMetadata } from "./xml/loteMetadata.js";
@@ -35,6 +41,12 @@ export interface AuditCoreOptions {
   fetch: boolean;
   rpacChain?: string | string[];
   context?: TrustListContextOptions;
+  /** Deployed build identity; callers default to the package identity. */
+  build?: BuildInfo;
+  /** Deterministic assessment clock for offline tests. */
+  now?: () => Date;
+  /** Pre-resolved standard provenance for offline tests. */
+  standards?: AppliedStandardProvenance[];
 }
 
 export interface InMemoryAuditOptions extends AuditCoreOptions {
@@ -71,7 +83,7 @@ export interface AssessArtifactContentOptions {
   timeoutMs?: number;
 }
 
-export async function runAudit(options: CliOptions, version: string): Promise<AuditReport> {
+export async function runAudit(options: CliOptions, tool: string | BuildInfo): Promise<AuditReport> {
   const input = await loadInput(options.input, options.timeoutMs);
   const rpacChain = options.rpacChain ? await loadRpacChain(options.rpacChain) : undefined;
   const priorArtifact = options.priorLote ? {
@@ -96,7 +108,7 @@ export async function runAudit(options: CliOptions, version: string): Promise<Au
         priorArtifacts: priorArtifact ? [priorArtifact] : undefined,
       } : undefined,
     },
-    version,
+    tool,
   );
 
   await mkdir(options.outDir, { recursive: true });
@@ -113,9 +125,11 @@ export async function runAudit(options: CliOptions, version: string): Promise<Au
   return result.json;
 }
 
-export async function runAuditInMemory(options: InMemoryAuditOptions, version: string): Promise<AuditInMemoryResult> {
+export async function runAuditInMemory(options: InMemoryAuditOptions, tool: string | BuildInfo): Promise<AuditInMemoryResult> {
   const parsedLotl = parseLotl(options.lotlText);
-  const generatedAt = new Date().toISOString();
+  const build = options.build ?? toBuildInfo(tool);
+  const generatedAt = (options.now?.() ?? new Date()).toISOString();
+  const standards = options.standards ?? (await loadAppliedStandardsProvenance());
   const lotlAssessment = await assessArtifactContent({
     content: options.lotlText,
     source: options.source,
@@ -166,7 +180,8 @@ export async function runAuditInMemory(options: InMemoryAuditOptions, version: s
     fcafTrustedAuthorities,
     negativeFixtureDescriptors,
     results,
-    version,
+    version: build.version,
+    provenance: createAuditProvenance({ tool: build, assessmentTime: generatedAt, standards }),
   });
 
   return {
@@ -191,7 +206,7 @@ async function loadRpacChain(path: string): Promise<string | string[]> {
   return text;
 }
 
-export async function runAuditFromUrl(url: string, options: AuditCoreOptions, version: string): Promise<AuditInMemoryResult> {
+export async function runAuditFromUrl(url: string, options: AuditCoreOptions, tool: string | BuildInfo): Promise<AuditInMemoryResult> {
   if (!isUrl(url)) {
     throw new Error("Invalid URL input.");
   }
@@ -204,11 +219,11 @@ export async function runAuditFromUrl(url: string, options: AuditCoreOptions, ve
       lotlText: input.text,
       sha256: input.sha256,
     },
-    version,
+    tool,
   );
 }
 
-export async function runAuditFromJson(lotl: unknown, options: AuditCoreOptions, version: string): Promise<AuditInMemoryResult> {
+export async function runAuditFromJson(lotl: unknown, options: AuditCoreOptions, tool: string | BuildInfo): Promise<AuditInMemoryResult> {
   const lotlText = typeof lotl === "string" ? lotl : JSON.stringify(lotl);
   parseLotlJson(lotlText);
   return runAuditInMemory(
@@ -219,11 +234,11 @@ export async function runAuditFromJson(lotl: unknown, options: AuditCoreOptions,
       lotlText,
       sha256: sha256Hex(Buffer.from(lotlText, "utf8")),
     },
-    version,
+    tool,
   );
 }
 
-export async function runAuditFromContent(content: string, options: AuditCoreOptions, version: string): Promise<AuditInMemoryResult> {
+export async function runAuditFromContent(content: string, options: AuditCoreOptions, tool: string | BuildInfo): Promise<AuditInMemoryResult> {
   const parsedLotl = parseLotl(content);
   return runAuditInMemory(
     {
@@ -233,7 +248,7 @@ export async function runAuditFromContent(content: string, options: AuditCoreOpt
       lotlText: content,
       sha256: sha256Hex(Buffer.from(content, "utf8")),
     },
-    version,
+    tool,
   );
 }
 

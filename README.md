@@ -22,9 +22,11 @@ The API listens on `http://127.0.0.1:3000` by default. Use `npm run dev:api` for
 ### Docker and Coolify
 
 ```sh
-docker build -t eudi-trust-inspector .
+docker build --build-arg BUILD_REVISION="$(git rev-parse HEAD)" -t eudi-trust-inspector .
 docker run --rm -p 3000:3000 eudi-trust-inspector
 ```
+
+The image embeds the `BUILD_REVISION` build argument in `dist/build-revision.json`; `/health`, `/healthz`, reports, and exports expose it as the deployed revision with `revisionSource: embedded_build`. An empty build argument leaves the revision unavailable (`revision: null`, `revisionSource: unavailable`) instead of guessing, while a non-hexadecimal argument fails the image build rather than embedding an unverifiable value. A source-mode or locally compiled run can set the allow-listed `BUILD_REVISION` environment variable instead (see `.env-example`); an invalid runtime value is reported as unavailable. No git command or `.git` directory is read at runtime. A source checkout revision is reported only when explicitly configured and is never conflated with a deployed build identity.
 
 On Coolify, create an application from this repository with the **Dockerfile** build pack and set **Ports Exposes** to `3000`. Coolify picks up the image health check on `/healthz`. Set the variables from `.env-example` in the application's environment; `PUBLIC_BASE_URL` (for example `https://inspector.example.org`) is optional, since the OpenAPI server URL otherwise follows the proxy's `Host` and `X-Forwarded-Proto` headers.
 
@@ -32,7 +34,7 @@ On Coolify, create an application from this repository with the **Dockerfile** b
 
 Every page opens with the Credimi Extras strip and a topbar linking Home, API docs (`/docs`), the raw OpenAPI document, and the repository. The homepage's indigo hero names the task; below it, **Run an audit** offers two tabs, **LoTL** and **TrustedList XML/JSON** (mouse or arrow keys). **Advanced options** sets the timeout, strict mode, JSON LoTE checks and, for LoTL audits, pointer fetching and concurrency. **Run audit** sends the request; a failure appears in a dismissible alert in the bottom-right corner.
 
-After an audit, **Assessment result** shows four metric cards (findings, passes, warnings, failures) and three tabs: **Findings** lists each assessed list as a row with its title, a one-line description, and pills counting its failed, warning, not-final, and passed checks; **Show checks** at the end of a row opens its scrollable table of checks (a single TrustedList opens directly). Click the table's **Status** header to sort failures first, then passes first, then back to the original order. **JSON** shows the full result, syntax-highlighted, with a copy-to-clipboard button in its top-right corner, and **Markdown** shows the LoTL report.
+After an audit, **Assessment result** shows four metric cards (findings, passes, warnings, failures), a **Report provenance** strip naming the software version, deployed build revision with its source, assessment time and the pinned standard schema provenance, and three tabs: **Findings** lists each assessed list as a row with its title, a one-line description, and pills counting its failed, warning, not-final, and passed checks; **Show checks** at the end of a row opens its scrollable table of checks (a single TrustedList opens directly). Click the table's **Status** header to sort failures first, then passes first, then back to the original order. **JSON** shows the full result, syntax-highlighted, with a copy-to-clipboard button in its top-right corner, and **Markdown** shows the LoTL report.
 
 ### LoTL
 
@@ -60,7 +62,7 @@ For signed LoTL/LoTE inputs, the embedded `ds:KeyInfo` signing certificate is co
 
 | Function                 | Example                                                                                                                                                                                  |
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Health                   | `curl http://127.0.0.1:3000/healthz`                                                                                                                                                     |
+| Health                   | `curl http://127.0.0.1:3000/healthz` (`/health` is an alias)                                                                                                                                                     |
 | Audit a LoTL URL         | `curl -X POST http://127.0.0.1:3000/api/v1/audit/url -H 'content-type: application/json' -d '{"url":"https://webuild-consortium.github.io/wp4-trust-group/list_of_trusted_lists.json"}'` |
 | Audit ETSI XML LoTL URL  | `curl -X POST http://127.0.0.1:3000/api/v1/audit/url -H 'content-type: application/json' -d '{"url":"https://ec.europa.eu/tools/lotl/eu-lotl.xml","options":{"fetch":false}}'`        |
 | Assess a TrustedList URL | `curl -X POST http://127.0.0.1:3000/api/v1/artifact/assess-url -H 'content-type: application/json' -d '{"url":"https://example.org/trusted-list.xml"}'`                                  |

@@ -1,13 +1,18 @@
-import { createRequire } from "node:module";
 import "dotenv/config";
 import cors from "@fastify/cors";
 import Fastify from "fastify";
 import { LotlParseError } from "../lotl.js";
+import { loadBuildInfo } from "../provenance.js";
+import type { BuildInfo } from "../provenance.js";
 import { loadApiConfig } from "./config.js";
 import { registerRoutes } from "./routes.js";
 
-const require = createRequire(import.meta.url);
-const pkg = require("../../package.json") as { version: string };
+export interface BuildServerOptions {
+  /** Test seam for a deterministic deployed build identity. */
+  build?: BuildInfo;
+  /** Test seam for a deterministic assessment clock. */
+  now?: () => Date;
+}
 
 interface ApiError {
   code?: string;
@@ -15,8 +20,9 @@ interface ApiError {
   validation?: unknown;
 }
 
-export async function buildServer(): Promise<ReturnType<typeof Fastify>> {
+export async function buildServer(options: BuildServerOptions = {}): Promise<ReturnType<typeof Fastify>> {
   const config = loadApiConfig();
+  const build = options.build ?? loadBuildInfo();
   const app = Fastify({ logger: false });
   await app.register(cors, { origin: config.corsOrigin });
 
@@ -82,7 +88,7 @@ export async function buildServer(): Promise<ReturnType<typeof Fastify>> {
     });
   });
 
-  await registerRoutes(app, { version: pkg.version, config });
+  await registerRoutes(app, { build, config, now: options.now });
   return app;
 }
 
