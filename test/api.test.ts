@@ -214,6 +214,18 @@ describe("API server", () => {
     expect(childGroup).toContain("ts119602.service.name");
     expect(childGroup).toContain("ts119602.entity.first_information_uri_sharing");
 
+    expect(groups.length).toBeGreaterThan(1);
+    const toggle = findByClass(childElement!, "result-group-toggle")[0];
+    const body = findByClass(childElement!, "result-group-body")[0];
+    expect(body.hidden).toBe(true);
+    expect(toggle.textContent).toBe("Show checks");
+    expect(toggle.attributes.get("aria-expanded")).toBe("false");
+    expect(toggle.attributes.get("aria-controls")).toBe(body.id);
+    await toggle.listeners.get("click")?.({ preventDefault: () => {} });
+    expect(body.hidden).toBe(false);
+    expect(toggle.textContent).toBe("Hide checks");
+    expect(toggle.attributes.get("aria-expanded")).toBe("true");
+
     const severity = ["fail", "warn", "inconclusive", "unsupported", "not checked", "not applicable", "pass"];
     const rowStates = () => findByClass(childElement!, "check-status").map((chip) => severity.indexOf(chip.textContent));
     const sortButton = findByClass(childElement!, "sort-btn")[0];
@@ -1079,6 +1091,9 @@ class TestElement {
   disabled = false;
   hidden = false;
   className = "";
+  id = "";
+  type = "";
+  attributes = new Map<string, string>();
   textContent = "";
 
   addEventListener(type: string, listener: (event: { preventDefault(): void }) => void | Promise<void>): void {
@@ -1095,7 +1110,9 @@ class TestElement {
 
   scrollIntoView(): void {}
 
-  setAttribute(): void {}
+  setAttribute(name: string, value: string): void {
+    this.attributes.set(name, value);
+  }
 
   clicks = 0;
 
