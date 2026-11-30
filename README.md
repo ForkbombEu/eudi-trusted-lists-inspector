@@ -42,7 +42,7 @@ WE BUILD generic pointers do not declare QEAA status. Exact current-service `Svc
 
 ### TrustedList XML/JSON
 
-Provide a TrustedList URL, upload XML/JSON/JWS, or paste content. The UI renders findings, the complete JSON result, and available Markdown. TS 119 602 findings identify blank, incorrectly nested, or forbidden-control-character current and historical service names and warn when distinct entities share their first information URI; the URI warning is an interoperability observation, not a schema or trust failure.
+Provide a TrustedList URL, upload XML/JSON/JWS, or paste content. The UI renders findings, the complete JSON result, and available Markdown. TS 119 602 findings identify blank, incorrectly nested, or forbidden-control-character scheme-operator, scheme, entity, and current/historical service names, and warn when distinct entities share their first information URI; the URI warning is an interoperability observation, not a schema or trust failure. The regression matrix for the reported IDunion defect set is in [docs/ts119602-idunion-regression-matrix.md](docs/ts119602-idunion-regression-matrix.md); the bounded live recheck is `npm run ts119602-idunion-recheck`.
 
 For signed LoTL/LoTE inputs, the embedded `ds:KeyInfo` signing certificate is compared with every applicable `ServiceDigitalIdentity` certificate. The exact-certificate check passes when any candidate matches; certificate ordering does not affect the result.
 

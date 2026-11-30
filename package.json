@@ -21,7 +21,8 @@
     "reference-smoke": "scripts/optional/reference-source-smoke.sh",
     "eudi-ri-tlp-fixture-readiness": "scripts/optional/eudi-ri-tlp-fixture-readiness.sh",
     "reference-smoke-run": "scripts/optional/run-reference-smoke.sh",
-    "package-reference-smoke": "scripts/optional/package-reference-smoke.sh"
+    "package-reference-smoke": "scripts/optional/package-reference-smoke.sh",
+    "ts119602-idunion-recheck": "scripts/optional/idunion-lote-recheck.sh"
   },
   "engines": {
     "node": ">=20"

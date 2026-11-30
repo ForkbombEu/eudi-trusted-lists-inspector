@@ -302,6 +302,8 @@ function collectXmlMetadataInput(
     schemeNames: nodes(context, "./*[local-name()='SchemeName']/*[local-name()='Name']").map((node) => ({
       language: (node as Element).getAttributeNS("http://www.w3.org/XML/1998/namespace", "lang") || undefined,
       value: node.textContent?.trim(),
+      rawText: node.textContent,
+      hasElementContent: Array.from(node.childNodes).some((child) => child.nodeType === 1),
     })),
     territory: text(context, "./*[local-name()='SchemeTerritory']"),
     address: xmlAddress(addressNode),
@@ -692,6 +694,8 @@ function collectXmlSyntaxInputs(root: Element): {
       group.values.push({
         language: element.getAttributeNS("http://www.w3.org/XML/1998/namespace", "lang") || undefined,
         value: xmlMultilingualContent(element),
+        hasElementContent: element.localName !== "PostalAddress"
+          && Array.from(element.childNodes).some((child) => child.nodeType === 1),
       });
       multilingualGroups.set(parent, group);
     }

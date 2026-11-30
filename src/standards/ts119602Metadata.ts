@@ -70,7 +70,7 @@ export interface Ts119602MetadataInput {
   schemeInformationUris?: unknown[];
   statusDeterminationApproach?: unknown;
   schemeTypeCommunityRules?: unknown[];
-  schemeNames: Array<{ language: unknown; value: unknown }>;
+  schemeNames: Array<{ language: unknown; value: unknown; rawText?: unknown; hasElementContent?: boolean }>;
   territory: unknown;
   address: Ts119602AddressObservation;
   policy: Ts119602PolicyObservation;
@@ -264,18 +264,20 @@ function schemeNameFinding(input: Ts119602MetadataInput, mode: Ts119602SchemeMod
     );
   }
   const territory = typeof input.territory === "string" ? input.territory : undefined;
+  const multilingual = validateTs119602MultilingualValues(input.schemeNames);
   const results = input.schemeNames.map((entry) => ({
     ...entry,
     valid: typeof entry.value === "string" && Boolean(territory) && entry.value.startsWith(`${territory}:`) && entry.value.length > (territory?.length ?? 0) + 1,
   }));
   const english = results.find((entry) => entry.language === "en");
-  const valid = Boolean(territory) && Boolean(english?.valid) && results.every((entry) => entry.valid);
+  const valid = Boolean(territory) && Boolean(english?.valid) && results.every((entry) => entry.valid)
+    && multilingual.outcome === "valid";
   return finding(
     "ts119602.scheme.name",
     valid ? "pass" : "fail",
     valid ? "info" : "error",
-    valid ? "SchemeName values use the SchemeTerritory:name form and include English." : "SchemeName values must include English and use the SchemeTerritory:name form.",
-    { territory: territory ?? null, results, citation: "ETSI TS 119 602 V1.1.1 clause 6.3.6" },
+    valid ? "SchemeName values use the SchemeTerritory:name form and include English." : "SchemeName values must be non-empty direct text, include English, and use the SchemeTerritory:name form.",
+    { territory: territory ?? null, results, multilingual, citation: "ETSI TS 119 602 V1.1.1 clause 6.3.6" },
   );
 }
 

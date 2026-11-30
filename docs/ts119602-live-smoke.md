@@ -80,6 +80,25 @@ The placeholder path must be replaced only after a human selects the intended
 reference artifact. A missing or changed endpoint is service drift, not a
 reason to invent a compatibility rule.
 
+## IDunion LoTE regression recheck
+
+The five IDunion lists in the reported snapshot can be re-observed without
+touching the offline regression suite:
+
+```bash
+npm run ts119602-idunion-recheck -- --timestamp 20261130T120000Z --timeout-ms 15000 --max-bytes 5242880
+```
+
+The command refuses to overwrite an existing timestamp directory, fetches each
+endpoint through `curl` with an explicit timeout and size bound, and stores the
+raw bytes, response headers, SHA-256, fetch metadata, and a local Inspector
+report under `artifacts/reference-smoke/ts119602-idunion/<timestamp>/`.
+The saved lists are assessed as local files, so the normal test suite never
+depends on the live responses. The historical service counts (PID 14, Wallet
+25, WRPAC 12, WRPRC 4, PubEAA 17) describe the 30 November 2026 snapshot; they
+are not fixed assertions for later runs. A live observation that predates this
+procedure is not relabelled as a fresh result.
+
 ## Review checklist
 
 - Preserve HTTP status, final URL, content type, byte length, and SHA-256.

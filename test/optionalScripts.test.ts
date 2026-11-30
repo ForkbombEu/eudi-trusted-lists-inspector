@@ -19,6 +19,12 @@ describe("optional smoke scripts", () => {
     expect(result.stderr).toContain("Invalid timestamp");
   });
 
+  it("rejects an invalid IDunion recheck timestamp before fetching", () => {
+    const result = run("scripts/optional/idunion-lote-recheck.sh", ["--timestamp", "not-a-timestamp"]);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("Invalid timestamp");
+  });
+
   it("documents bounded manual TS 119 612 live checks without adding them to the normal suite", async () => {
     const procedure = await readFile("docs/ts119612-live-smoke.md", "utf8");
     expect(procedure).toContain("https://trustedlist.serviceproviders.eudiw.dev/LOTL/01.xml");
@@ -41,5 +47,7 @@ describe("optional smoke scripts", () => {
     expect(procedure).toContain("must not run from `npm test`");
     expect(procedure).toContain("ts119602Coverage");
     expect(procedure).toContain("completeVerdictEligible");
+    expect(procedure).toContain("npm run ts119602-idunion-recheck");
+    expect(procedure).toContain("artifacts/reference-smoke/ts119602-idunion");
   });
 });

@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ListOfTrustedEntities xmlns="http://uri.etsi.org/019602/v1#" xmlns:ds="http://www.w3.org/2000/09/xmldsig#" xmlns:xades="http://uri.etsi.org/01903/v1.3.2#" LOTETag="https://uri.etsi.org/19602/LOTETag/">
+  <ListAndSchemeInformation>
+    <LoTEVersionIdentifier>1</LoTEVersionIdentifier>
+    <LoTESequenceNumber>7</LoTESequenceNumber>
+    <LoTEType>http://uri.etsi.org/19602/LoTEType/EUPubEAAProvidersList</LoTEType>
+    <SchemeOperatorName><Name xml:lang="en">Shielded Example Operator</Name></SchemeOperatorName>
+    <SchemeOperatorAddress>
+      <PostalAddresses><PostalAddress xml:lang="en"><StreetAddress>1 Shielded Street</StreetAddress><Locality>Shielded City</Locality><CountryName>EU</CountryName></PostalAddress></PostalAddresses>
+      <ElectronicAddress><URI xml:lang="en">mailto:operator@example.test</URI><URI xml:lang="en">https://operator.example.test/contact</URI></ElectronicAddress>
+    </SchemeOperatorAddress>
+    <SchemeName><Name xml:lang="en">EU:Shielded Example EAA Providers</Name></SchemeName>
+    <SchemeInformationURI><URI xml:lang="en">https://example.test/scheme-information</URI></SchemeInformationURI>
+    <StatusDeterminationApproach>http://uri.etsi.org/19602/PubEAAProvidersList/StatusDetn/EU</StatusDeterminationApproach>
+    <SchemeTypeCommunityRules><URI xml:lang="en">http://uri.etsi.org/19602/PubEAAProvidersList/schemerules/EU</URI></SchemeTypeCommunityRules>
+    <SchemeTerritory>DE</SchemeTerritory>
+    <PolicyOrLegalNotice><LoTEPolicy xml:lang="en">https://example.test/policy</LoTEPolicy></PolicyOrLegalNotice>
+    <HistoricalInformationPeriod>65535</HistoricalInformationPeriod>
+    <ListIssueDateTime>2026-11-30T00:00:00Z</ListIssueDateTime>
+    <NextUpdate><dateTime>2027-01-30T00:00:00Z</dateTime></NextUpdate>
+  </ListAndSchemeInformation>
+  <TrustedEntitiesList>
+    <TrustedEntity>
+      <TrustedEntityInformation>
+        <TEName><Name xml:lang="en">Shielded Example Operator</Name></TEName>
+        <TETradeName><Name xml:lang="en">OJ:EU:2025-1569</Name></TETradeName>
+        <TEAddress>
+          <PostalAddresses><PostalAddress xml:lang="en"><StreetAddress>1 Shielded Street</StreetAddress><Locality>Shielded City</Locality><CountryName>EU</CountryName></PostalAddress></PostalAddresses>
+          <ElectronicAddress><URI xml:lang="en">mailto:contact@example.test</URI><URI xml:lang="en">tel:+3900000000</URI><URI xml:lang="en">http://uri.etsi.org/19602/ListOfTrustedEntities/PubEAAProvider/DE</URI></ElectronicAddress>
+        </TEAddress>
+        <TEInformationURI><URI xml:lang="en">https://provider.example.test/</URI></TEInformationURI>
+      </TrustedEntityInformation>
+      <TrustedEntityServices>
+        <TrustedEntityService>
+          <ServiceInformation>
+            <ServiceTypeIdentifier>http://uri.etsi.org/19602/SvcType/PubEAA/Issuance</ServiceTypeIdentifier>
+            <ServiceName><Name xml:lang="en">Shielded EAA issuance</Name></ServiceName>
+            <ServiceDigitalIdentity><DigitalId><X509Certificate>MIIDhzCCAm+gAwIBAgIUFL102a0DlsqCMQMbpRmxvLoIetYwDQYJKoZIhvcNAQELBQAwUzELMAkGA1UEBhMCRVUxIjAgBgNVBAoMGVNoaWVsZGVkIEV4YW1wbGUgT3BlcmF0b3IxIDAeBgNVBAMMF1NoaWVsZGVkIEV4YW1wbGUgU2lnbmVyMB4XDTI2MTEzMDE0MzkwMloXDTM2MTEyNzE0MzkwMlowUzELMAkGA1UEBhMCRVUxIjAgBgNVBAoMGVNoaWVsZGVkIEV4YW1wbGUgT3BlcmF0b3IxIDAeBgNVBAMMF1NoaWVsZGVkIEV4YW1wbGUgU2lnbmVyMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAyFIlUeRENkHDk/QvS/vbxIu/uEPki85VCV+WGgkkzB1ERGLegDFcCCMRG61kTF17AKFnQKymoqmBqWwJgSx/i0bK66AT/ABgmdoT+6xaaS4zSyU6KL3q8qXmP5NlyDfqhzyVXY4be5uNCfQrZWVeK8r78RS92JoIaaeZhR03sBgXoZ2xWHB/5DF/UWHyOrxVCihLcEz6Yi1+ilW+z53VCmZswaX9Fq3hdt24pQJKcKwHjszytI9TU0BM3atC3tT0ROVsP1i4uUL6EZaKPJ7P8qxKoukckhy0t6ZhbGdxN17/uOSd1nqc+zfhzCyhIMbNfET89293+z8EUK4Qi7SLJwIDAQABo1MwUTAdBgNVHQ4EFgQUh+dO/XqiM7CNgmM+B0EcFLZea1swHwYDVR0jBBgwFoAUh+dO/XqiM7CNgmM+B0EcFLZea1swDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOCAQEAkkdgFkuOJKeL3yqxuKz7kJRYy0H7xlDhmxPJDpvZoESyjpyivK819BpRJK3yDk1JJ4ZlTOsv8VrfccezTfdylDttFan+Pin/21Eefw/gKc3jmoISGGEBb2Oa5kuTqtGxjEDb8mU8H/yBfq2Dhj9w3PC7DhH38abEbPP3OiWoGsD37UoUF6iFaFqImJOiSmyvX0qv1do25R51K+L8Tmfo9jZg1smwNIHbh0oLRCYhjjxBlnt1lhUW1CijEpnhg5BMRDFfrpHLbQQFpG5ZzjHRo6fGJaCmcI/TnYNJ9dG5bp+2DJdCsCjvUEA2dx1GjW5s7b/vVPCyXPS3cQay/6pwhQ==</X509Certificate></DigitalId></ServiceDigitalIdentity>
+            <ServiceStatus>http://uri.etsi.org/19602/PubEAAProvidersList/SvcStatus/notified</ServiceStatus>
+            <StatusStartingTime>2026-11-30T00:00:00Z</StatusStartingTime>
+          </ServiceInformation>
+        </TrustedEntityService>
+      </TrustedEntityServices>
+    </TrustedEntity>
+  </TrustedEntitiesList>
+  <ds:Signature Id="Signature-1">
+    <ds:SignedInfo>
+      <ds:CanonicalizationMethod Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/>
+      <ds:SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"/>
+      <ds:Reference Id="Document-Reference" URI="">
+        <ds:Transforms>
+          <ds:Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"/>
+          <ds:Transform Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/>
+        </ds:Transforms>
+        <ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/>
+        <ds:DigestValue>8+A05wK9JNfkmVMMpzeh26o0zO0IJ4a+878ZXmxiodY=</ds:DigestValue>
+      </ds:Reference>
+      <ds:Reference Id="Signed-Properties-Reference" URI="#Signed-Properties-1" Type="http://uri.etsi.org/01903#SignedProperties">
+        <ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/>
+        <ds:DigestValue>P14vLEw4yKDlefQKwyWbZscwBLjbd6oK5pr/CrsXPHI=</ds:DigestValue>
+      </ds:Reference>
+    </ds:SignedInfo>
+    <ds:SignatureValue>QGijh4zfAon5Q74jLARIKrdp6klMhXdfJNvad+oTV5nmlGsv2EaIOQLYCNb/W75W
+k/fOdHpE2v/hw2P1RhKtkw/3pZmj0jIe+nVirNZK5r4COhd1XyX9aUbCCzNu/rSc
+cqwlCXDF5i5zK05Kl7oatI6tO4xvU0gWGbFSPvLSYhe6+ZEBJqADJDcPi4LKXgcd
+fdSeYRKVEl7bPnTkQzNXfwXI06gRd+n9W8iqjUbIZxpQC7O8neBUMIfSxPPUT2p/
+yTZIptyf/4yzn8jCiF+v1SztSL5kAtiezYxEsk1b4iP6ZYCgOZxW7ryEWIC6Txg7
+cIKRAU/9nam4U2z81TbI5w==</ds:SignatureValue>
+    <ds:KeyInfo><ds:X509Data><ds:X509Certificate>MIIDhzCCAm+gAwIBAgIUFL102a0DlsqCMQMbpRmxvLoIetYwDQYJKoZIhvcNAQELBQAwUzELMAkGA1UEBhMCRVUxIjAgBgNVBAoMGVNoaWVsZGVkIEV4YW1wbGUgT3BlcmF0b3IxIDAeBgNVBAMMF1NoaWVsZGVkIEV4YW1wbGUgU2lnbmVyMB4XDTI2MTEzMDE0MzkwMloXDTM2MTEyNzE0MzkwMlowUzELMAkGA1UEBhMCRVUxIjAgBgNVBAoMGVNoaWVsZGVkIEV4YW1wbGUgT3BlcmF0b3IxIDAeBgNVBAMMF1NoaWVsZGVkIEV4YW1wbGUgU2lnbmVyMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAyFIlUeRENkHDk/QvS/vbxIu/uEPki85VCV+WGgkkzB1ERGLegDFcCCMRG61kTF17AKFnQKymoqmBqWwJgSx/i0bK66AT/ABgmdoT+6xaaS4zSyU6KL3q8qXmP5NlyDfqhzyVXY4be5uNCfQrZWVeK8r78RS92JoIaaeZhR03sBgXoZ2xWHB/5DF/UWHyOrxVCihLcEz6Yi1+ilW+z53VCmZswaX9Fq3hdt24pQJKcKwHjszytI9TU0BM3atC3tT0ROVsP1i4uUL6EZaKPJ7P8qxKoukckhy0t6ZhbGdxN17/uOSd1nqc+zfhzCyhIMbNfET89293+z8EUK4Qi7SLJwIDAQABo1MwUTAdBgNVHQ4EFgQUh+dO/XqiM7CNgmM+B0EcFLZea1swHwYDVR0jBBgwFoAUh+dO/XqiM7CNgmM+B0EcFLZea1swDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOCAQEAkkdgFkuOJKeL3yqxuKz7kJRYy0H7xlDhmxPJDpvZoESyjpyivK819BpRJK3yDk1JJ4ZlTOsv8VrfccezTfdylDttFan+Pin/21Eefw/gKc3jmoISGGEBb2Oa5kuTqtGxjEDb8mU8H/yBfq2Dhj9w3PC7DhH38abEbPP3OiWoGsD37UoUF6iFaFqImJOiSmyvX0qv1do25R51K+L8Tmfo9jZg1smwNIHbh0oLRCYhjjxBlnt1lhUW1CijEpnhg5BMRDFfrpHLbQQFpG5ZzjHRo6fGJaCmcI/TnYNJ9dG5bp+2DJdCsCjvUEA2dx1GjW5s7b/vVPCyXPS3cQay/6pwhQ==</ds:X509Certificate></ds:X509Data></ds:KeyInfo>
+    <ds:Object>
+      <xades:QualifyingProperties Target="#Signature-1">
+        <xades:SignedProperties Id="Signed-Properties-1">
+          <xades:SignedSignatureProperties>
+            <xades:SigningTime>2026-11-30T12:00:00Z</xades:SigningTime>
+            <xades:SigningCertificateV2>
+              <xades:Cert>
+                <xades:CertDigest>
+                  <ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/>
+                  <ds:DigestValue>0oyVZO+ceqJtmNB7Dn3boID4VzeVjT4LW2jLQuagZ7Q=</ds:DigestValue>
+                </xades:CertDigest>
+              </xades:Cert>
+            </xades:SigningCertificateV2>
+          </xades:SignedSignatureProperties>
+          <xades:SignedDataObjectProperties>
+            <xades:DataObjectFormat ObjectReference="#Document-Reference">
+              <xades:MimeType>application/xml</xades:MimeType>
+            </xades:DataObjectFormat>
+          </xades:SignedDataObjectProperties>
+        </xades:SignedProperties>
+      </xades:QualifyingProperties>
+    </ds:Object>
+  </ds:Signature>
+</ListOfTrustedEntities>

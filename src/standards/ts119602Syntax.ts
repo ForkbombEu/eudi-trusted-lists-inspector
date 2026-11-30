@@ -224,6 +224,9 @@ export function validateTs119602MultilingualValues(
     if (typeof entry.value !== "string" || entry.value.length === 0) {
       diagnostics.push({ code: "multilingual.value_non_empty", message: "Each multilingual entry must contain a non-empty string value." });
     }
+    if (entry.hasElementContent) {
+      diagnostics.push({ code: "multilingual.nested_element", message: "A multilingual entry must contain direct text without nested elements." });
+    }
     const characterValue = typeof entry.rawText === "string" ? entry.rawText : entry.value;
     if (typeof characterValue === "string" && characterValue.length > 0) {
       diagnostics.push(...multilingualCharacterDiagnostics(characterValue));
