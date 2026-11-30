@@ -1,5 +1,5 @@
 {
-  "registryVersion": "2026-07-22",
+  "registryVersion": "2026-11-30",
   "interpretations": [
     {
       "id": "ts119602-v1.1.1-uri-annex-reference",
@@ -60,6 +60,16 @@
       "id": "ts119602-v1.1.1-alternative-binding-tag",
       "status": "unresolved",
       "sources": ["ETSI TS 119 602 V1.1.1 clause 6.2", "ETSI TS 119 602 V1.1.1 Table A.1", "ETSI TS 119 612 V2.4.1 Annex C TSLTag"]
+    },
+    {
+      "id": "ts119602-v1.1.1-pid-service-certificate-role",
+      "status": "unresolved",
+      "sources": ["ETSI TS 119 602 V1.1.1 Table D.3", "ETSI TS 119 602 V1.1.1 Table D.3 Service digital identity (clause 6.6.3)"]
+    },
+    {
+      "id": "ts119602-v1.1.1-wallet-service-certificate-role",
+      "status": "unresolved",
+      "sources": ["ETSI TS 119 602 V1.1.1 Table E.3", "ETSI TS 119 602 V1.1.1 Table E.3 Service digital identity (clause 6.6.3)"]
     }
   ]
 }

@@ -16,6 +16,7 @@ type SelectedProfile = Exclude<Ts119602Profile, "unknown">;
 let certificate = "";
 let endEntityCertificate = "";
 let caCertificate = "";
+let incompatibleKeyUsageCertificate = "";
 
 beforeAll(async () => {
   const compact = (await readFile("test/fixtures/ts119602-jades-compact.jws", "utf8")).trim();
@@ -25,12 +26,14 @@ beforeAll(async () => {
     .replace(/-----BEGIN CERTIFICATE-----|-----END CERTIFICATE-----|\s+/g, "");
   caCertificate = (await readFile("test/fixtures/ts119612-service-ca.cert.pem", "utf8"))
     .replace(/-----BEGIN CERTIFICATE-----|-----END CERTIFICATE-----|\s+/g, "");
+  incompatibleKeyUsageCertificate = (await readFile("test/fixtures/ts119602-incompatible-key-usage.cert.pem", "utf8"))
+    .replace(/-----BEGIN CERTIFICATE-----|-----END CERTIFICATE-----|\s+/g, "");
 });
 
 describe("ETSI TS 119 602 Annex D-I profile validation", () => {
   it("routes a schema-valid JSON fixture through the selected wallet profile", async () => {
     const fixture = (await readFile("test/fixtures/ts119602-wallet-profile.json", "utf8"))
-      .replace("__JADES_SIGNER_CERTIFICATE__", certificate);
+      .replace("__JADES_SIGNER_CERTIFICATE__", endEntityCertificate);
     const result = assessJsonLote(JSON.parse(fixture), true, new Date("2026-02-01T00:00:00Z"));
     expect(result.ts119602.checks).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: "ts119602.binding.json_schema", status: "pass" }),
@@ -220,6 +223,251 @@ describe("ETSI TS 119 602 Annex D-I profile validation", () => {
     }
   });
 
+  it("accepts a direct PID signing certificate and rejects PID certificates with incompatible usage", () => {
+    const direct = profileInput("pid_providers");
+    expect(find(buildTs119602ProfileFindings(direct), "ts119602.profile.pid_providers.service")).toMatchObject({
+      status: "pass",
+      evidence: expect.objectContaining({
+        results: [expect.objectContaining({
+          certificatePurpose: expect.objectContaining({
+            purpose: "pid_signature_or_seal_verification",
+            outcome: "pass",
+            policy: expect.objectContaining({
+              interpretationId: "ts119602-v1.1.1-pid-service-certificate-role",
+              acceptsIssuingCa: false,
+            }),
+            limits: expect.objectContaining({
+              pkixPathValidation: "not_checked_without_external_chain_or_anchor_evidence",
+              signerAuthorisation: "not_checked_without_authorisation_evidence",
+            }),
+            observations: [expect.objectContaining({
+              role: "direct_signing",
+              outcome: "compatible",
+              keyUsage: expect.arrayContaining(["digitalSignature"]),
+            })],
+          }),
+        })],
+      }),
+    });
+
+    const incompatible = profileInput("pid_providers");
+    incompatible.entities.entities[0].services[0].identity.certificates[0].value = incompatibleKeyUsageCertificate;
+    const check = find(buildTs119602ProfileFindings(incompatible), "ts119602.profile.pid_providers.service");
+    expect(check).toMatchObject({
+      status: "fail",
+      message: expect.stringContaining("Example Encryption-Only Certificate"),
+      evidence: expect.objectContaining({
+        results: [expect.objectContaining({
+          certificatePurpose: expect.objectContaining({
+            outcome: "fail",
+            observations: [expect.objectContaining({
+              keyUsage: ["keyEncipherment"],
+              outcome: "incompatible",
+              reason: expect.stringContaining("contains none of"),
+            })],
+          }),
+        })],
+      }),
+    });
+  });
+
+  it("reports a CA-only PID certificate as bounded possible certification-path evidence", () => {
+    const input = profileInput("pid_providers");
+    input.entities.entities[0].services[0].identity.certificates[0].value = caCertificate;
+    const check = find(buildTs119602ProfileFindings(input), "ts119602.profile.pid_providers.service");
+    expect(check).toMatchObject({
+      status: "inconclusive",
+      severity: "warning",
+      message: expect.stringContaining("Example Service CA"),
+      evidence: expect.objectContaining({
+        results: [expect.objectContaining({
+          indeterminate: true,
+          certificatePurpose: expect.objectContaining({
+            outcome: "inconclusive",
+            observations: [expect.objectContaining({
+              role: "issuing_ca",
+              outcome: "insufficient_evidence",
+              basicConstraintsValid: true,
+              keyUsageValid: true,
+              keyUsage: expect.arrayContaining(["keyCertSign", "crlSign"]),
+              reason: expect.stringContaining("possible certification path"),
+            })],
+          }),
+        })],
+      }),
+    });
+  });
+
+  it("passes a PID service that lists a direct signing certificate alongside a possible issuing CA", () => {
+    const input = profileInput("pid_providers");
+    input.entities.entities[0].services[0].identity.certificates.push({ path: "/entity/0/service/0/ca", value: caCertificate });
+    expect(find(buildTs119602ProfileFindings(input), "ts119602.profile.pid_providers.service")).toMatchObject({
+      status: "pass",
+      evidence: expect.objectContaining({
+        results: [expect.objectContaining({
+          indeterminate: false,
+          certificatePurpose: expect.objectContaining({
+            outcome: "pass",
+            observations: [
+              expect.objectContaining({ role: "direct_signing", outcome: "compatible" }),
+              expect.objectContaining({ role: "issuing_ca", outcome: "insufficient_evidence" }),
+            ],
+          }),
+        })],
+      }),
+    });
+  });
+
+  it("accepts wallet component authentication through direct and issuing-CA roles and rejects incompatible usage", () => {
+    const direct = profileInput("wallet_providers");
+    expect(find(buildTs119602ProfileFindings(direct), "ts119602.profile.wallet_providers.service")).toMatchObject({
+      status: "pass",
+      evidence: expect.objectContaining({
+        results: [expect.objectContaining({
+          certificatePurpose: expect.objectContaining({
+            purpose: "wallet_unit_component_authentication_and_validation",
+            outcome: "pass",
+            policy: expect.objectContaining({
+              interpretationId: "ts119602-v1.1.1-wallet-service-certificate-role",
+              acceptsIssuingCa: true,
+            }),
+            observations: [expect.objectContaining({ role: "direct_signing", outcome: "compatible" })],
+          }),
+        })],
+      }),
+    });
+
+    const issuingCa = profileInput("wallet_providers");
+    issuingCa.entities.entities[0].services[0].identity.certificates[0].value = caCertificate;
+    expect(find(buildTs119602ProfileFindings(issuingCa), "ts119602.profile.wallet_providers.service")).toMatchObject({
+      status: "pass",
+      evidence: expect.objectContaining({
+        results: [expect.objectContaining({
+          certificatePurpose: expect.objectContaining({
+            outcome: "pass",
+            observations: [expect.objectContaining({
+              role: "issuing_ca",
+              outcome: "compatible",
+              basicConstraintsValid: true,
+              keyUsage: expect.arrayContaining(["keyCertSign"]),
+              reason: expect.stringContaining("validate wallet-unit component certificates"),
+            })],
+          }),
+        })],
+      }),
+    });
+
+    const incompatible = profileInput("wallet_providers");
+    incompatible.entities.entities[0].services[0].identity.certificates[0].value = incompatibleKeyUsageCertificate;
+    expect(find(buildTs119602ProfileFindings(incompatible), "ts119602.profile.wallet_providers.service")).toMatchObject({
+      status: "fail",
+      message: expect.stringContaining("Example Encryption-Only Certificate"),
+      evidence: expect.objectContaining({
+        results: [expect.objectContaining({
+          certificatePurpose: expect.objectContaining({
+            outcome: "fail",
+            observations: [expect.objectContaining({
+              keyUsage: ["keyEncipherment"],
+              outcome: "incompatible",
+              reason: expect.stringContaining("cannot establish the wallet-component authentication role"),
+            })],
+          }),
+        })],
+      }),
+    });
+  });
+
+  it.each(["pid_providers", "wallet_providers"] as const)("does not convert missing KeyUsage into a passing %s certificate role", (profile) => {
+    const input = profileInput(profile);
+    input.entities.entities[0].name = [{ language: "en", value: "JSON-Operator" }];
+    input.entities.entities[0].services[0].identity.certificates[0].value = certificate;
+    const check = find(buildTs119602ProfileFindings(input), `ts119602.profile.${profile}.service`);
+    expect(check).toMatchObject({
+      status: "inconclusive",
+      severity: "warning",
+      message: expect.stringContaining("TS602-10-JAdES-Test"),
+      evidence: expect.objectContaining({
+        results: [expect.objectContaining({
+          indeterminate: true,
+          certificatePurpose: expect.objectContaining({
+            outcome: "inconclusive",
+            observations: [expect.objectContaining({
+              role: "not_established",
+              roleBasis: "absent_key_usage",
+              keyUsagePresent: false,
+              outcome: "insufficient_evidence",
+            })],
+          }),
+        })],
+      }),
+    });
+  });
+
+  it("retains Annex F/G/H/I certificate-role outcomes", () => {
+    const pubEaaCa = profileInput("pub_eaa_providers");
+    pubEaaCa.entities.entities[0].services[0].identity.certificates[0].value = caCertificate;
+    expect(find(buildTs119602ProfileFindings(pubEaaCa), "ts119602.profile.pub_eaa_providers.service")).toMatchObject({
+      status: "pass",
+      evidence: expect.objectContaining({
+        results: [expect.objectContaining({
+          certificatePurpose: expect.objectContaining({
+            purpose: "attestation_signature_or_issuing_ca_verification",
+            observations: [expect.objectContaining({ role: "issuing_ca", outcome: "compatible" })],
+          }),
+        })],
+      }),
+    });
+
+    const pubEaaIncompatible = profileInput("pub_eaa_providers");
+    pubEaaIncompatible.entities.entities[0].services[0].identity.certificates[0].value = incompatibleKeyUsageCertificate;
+    expect(find(buildTs119602ProfileFindings(pubEaaIncompatible), "ts119602.profile.pub_eaa_providers.service")).toMatchObject({ status: "fail" });
+
+    const registrarCa = profileInput("registrars_and_registers");
+    registrarCa.entities.entities[0].services[0].identity.certificates[0].value = caCertificate;
+    expect(find(buildTs119602ProfileFindings(registrarCa), "ts119602.profile.registrars_and_registers.service")).toMatchObject({
+      status: "fail",
+      evidence: expect.objectContaining({
+        results: [expect.objectContaining({
+          certificatePurpose: expect.objectContaining({
+            purpose: "service_output_signature_or_seal_verification",
+            observations: [expect.objectContaining({
+              role: "direct_signing",
+              outcome: "incompatible",
+              requiredUsages: ["digitalSignature", "nonRepudiation"],
+            })],
+          }),
+        })],
+      }),
+    });
+
+    const registrarDirect = profileInput("registrars_and_registers");
+    expect(find(buildTs119602ProfileFindings(registrarDirect), "ts119602.profile.registrars_and_registers.service")).toMatchObject({ status: "pass" });
+  });
+
+  it("keeps wallet certificate-role evidence separate from list-signing and signature checks", () => {
+    const input = profileInput("wallet_providers");
+    input.signatureChecks[1] = signatureCheck("json_lote.signature.jades_cryptographic_verification_result", "fail");
+    const checks = buildTs119602ProfileFindings(input);
+    expect(find(checks, "ts119602.profile.wallet_providers.signature")).toMatchObject({ status: "fail", severity: "critical" });
+    expect(find(checks, "ts119602.profile.wallet_providers.service")).toMatchObject({
+      status: "pass",
+      evidence: expect.objectContaining({
+        results: [expect.objectContaining({
+          certificatePurpose: expect.objectContaining({
+            limits: expect.objectContaining({
+              listSigningCertificate: "separate_signature_check",
+              signatureVerification: "separate_signature_check",
+              certificateValidity: "separate_certificate_validity_check",
+              certificateAuthority: "not_checked_without_authority_evidence",
+              schemeApproval: "not_checked_scheme_status_is_separate",
+              privateKeyPossession: "not_checked",
+            }),
+          }),
+        })],
+      }),
+    });
+  });
+
   it("keeps profile signature failure separate from otherwise passing profile families", () => {
     const input = profileInput("wrpac_providers");
     input.signatureChecks[1] = signatureCheck("json_lote.signature.jades_cryptographic_verification_result", "fail");
@@ -259,7 +507,7 @@ function profileInput(profile: SelectedProfile): Ts119602ProfileAssessmentInput 
     extensions: { present: false, values: [] },
     assessmentDate: new Date("2026-02-01T00:00:00Z"),
   };
-  const service = baseService(registry.serviceTypes[0]);
+  const service = baseService(registry.serviceTypes[0], profile);
   if (registry.walletServiceIdentifier) {
     service.extensionsPresent = true;
     service.extensions = [{ path: "/service/extension", critical: false, identifier: "ServiceUniqueIdentifier", recognized: true, payloadValid: true, payloadEvidence: "urn:wallet:test" }];
@@ -289,7 +537,7 @@ function profileInput(profile: SelectedProfile): Ts119602ProfileAssessmentInput 
     servicesStructure: structure("/entity/0/services", "array", ["TrustedEntityService"]),
     informationPresent: true,
     servicesContainerPresent: true,
-    name: [{ language: "en", value: "JSON-Operator" }],
+    name: [{ language: "en", value: "Example Trust Provider S.p.A." }],
     tradeNamePresent: profile === "pub_eaa_providers",
     tradeName: profile === "pub_eaa_providers" ? [{ language: "en", value: "OJ:EU:2025-1569" }] : [],
     address: {
@@ -329,14 +577,15 @@ function profileInput(profile: SelectedProfile): Ts119602ProfileAssessmentInput 
   };
 }
 
-function baseService(serviceType: string): Ts119602ServiceObservation {
+function baseService(serviceType: string, profile: SelectedProfile): Ts119602ServiceObservation {
+  const serviceCertificate = profile === "wrpac_providers" || profile === "wrprc_providers" ? caCertificate : endEntityCertificate;
   return {
     path: "/entity/0/service/0",
     structure: structure("/entity/0/service/0", "object", ["ServiceInformation"]),
     informationStructure: structure("/entity/0/service/0/information", "object", ["ServiceName", "ServiceDigitalIdentity"]),
     informationPresent: true,
     name: [{ language: "en", value: "Profile service" }],
-    identity: { path: "/entity/0/service/0/identity", present: true, certificates: [{ path: "/entity/0/service/0/certificate", value: certificate }], subjectNames: [], publicKeys: [], skis: [], otherIds: [] },
+    identity: { path: "/entity/0/service/0/identity", present: true, certificates: [{ path: "/entity/0/service/0/certificate", value: serviceCertificate }], subjectNames: [], publicKeys: [], skis: [], otherIds: [] },
     typeIdentifier: { present: true, value: serviceType },
     status: { present: false, value: undefined },
     statusStartingTime: { present: false, value: undefined },

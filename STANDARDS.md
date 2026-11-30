@@ -59,6 +59,28 @@ RPAC / WRPAC end-entity certificate
       -> Access CA trust anchor from TL/LoTE
 ```
 
+### Annex D and Annex E service certificate roles
+
+Verified against the authentic ETSI TS 119 602 V1.1.1 (2025-11) PDF fetched on 2026-11-30: Table D.3 (page 49), Table E.3 (page 53), and clause 6.6.3 (pages 33-34). The relevant normative text is:
+
+- Table D.3, Service digital identity: "The ServiceDigitalIdentity component shall contain one or more X.509 certificates that can be used to verify the signature or seal created by the provider of person identification data on the person identification data it provides, and for which the certified identity data include the name, and where applicable, the registration number of the person identification data provider, as specified in the TEName and TETradeName components respectively."
+- Table E.3, Service digital identity: "The ServiceDigitalIdentity component shall contain one or more X.509 certificates that can be used to authenticate and validate the components of the wallet unit the wallet provider provides under the wallet solution identified through the ServiceName component, and for which the certified identity data includes the name, and where applicable, the registration number of the wallet provider, as specified in the TEName and TETradeName components respectively."
+- Clause 6.6.3: "When using PKI public-key technology, this component shall contain at least: one X509Certificate element or an X509SKI element." The organizationName should match the TE name; the Inspector reports that as a separate identity-match finding.
+
+Neither table prescribes a KeyUsage combination, a certificate-policy OID, a PKIX certification path, or whether a listed certificate is the direct signer. The table below records the Inspector's local policy. KeyUsage mappings are local policy, not additional normative requirements; absence of KeyUsage is reported as inconclusive rather than as proof of suitability. Certificate-name and registration-number matching remain separate conclusions.
+
+| Profile | Certificate role | Supported usage/constraints | Source clause | Observable evidence | Unknowns | Basis |
+| --- | --- | --- | --- | --- | --- | --- |
+| PID (Annex D) | Direct PID signature/seal certificate | KeyUsage includes `digitalSignature` or `nonRepudiation` (contentCommitment) | Table D.3; clause 6.6.3 | Parsed X.509 in `ServiceDigitalIdentity`, KeyUsage, subject, issuer, serial | Private-key possession, actual use, signature verification, authority | Normative role text; local KeyUsage mapping |
+| PID (Annex D) | Issuing CA / possible certification path | `keyCertSign` with `BasicConstraints CA=true` is a possible certification path. With no direct signing certificate, the profile service finding is `inconclusive` (not pass, not fail) because the artifact cannot establish that this CA issues the PID signing certificates. A CA flag without `keyCertSign`, or incompatible usage, fails. | Table D.3; clause 6.6.3 | `BasicConstraints CA=true`, `keyCertSign`, absence of a listed signing certificate or signature evidence | Whether this CA issued the PID signing certificate; the path; revocation | Local policy; Table D.3 says certificates "can be used to verify" but does not resolve direct signer versus certification path |
+| PID (Annex D) | KeyUsage absent | No positive role evidence; profile service finding is `inconclusive` | Table D.3 | `keyUsagePresent=false` | Intended use and role | Local policy; RFC 5280 absence imposes no restriction but does not prove this profile role |
+| Wallet (Annex E) | Direct component authentication/validation certificate | KeyUsage includes `digitalSignature` or `nonRepudiation` | Table E.3; clause 6.6.3 | Parsed X.509 in `ServiceDigitalIdentity`, KeyUsage | Which component, private-key possession, actual use | Normative "authenticate and validate" role; local KeyUsage mapping |
+| Wallet (Annex E) | Issuing CA validating component certificates | `keyCertSign` and `BasicConstraints CA=true`. A CA flag without `keyCertSign` is not accepted. | Table E.3; clause 6.6.3 | `BasicConstraints CA=true`, `keyCertSign` | Which component certificates, path, revocation | Local policy; Annex E says "authenticate and validate", not only direct signing |
+| Wallet (Annex E) | KeyUsage absent | No positive role evidence; profile service finding is `inconclusive` | Table E.3 | `keyUsagePresent=false` | Intended use and role | Local policy |
+| Wallet (Annex E) | Incompatible usage | KeyUsage present but contains none of `digitalSignature`, `nonRepudiation`, or `keyCertSign` | Table E.3 | KeyUsage bits | None for the role conclusion | Local policy derived from the role text |
+
+Annex F/G/H/I behaviour is unchanged: WRPAC/WRPRC service certificates remain issuing-CA certificates, the Pub-EAA rule remains attestation-signature or issuing-CA, and the Registrar rule remains direct signing. No certificate-role result asserts list-signing validity, PKIX trust, revocation, approved-wallet status, signer authorisation, or private-key possession.
+
 ### Findings and evidence
 
 Every finding includes a stable check ID, category, status, severity, message, evidence when available, and artifact applicability where relevant. The JSON report is the primary integration surface; Markdown renders the same assessment data and must not add Markdown-only findings.

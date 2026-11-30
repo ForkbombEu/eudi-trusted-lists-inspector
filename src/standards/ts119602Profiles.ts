@@ -17,6 +17,87 @@ const EU_MEMBER_STATES = new Set([
 
 const REGISTRATION_IDENTIFIER_PREFIXES = ["VAT", "NTR", "PAS", "IDC", "PNO", "TIN"] as const;
 
+type CertificatePurposeOutcome = "compatible" | "incompatible" | "insufficient_evidence";
+type CertificatePurposeStatus = "pass" | "fail" | "inconclusive";
+
+interface AnnexDeCertificatePolicy {
+  purpose: "pid_signature_or_seal_verification" | "wallet_unit_component_authentication_and_validation";
+  interpretationId: "ts119602-v1.1.1-pid-service-certificate-role" | "ts119602-v1.1.1-wallet-service-certificate-role";
+  sourceClause: string;
+  normativeRequirement: string;
+  localPolicy: string;
+  directUsages: readonly string[];
+  issuingCaUsages: readonly string[];
+  acceptsIssuingCa: boolean;
+}
+
+const ANNEX_DE_CERTIFICATE_POLICY = Object.freeze({
+  pid_providers: Object.freeze({
+    purpose: "pid_signature_or_seal_verification",
+    interpretationId: "ts119602-v1.1.1-pid-service-certificate-role",
+    sourceClause: "ETSI TS 119 602 V1.1.1 Table D.3, Service digital identity (clause 6.6.3)",
+    normativeRequirement: "one or more X.509 certificates that can be used to verify the signature or seal created by the provider of person identification data on the person identification data it provides",
+    localPolicy: "Direct PID signature/seal verification requires KeyUsage digitalSignature or nonRepudiation. A keyCertSign-only issuing CA is a possible certification path but is inconclusive, not a pass or a failure, while the signing certificate and signature evidence are absent from the ServiceDigitalIdentity. Absent KeyUsage is also inconclusive.",
+    directUsages: ["digitalSignature", "nonRepudiation"],
+    issuingCaUsages: ["keyCertSign"],
+    acceptsIssuingCa: false,
+  }),
+  wallet_providers: Object.freeze({
+    purpose: "wallet_unit_component_authentication_and_validation",
+    interpretationId: "ts119602-v1.1.1-wallet-service-certificate-role",
+    sourceClause: "ETSI TS 119 602 V1.1.1 Table E.3, Service digital identity (clause 6.6.3)",
+    normativeRequirement: "one or more X.509 certificates that can be used to authenticate and validate the components of the wallet unit the wallet provider provides under the wallet solution identified through the ServiceName component",
+    localPolicy: "Accept KeyUsage digitalSignature or nonRepudiation for direct component authentication, or keyCertSign with BasicConstraints CA=true for an issuing CA that validates component certificates. The Annex E.3 role is authentication and validation, not only direct signing. Absent KeyUsage is inconclusive.",
+    directUsages: ["digitalSignature", "nonRepudiation"],
+    issuingCaUsages: ["keyCertSign"],
+    acceptsIssuingCa: true,
+  }),
+} as const satisfies Readonly<Record<"pid_providers" | "wallet_providers", AnnexDeCertificatePolicy>>);
+
+const CERTIFICATE_ROLE_LIMITS = Object.freeze({
+  listSigningCertificate: "separate_signature_check",
+  certificateValidity: "separate_certificate_validity_check",
+  certificateAuthority: "not_checked_without_authority_evidence",
+  pkixPathValidation: "not_checked_without_external_chain_or_anchor_evidence",
+  signatureVerification: "separate_signature_check",
+  signerAuthorisation: "not_checked_without_authorisation_evidence",
+  schemeApproval: "not_checked_scheme_status_is_separate",
+  privateKeyPossession: "not_checked",
+});
+
+interface CertificateObservation {
+  parsed: boolean;
+  subject?: string;
+  commonName?: string;
+  issuer?: string;
+  serialNumber?: string;
+  publicKeySha256?: string;
+  ca?: boolean;
+  keyUsage: string[];
+  keyUsagePresent: boolean;
+  error?: string;
+}
+
+interface CertificatePurposeObservation {
+  parsed: boolean;
+  subject?: string;
+  commonName?: string;
+  issuer?: string;
+  serialNumber?: string;
+  ca?: boolean;
+  keyUsage: string[];
+  keyUsagePresent: boolean;
+  role: string;
+  roleBasis: "asserted_key_usage" | "absent_key_usage" | "unparseable";
+  requiredUsages: readonly string[];
+  acceptedUsages: readonly string[];
+  basicConstraintsValid: boolean;
+  keyUsageValid: boolean;
+  outcome: CertificatePurposeOutcome;
+  reason: string;
+  valid: boolean;
+}
+
 interface ProfileDefinition {
   annex: "D" | "E" | "F" | "G" | "H" | "I";
   profile: Exclude<Ts119602Profile, "unknown">;
@@ -195,10 +276,34 @@ function serviceFinding(input: Ts119602EntitiesInput, metadata: Ts119602Metadata
   const issue = parseTs119602UtcDateTime(input.listIssueDateTime);
   const finalClosed = metadata.nextUpdate.present && metadata.nextUpdate.value === null;
   const results = services.map(({ entity, service }) => serviceResult(entity, service, issue, profile, finalClosed));
-  const valid = results.every((entry) => entry.valid);
-  return profileFinding(profile, "service", valid ? "pass" : "fail", valid ? "info" : "error",
-    valid ? `Every service satisfies the locally decidable Annex ${profile.annex} service/history rules.` : `One or more services violate the locally decidable Annex ${profile.annex} service/history rules.`,
+  const failed = results.some((entry) => !entry.valid && !entry.indeterminate);
+  const inconclusive = !failed && results.some((entry) => entry.indeterminate);
+  const status = failed ? "fail" : inconclusive ? "inconclusive" : "pass";
+  const detail = certificatePurposeDetail(results, status);
+  return profileFinding(profile, "service", status, status === "pass" ? "info" : status === "fail" ? "error" : "warning",
+    status === "pass"
+      ? `Every service satisfies the locally decidable Annex ${profile.annex} service/history rules.`
+      : status === "inconclusive"
+        ? `Certificate-role evidence is inconclusive for one or more services in the Annex ${profile.annex} profile.${detail}`
+        : `One or more services violate the locally decidable Annex ${profile.annex} service/history rules.${detail}`,
     { results });
+}
+
+function certificatePurposeDetail(
+  results: readonly { certificatePurpose: { observations: readonly CertificatePurposeObservation[]; reason?: string } }[],
+  status: CertificatePurposeStatus,
+): string {
+  const entries = results.flatMap((entry) => [
+    ...(entry.certificatePurpose.reason && status !== "pass" ? [entry.certificatePurpose.reason] : []),
+    ...entry.certificatePurpose.observations
+      .filter((observation) => status === "inconclusive"
+        ? observation.outcome === "insufficient_evidence"
+        : observation.outcome !== "compatible")
+      .map((observation) => `${observation.commonName ?? observation.subject ?? "unparsed certificate"}: ${observation.reason}`),
+  ]);
+  if (entries.length === 0) return "";
+  const shown = entries.slice(0, 3).map((entry) => entry.replace(/\.$/, ""));
+  return ` ${shown.join("; ")}${entries.length > shown.length ? `; ${entries.length - shown.length} more` : ""}.`;
 }
 
 function serviceResult(entity: Ts119602EntityObservation, service: Ts119602ServiceObservation, issue: Date | undefined, profile: ProfileDefinition, finalClosed: boolean) {
@@ -247,6 +352,9 @@ function serviceResult(entity: Ts119602EntityObservation, service: Ts119602Servi
     && service.supplyPoints.every((point) => validUri(point.uri));
   const historyValid = profile.profile !== "pub_eaa_providers" || service.history.every((entry) =>
     entry.identity.skis.length > 0 && entry.identity.certificates.length === 0);
+  const otherValid = typeValid && certificateValid && certificateNameMatch && certificateRegistrationMatch
+    && pubEaaCertificateConstraints.valid && statusValid
+    && walletIdentifierValid && supplyPointValid && historyValid;
   return {
     path: service.path,
     type: { present: service.typeIdentifier.present, observed: service.typeIdentifier.value, allowed: profile.serviceTypes, valid: typeValid },
@@ -266,9 +374,8 @@ function serviceResult(entity: Ts119602EntityObservation, service: Ts119602Servi
     registerSupplyPoint: { required: Boolean(profile.registerSupplyPoint), points: service.supplyPoints, valid: supplyPointValid, authentication: profile.registerSupplyPoint ? "not_checked_until_dereferencing" : "not_applicable" },
     history: { instanceCount: service.history.length, pubEaaSkiOnlyRule: profile.profile === "pub_eaa_providers", valid: historyValid },
     certificatePurpose,
-    valid: typeValid && certificateValid && certificateNameMatch && certificateRegistrationMatch
-      && certificatePurpose.valid && pubEaaCertificateConstraints.valid && statusValid
-      && walletIdentifierValid && supplyPointValid && historyValid,
+    indeterminate: otherValid && certificatePurpose.outcome === "inconclusive",
+    valid: otherValid && certificatePurpose.outcome === "pass",
   };
 }
 
@@ -320,30 +427,29 @@ function pubEaaCertificateResult(certificates: ReturnType<typeof certificateObse
   };
 }
 
-function certificateObservation(value: unknown): {
-  parsed: boolean;
-  subject?: string;
-  publicKeySha256?: string;
-  ca?: boolean;
-  keyUsage?: string[];
-  error?: string;
-} {
-  if (typeof value !== "string") return { parsed: false, error: "Certificate value is not a string." };
+function certificateObservation(value: unknown): CertificateObservation {
+  const unparsed = (error: string): CertificateObservation => ({ parsed: false, keyUsage: [], keyUsagePresent: false, error });
+  if (typeof value !== "string") return unparsed("Certificate value is not a string.");
   try {
     const clean = normalizeBase64Certificate(value);
-    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(clean) || clean.length % 4 !== 0) return { parsed: false, error: "Certificate is not strict Base64." };
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(clean) || clean.length % 4 !== 0) return unparsed("Certificate is not strict Base64.");
     const raw = Buffer.from(clean, "base64");
     const certificate = new X509Certificate(raw);
     const publicKey = certificate.publicKey.export({ format: "der", type: "spki" });
+    const keyUsage = certificateKeyUsage(raw);
     return {
       parsed: true,
       subject: certificate.subject,
+      commonName: distinguishedNameValues(certificate.subject, "CN")[0],
+      issuer: certificate.issuer,
+      serialNumber: certificate.serialNumber,
       publicKeySha256: createHash("sha256").update(publicKey).digest("hex"),
       ca: certificate.ca,
-      keyUsage: certificateKeyUsage(raw),
+      keyUsage,
+      keyUsagePresent: keyUsage.length > 0,
     };
   } catch (error) {
-    return { parsed: false, error: error instanceof Error ? error.message : String(error) };
+    return unparsed(error instanceof Error ? error.message : String(error));
   }
 }
 
@@ -431,37 +537,199 @@ function associatedBodyResult(entity: Ts119602EntityObservation) {
 }
 
 function certificatePurposeResult(
-  certificates: ReturnType<typeof certificateObservation>[],
+  certificates: CertificateObservation[],
   profile: ProfileDefinition,
 ) {
+  if (profile.profile === "pid_providers" || profile.profile === "wallet_providers") {
+    return annexDeCertificatePurposeResult(certificates, profile);
+  }
   const purpose = ["wrpac_providers", "wrprc_providers"].includes(profile.profile)
     ? "certificate_issuer_signature_verification"
     : profile.profile === "pub_eaa_providers"
       ? "attestation_signature_or_issuing_ca_verification"
       : "service_output_signature_or_seal_verification";
-  const observations = certificates.map((certificate) => {
-    const keyUsage = certificate.keyUsage ?? [];
+  const observations = certificates.map((certificate): CertificatePurposeObservation => {
+    const keyUsage = certificate.keyUsage;
     const issuerCertificate = purpose === "certificate_issuer_signature_verification"
       || (purpose === "attestation_signature_or_issuing_ca_verification" && certificate.ca === true);
     const requiredUsages = issuerCertificate ? ["keyCertSign"] : ["digitalSignature", "nonRepudiation"];
     const basicConstraintsValid = purpose !== "certificate_issuer_signature_verification" || certificate.ca === true;
     const keyUsageValid = keyUsage.length === 0 || requiredUsages.some((usage) => keyUsage.includes(usage));
+    const valid = certificate.parsed && basicConstraintsValid && keyUsageValid;
     return {
-      parsed: certificate.parsed,
-      subject: certificate.subject,
-      ca: certificate.ca,
-      keyUsage,
-      requiredUsages,
+      ...certificateRoleBase(certificate, requiredUsages, requiredUsages),
+      role: issuerCertificate ? "issuing_ca" : "direct_signing",
+      roleBasis: !certificate.parsed ? "unparseable" : certificate.keyUsagePresent ? "asserted_key_usage" : "absent_key_usage",
       basicConstraintsValid,
       keyUsageValid,
-      valid: certificate.parsed && basicConstraintsValid && keyUsageValid,
+      outcome: valid ? "compatible" : "incompatible",
+      reason: certificateRoleReason(certificate, requiredUsages, basicConstraintsValid, keyUsageValid),
+      valid,
     };
   });
+  const valid = observations.every((entry) => entry.valid);
   return {
     purpose,
+    outcome: valid ? "pass" : "fail",
     observations,
     certificatePolicies: "not_checked_no_profile_specific_policy_oid_is_defined_by_annex",
-    valid: observations.every((entry) => entry.valid),
+    limits: CERTIFICATE_ROLE_LIMITS,
+    valid,
+  };
+}
+
+function annexDeCertificatePurposeResult(
+  certificates: CertificateObservation[],
+  profile: ProfileDefinition,
+) {
+  const policy = ANNEX_DE_CERTIFICATE_POLICY[profile.profile as "pid_providers" | "wallet_providers"];
+  const observations = certificates.map((certificate): CertificatePurposeObservation => annexDeCertificateObservation(certificate, policy));
+  const incompatible = observations.some((entry) => entry.outcome === "incompatible");
+  const insufficient = observations.some((entry) => entry.outcome === "insufficient_evidence");
+  const directCompatible = observations.some((entry) => entry.outcome === "compatible" && entry.role.startsWith("direct_signing"));
+  const outcome: CertificatePurposeStatus = observations.length === 0 || incompatible
+    ? "fail"
+    : policy.acceptsIssuingCa
+      ? insufficient ? "inconclusive" : "pass"
+      : directCompatible ? "pass" : insufficient ? "inconclusive" : "fail";
+  return {
+    purpose: policy.purpose,
+    outcome,
+    observations,
+    reason: observations.length === 0 ? "No service certificate is present in the ServiceDigitalIdentity." : undefined,
+    policy: annexDePolicyEvidence(policy),
+    certificatePolicies: "not_checked_no_profile_specific_policy_oid_is_defined_by_annex",
+    limits: CERTIFICATE_ROLE_LIMITS,
+    valid: outcome === "pass",
+  };
+}
+
+function annexDeCertificateObservation(
+  certificate: CertificateObservation,
+  policy: AnnexDeCertificatePolicy,
+): CertificatePurposeObservation {
+  const acceptedUsages = [...policy.directUsages, ...policy.issuingCaUsages];
+  const base = certificateRoleBase(certificate, policy.directUsages, acceptedUsages);
+  if (!certificate.parsed) {
+    return { ...base, role: "unparseable", roleBasis: "unparseable", basicConstraintsValid: false, keyUsageValid: false, outcome: "incompatible", reason: certificate.error ?? "The certificate could not be parsed.", valid: false };
+  }
+  if (!certificate.keyUsagePresent) {
+    return {
+      ...base,
+      role: "not_established",
+      roleBasis: "absent_key_usage",
+      basicConstraintsValid: true,
+      keyUsageValid: false,
+      outcome: "insufficient_evidence",
+      reason: "The certificate has no KeyUsage extension, so the artifact does not establish a direct signing or issuing-CA role.",
+      valid: false,
+    };
+  }
+  const direct = policy.directUsages.some((usage) => certificate.keyUsage.includes(usage));
+  const issuingCa = policy.issuingCaUsages.some((usage) => certificate.keyUsage.includes(usage));
+  if (direct) {
+    return {
+      ...base,
+      role: issuingCa ? "direct_signing_and_issuing_ca" : "direct_signing",
+      roleBasis: "asserted_key_usage",
+      basicConstraintsValid: true,
+      keyUsageValid: true,
+      outcome: "compatible",
+      reason: policy.purpose === "pid_signature_or_seal_verification"
+        ? `KeyUsage asserts ${policy.directUsages.filter((usage) => certificate.keyUsage.includes(usage)).join("/")}; the certificate can verify PID signatures or seals.`
+        : `KeyUsage asserts ${policy.directUsages.filter((usage) => certificate.keyUsage.includes(usage)).join("/")}; the certificate can authenticate wallet-unit components.`,
+      valid: true,
+    };
+  }
+  if (issuingCa) {
+    const basicConstraintsValid = certificate.ca === true;
+    if (!basicConstraintsValid) {
+      return {
+        ...base,
+        role: "issuing_ca",
+        roleBasis: "asserted_key_usage",
+        basicConstraintsValid: false,
+        keyUsageValid: false,
+        outcome: "incompatible",
+        reason: "KeyUsage asserts keyCertSign but BasicConstraints CA is not true.",
+        valid: false,
+      };
+    }
+    if (policy.acceptsIssuingCa) {
+      return {
+        ...base,
+        role: "issuing_ca",
+        roleBasis: "asserted_key_usage",
+        basicConstraintsValid: true,
+        keyUsageValid: true,
+        outcome: "compatible",
+        reason: "KeyUsage asserts keyCertSign and BasicConstraints CA is true; the issuing CA can validate wallet-unit component certificates.",
+        valid: true,
+      };
+    }
+    return {
+      ...base,
+      role: "issuing_ca",
+      roleBasis: "asserted_key_usage",
+      basicConstraintsValid: true,
+      keyUsageValid: true,
+      outcome: "insufficient_evidence",
+      reason: "KeyUsage asserts keyCertSign and BasicConstraints CA is true; this is a possible certification path, but the ServiceDigitalIdentity lists no signing certificate or signature evidence, so the artifact cannot establish that this CA issues the PID signing certificates.",
+      valid: false,
+    };
+  }
+  return {
+    ...base,
+    role: "other",
+    roleBasis: "asserted_key_usage",
+    basicConstraintsValid: true,
+    keyUsageValid: false,
+    outcome: "incompatible",
+    reason: `KeyUsage ${certificate.keyUsage.join(", ")} contains none of ${acceptedUsages.join(", ")}; the certificate cannot establish the ${policy.purpose === "pid_signature_or_seal_verification" ? "PID signing" : "wallet-component authentication"} role.`,
+    valid: false,
+  };
+}
+
+function certificateRoleBase(
+  certificate: CertificateObservation,
+  requiredUsages: readonly string[],
+  acceptedUsages: readonly string[],
+) {
+  return {
+    parsed: certificate.parsed,
+    subject: certificate.subject,
+    commonName: certificate.commonName,
+    issuer: certificate.issuer,
+    serialNumber: certificate.serialNumber,
+    ca: certificate.ca,
+    keyUsage: certificate.keyUsage,
+    keyUsagePresent: certificate.keyUsagePresent,
+    requiredUsages,
+    acceptedUsages,
+  };
+}
+
+function certificateRoleReason(
+  certificate: CertificateObservation,
+  requiredUsages: readonly string[],
+  basicConstraintsValid: boolean,
+  keyUsageValid: boolean,
+): string {
+  if (!certificate.parsed) return certificate.error ?? "The certificate could not be parsed.";
+  if (!basicConstraintsValid) return "The certificate does not assert BasicConstraints CA=true for the issuing-CA role.";
+  if (!keyUsageValid) return `KeyUsage ${certificate.keyUsage.join(", ") || "is absent"} does not include ${requiredUsages.join(" or ")}.`;
+  return `KeyUsage ${certificate.keyUsage.length === 0 ? "is absent; the profile rule accepts this without asserting the role" : `asserts ${certificate.keyUsage.join(", ")}`}.`;
+}
+
+function annexDePolicyEvidence(policy: AnnexDeCertificatePolicy) {
+  return {
+    interpretationId: policy.interpretationId,
+    sourceClause: policy.sourceClause,
+    normativeRequirement: policy.normativeRequirement,
+    localPolicy: policy.localPolicy,
+    directUsages: policy.directUsages,
+    issuingCaUsages: policy.issuingCaUsages,
+    acceptsIssuingCa: policy.acceptsIssuingCa,
   };
 }
 

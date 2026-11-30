@@ -9,7 +9,7 @@ export interface Ts119602Interpretation {
   policy: string;
 }
 
-export const TS119602_INTERPRETATION_REGISTRY_VERSION = "2026-07-22" as const;
+export const TS119602_INTERPRETATION_REGISTRY_VERSION = "2026-11-30" as const;
 
 export const TS119602_INTERPRETATIONS = Object.freeze([
   interpretation(
@@ -107,6 +107,22 @@ export const TS119602_INTERPRETATIONS = Object.freeze([
     ["ETSI TS 119 602 V1.1.1 clause 6.2", "ETSI TS 119 602 V1.1.1 Table A.1", "ETSI TS 119 612 V2.4.1 Annex C TSLTag"],
     "unresolved",
     "Retain TSLTag as source evidence but report the missing LOTETag mapping as inconclusive; do not silently treat the differently named attribute as equivalent.",
+  ),
+  interpretation(
+    "ts119602-v1.1.1-pid-service-certificate-role",
+    "PID provider service certificate role",
+    "Table D.3 requires X.509 certificates that can verify the PID signature or seal, but Annex D does not prescribe KeyUsage or define whether a listed issuing CA is a direct verification certificate.",
+    ["ETSI TS 119 602 V1.1.1 Table D.3", "ETSI TS 119 602 V1.1.1 Table D.3 Service digital identity (clause 6.6.3)"],
+    "unresolved",
+    "Local policy accepts digitalSignature or nonRepudiation as direct PID signature/seal evidence; a keyCertSign-only issuing CA is a possible certification path and is inconclusive while the signing certificate and signature are absent, and absent KeyUsage is also inconclusive rather than authoritative.",
+  ),
+  interpretation(
+    "ts119602-v1.1.1-wallet-service-certificate-role",
+    "Wallet provider service certificate role",
+    "Table E.3 requires X.509 certificates that can authenticate and validate wallet-unit components, but Annex E does not prescribe KeyUsage or exclude an issuing CA that validates component certificates.",
+    ["ETSI TS 119 602 V1.1.1 Table E.3", "ETSI TS 119 602 V1.1.1 Table E.3 Service digital identity (clause 6.6.3)"],
+    "unresolved",
+    "Local policy accepts digitalSignature or nonRepudiation for direct component authentication and keyCertSign with BasicConstraints CA=true for an issuing CA; the CA flag alone is not sufficient, and absent KeyUsage is inconclusive.",
   ),
 ] as const satisfies readonly Ts119602Interpretation[]);
 

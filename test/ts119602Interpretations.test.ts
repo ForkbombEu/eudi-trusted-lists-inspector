@@ -8,8 +8,8 @@ import {
 
 describe("ETSI TS 119 602 standards interpretation registry", () => {
   it("is versioned, uniquely identified, and evidence-backed", () => {
-    expect(TS119602_INTERPRETATION_REGISTRY_VERSION).toBe("2026-07-22");
-    expect(TS119602_INTERPRETATIONS).toHaveLength(12);
+    expect(TS119602_INTERPRETATION_REGISTRY_VERSION).toBe("2026-11-30");
+    expect(TS119602_INTERPRETATIONS).toHaveLength(14);
     expect(new Set(TS119602_INTERPRETATIONS.map((entry) => entry.id)).size).toBe(TS119602_INTERPRETATIONS.length);
     for (const entry of TS119602_INTERPRETATIONS) {
       expect(entry.sources.length).toBeGreaterThan(0);
@@ -49,6 +49,19 @@ describe("ETSI TS 119 602 standards interpretation registry", () => {
     expect(findTs119602Interpretation("ts119602-v1.1.1-xml-extension-base-import")).toMatchObject({
       status: "unresolved",
       policy: expect.stringContaining("composition schema"),
+    });
+  });
+
+  it("records the separate Annex D and E service certificate roles as local policy", () => {
+    expect(findTs119602Interpretation("ts119602-v1.1.1-pid-service-certificate-role")).toMatchObject({
+      status: "unresolved",
+      sources: expect.arrayContaining(["ETSI TS 119 602 V1.1.1 Table D.3"]),
+      policy: expect.stringContaining("possible certification path"),
+    });
+    expect(findTs119602Interpretation("ts119602-v1.1.1-wallet-service-certificate-role")).toMatchObject({
+      status: "unresolved",
+      sources: expect.arrayContaining(["ETSI TS 119 602 V1.1.1 Table E.3"]),
+      policy: expect.stringContaining("keyCertSign with BasicConstraints CA=true"),
     });
   });
 });

@@ -55,7 +55,7 @@
       {
         "TrustedEntityInformation": {
           "TEName": [
-            { "lang": "en", "value": "JSON-Operator" }
+            { "lang": "en", "value": "Example Trust Provider S.p.A." }
           ],
           "TEAddress": {
             "TEPostalAddress": [
