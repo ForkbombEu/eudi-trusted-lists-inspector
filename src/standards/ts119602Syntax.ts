@@ -96,7 +96,7 @@ export function validateTs119602Uri(value: unknown): Ts119602SyntaxValidation {
   if (scheme === "mailto") {
     const address = value.slice(schemeMatch[0].length).split("?", 1)[0];
     if (!/^[^@/?#]+@[^@/?#]+$/.test(address)) {
-      return invalid("uri.mailto_address", "A mailto URI must contain one non-empty addr-spec.");
+      return invalid("uri.mailto_address", "A mailto URI must contain one non-empty addr-spec (ETSI TS 119 602 V1.1.1 clauses 6.3.5.2 and 6.5.3.2; interpretation ts119602-v1.1.1-mailto-address).");
     }
   }
   if (scheme === "tel") {

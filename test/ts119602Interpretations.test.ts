@@ -9,7 +9,7 @@ import {
 describe("ETSI TS 119 602 standards interpretation registry", () => {
   it("is versioned, uniquely identified, and evidence-backed", () => {
     expect(TS119602_INTERPRETATION_REGISTRY_VERSION).toBe("2026-11-30");
-    expect(TS119602_INTERPRETATIONS).toHaveLength(14);
+    expect(TS119602_INTERPRETATIONS).toHaveLength(15);
     expect(new Set(TS119602_INTERPRETATIONS.map((entry) => entry.id)).size).toBe(TS119602_INTERPRETATIONS.length);
     for (const entry of TS119602_INTERPRETATIONS) {
       expect(entry.sources.length).toBeGreaterThan(0);

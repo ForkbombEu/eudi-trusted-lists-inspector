@@ -124,6 +124,14 @@ export const TS119602_INTERPRETATIONS = Object.freeze([
     "unresolved",
     "Local policy accepts digitalSignature or nonRepudiation for direct component authentication and keyCertSign with BasicConstraints CA=true for an issuing CA; the CA flag alone is not sufficient, and absent KeyUsage is inconclusive.",
   ),
+  interpretation(
+    "ts119602-v1.1.1-mailto-address",
+    "Electronic address e-mail URI content",
+    "Clauses 6.3.5.2 and 6.5.3.2 require an e-mail address, using the RFC 2368 mailto scheme, at which a help line is provided, while the RFC 2368 grammar (mailtoURL = \"mailto:\" [ to ] [ headers ]) also admits a bare mailto: with no address.",
+    ["ETSI TS 119 602 V1.1.1 clause 6.3.5.2", "ETSI TS 119 602 V1.1.1 clause 6.5.3.2", "IETF RFC 2368 section 2"],
+    "document_text_prevails",
+    "Fail a mailto URI (uri.mailto_address) unless it carries a non-empty addr-spec before any headers, because the clause text requires an e-mail address rather than a syntactically valid mailto URL; requiring exactly one address rather than a recipient list is local policy, and the check applies to every mailto URI assessed by ts119602.syntax.uri.",
+  ),
 ] as const satisfies readonly Ts119602Interpretation[]);
 
 export function findTs119602Interpretation(id: string): Ts119602Interpretation | undefined {
