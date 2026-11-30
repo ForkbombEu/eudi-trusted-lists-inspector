@@ -38,7 +38,7 @@ describe("TS 119 602 artifact classification", () => {
     });
   });
 
-  it("distinguishes the normative XML root from the WE BUILD compatibility root", () => {
+  it("selects a binding only for the normative ListOfTrustedEntities root, not TrustedEntitiesList", () => {
     const normative = xmlLote("ListOfTrustedEntities", PUB_EAA);
     const compatibility = xmlLote("TrustedEntitiesList", PUB_EAA);
     expect(classifyTs119602Artifact({ bytes: normative, detection: detectArtifact(normative, "application/xml") })).toMatchObject({

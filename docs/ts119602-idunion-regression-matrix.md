@@ -18,7 +18,7 @@ The offline suite keeps four results separate:
 
 | Defect | Profile / binding | Rule ID | Expected status | Evidence path | Test |
 | --- | --- | --- | --- | --- | --- |
-| Root local name changed to `TrustedEntitiesList` with the correct namespace | Any XML | `xml_lote.structure.xml_binding` | `warn` (`we_build_compatibility`); XSD `fail` | `evidence.observedRootLocalName`, `evidence.observedRootNamespace` | `ts119602IdunionRegression.test.ts` local-name test |
+| Root local name changed to `TrustedEntitiesList` with the correct namespace | Any XML | `xml_lote.structure.xml_binding` | `fail` (`unsupported`); XSD `fail` | `evidence.observedRootLocalName`, `evidence.observedRootNamespace`; diagnostics still extracted | `ts119602IdunionRegression.test.ts` local-name test |
 | Root keeps `ListOfTrustedEntities` but has no namespace | Any XML | `xml_lote.structure.xml_binding` | `fail` (`unsupported`); XSD `fail` | root evidence; diagnostics still extracted from prefixed children | namespace-only test |
 | Real IDunion unqualified `TrustedEntitiesList` wrapper | Any XML | `xml_lote.structure.xml_binding`, `ts119602.service.name` | binding `fail`; service-name `fail`; XSD `fail` | `test/fixtures/ts119602-idunion-unqualified-root.xml`; service counts 5/4/3/2 | real-wrapper test |
 | `LOTETag` missing or empty | Any XML | `ts119602.structure.lote_tag` | `fail` (`uri.non_empty`); schema failure for the missing attribute | root `@LOTETag` | LOTETag test |

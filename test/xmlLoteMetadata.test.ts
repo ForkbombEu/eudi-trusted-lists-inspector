@@ -62,7 +62,7 @@ function withHistory(nameContent: string): string {
     .replace("</ServiceInformation>", `<ServiceStatus>https://example.test/status/current</ServiceStatus><StatusStartingTime>2026-07-10T00:00:00Z</StatusStartingTime></ServiceInformation><ServiceHistory><ServiceHistoryInstance><ServiceName><Name xml:lang="en">${nameContent}</Name></ServiceName><ServiceDigitalIdentity><DigitalId><OtherId>urn:example:history-identity</OtherId></DigitalId></ServiceDigitalIdentity><ServiceStatus>https://example.test/status/previous</ServiceStatus><StatusStartingTime>2026-07-09T12:00:00Z</StatusStartingTime></ServiceHistoryInstance></ServiceHistory>`);
 }
 
-const weBuildCompatibilityXmlLote = `<?xml version="1.0"?>
+const trustedEntitiesListRootXmlLote = `<?xml version="1.0"?>
 <TrustedEntitiesList xmlns="http://uri.etsi.org/019602/v1#" LOTETag="https://uri.etsi.org/19602/LOTETag/">
   ${schemeInformation}
   <TrustedEntitiesList>
@@ -168,9 +168,9 @@ describe("ETSI TS 119 602 XML LoTE metadata", () => {
     });
   });
 
-  it("extracts WE BUILD entities but warns that the compatibility root is not ETSI-conformant", async () => {
+  it("fails the XML binding for a TrustedEntitiesList root while still extracting its entities", async () => {
     const result = await assessArtifactContent({
-      content: weBuildCompatibilityXmlLote,
+      content: trustedEntitiesListRootXmlLote,
       contentType: "application/xml",
       strict: false,
       includeJsonLoteChecks: false,
@@ -180,13 +180,13 @@ describe("ETSI TS 119 602 XML LoTE metadata", () => {
     expect(result.ts119602.checks).toEqual(expect.arrayContaining([
       expect.objectContaining({
         id: "xml_lote.structure.xml_binding",
-        status: "warn",
-        severity: "warning",
+        status: "fail",
+        severity: "critical",
         evidence: expect.objectContaining({
-          binding: "we_build_compatibility",
-          observedEntityPath: "/TrustedEntitiesList/TrustedEntitiesList/TrustedEntity",
-          historicalVersion: "not_established",
-          historicalVersionReason: "No normative ETSI version or published WE BUILD profile defining this alternative root has been identified.",
+          binding: "unsupported",
+          observedRootLocalName: "TrustedEntitiesList",
+          observedRootNamespace: "http://uri.etsi.org/019602/v1#",
+          expectedRootLocalName: "ListOfTrustedEntities",
         }),
       }),
       expect.objectContaining({ id: "xml_lote.services.trusted_entity_count", status: "pass", evidence: 2 }),
@@ -195,14 +195,11 @@ describe("ETSI TS 119 602 XML LoTE metadata", () => {
       trustServiceProviderCount: 2,
       serviceCount: 2,
       jsonLote: {
-        XmlBinding: "we_build_compatibility",
+        XmlBinding: "unsupported",
         TrustedEntityCount: 2,
         ServiceCount: 2,
       },
     });
-    expect(result.ts119602.warnings).toContain(
-      "xml_lote.structure.xml_binding: TrustedEntitiesList is accepted as a WE BUILD compatibility root, but it is not conformant with the ETSI TS 119 602 V1.1.1 scheme-explicit XML binding.",
-    );
   });
 
   it.each(["&#9;", "&#10;", "&#13;"])("validates boundary controls before trimming the current XML ServiceName %s", async (control) => {

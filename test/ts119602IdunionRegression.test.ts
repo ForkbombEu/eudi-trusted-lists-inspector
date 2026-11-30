@@ -28,17 +28,17 @@ beforeAll(async () => {
 });
 
 describe("ETSI TS 119 602 IDunion regression matrix", () => {
-  it("keeps a correct root namespace with the wrong local name as a warning while extracting diagnostics", async () => {
+  it("fails a correct root namespace with the wrong local name while extracting diagnostics", async () => {
     const xml = baseLote(certificate)
       .replace("<ListOfTrustedEntities ", "<TrustedEntitiesList ")
       .replace("</ListOfTrustedEntities>", "</TrustedEntitiesList>");
     const result = await assess(xml);
 
     expect(check(result, "xml_lote.structure.xml_binding")).toMatchObject({
-      status: "warn",
-      severity: "warning",
+      status: "fail",
+      severity: "critical",
       evidence: expect.objectContaining({
-        binding: "we_build_compatibility",
+        binding: "unsupported",
         observedRootLocalName: "TrustedEntitiesList",
         observedRootNamespace: ETSI_NS,
       }),

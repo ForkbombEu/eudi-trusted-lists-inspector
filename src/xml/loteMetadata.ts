@@ -40,7 +40,7 @@ const TRUSTED_ENTITIES =
   + `/*[local-name()='TrustedEntity' and namespace-uri()='${ETSI_TS119602_NAMESPACE}']`;
 const PUB_EAA_LOTE_TYPE = "http://uri.etsi.org/19602/LoTEType/EUPubEAAProvidersList";
 
-type XmlLoteBinding = "etsi_ts_119_602_v1_1_1" | "we_build_compatibility" | "unsupported";
+type XmlLoteBinding = "etsi_ts_119_602_v1_1_1" | "unsupported";
 
 /** Assess the implemented ETSI TS 119 602 XML LoTE data-model evidence. */
 export async function assessXmlLoteMetadata(
@@ -208,7 +208,6 @@ function requiredDirectXmlCheck(checks: CheckResult[], id: string, node: Node | 
 function xmlLoteBinding(root: Element): XmlLoteBinding {
   if (root.namespaceURI !== ETSI_TS119602_NAMESPACE) return "unsupported";
   if (root.localName === "ListOfTrustedEntities") return "etsi_ts_119_602_v1_1_1";
-  if (root.localName === "TrustedEntitiesList") return "we_build_compatibility";
   return "unsupported";
 }
 
@@ -228,22 +227,6 @@ function xmlBindingCheck(root: Element, binding: XmlLoteBinding): CheckResult {
       "info",
       "XML root matches the ETSI TS 119 602 V1.1.1 scheme-explicit XML binding.",
       { binding, ...commonEvidence },
-    );
-  }
-  if (binding === "we_build_compatibility") {
-    return check(
-      "xml_lote.structure.xml_binding",
-      "structure",
-      "warn",
-      "warning",
-      "TrustedEntitiesList is accepted as a WE BUILD compatibility root, but it is not conformant with the ETSI TS 119 602 V1.1.1 scheme-explicit XML binding.",
-      {
-        binding,
-        ...commonEvidence,
-        observedEntityPath: "/TrustedEntitiesList/TrustedEntitiesList/TrustedEntity",
-        historicalVersion: "not_established",
-        historicalVersionReason: "No normative ETSI version or published WE BUILD profile defining this alternative root has been identified.",
-      },
     );
   }
   return check(

@@ -112,7 +112,7 @@ function classifyXml(
       reasons: [
         normativeRoot
           ? "The root selects the ETSI TS 119 602 scheme-explicit XML binding."
-          : "The XML LoTE compatibility root is not selected as a normative Annex A binding.",
+          : "The XML root is not the ETSI TS 119 602 ListOfTrustedEntities root, so no normative Annex A binding is selected.",
         ...profileReasons(embeddedProfile, declaredProfile),
       ],
       evidence,
