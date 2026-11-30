@@ -1093,7 +1093,6 @@ describe("API server", () => {
         `<pre id="${id}" class="shiki catppuccin-frappe p-4 w-full min-h-0 grow h-full overflow-auto code-display-scroller scrollbar-on-dark text-sm transition-all max-h-[350px]" tabindex="0"`,
       );
     }
-    expect(page.body).toContain('class="alert alert-warning audit-disclaimer"');
     expect(favicon.headers["content-type"]).toContain("image/svg+xml");
     expect(favicon.rawPayload).toEqual(
       await readFile(new URL("../brand/logos/credimi_logo.svg", import.meta.url)),

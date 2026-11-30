@@ -29,10 +29,13 @@ export function renderAuditUiHtml(): string {
             <div class="section-intro-heading"><h2 class="section-intro-title" id="audit-title">Run an audit</h2></div>
             <div class="section-intro-description"><p>Choose what to assess, then provide it by URL, local file, or pasted content.</p></div>
           </header>
-          <div class="alert alert-warning audit-disclaimer" role="note">
-            <svg class="alert-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /><path d="M12 9v4" /><path d="M12 17h.01" /></svg>
-            <div><p class="alert-title">Technical evidence only</p><p class="alert-body">This tool reports implemented technical evidence. It is not a legal conformance decision or a production trust decision.</p></div>
-          </div>
+          <ul class="audit-scope">
+            <li>Assesses LoTLs (JSON, compact JWS, or ETSI TS 119 612 XML) and single trusted lists or LoTEs (ETSI TS 119 602 JSON or XML) from a URL, a local file, or pasted content.</li>
+            <li>Validates each list against the pinned official ETSI TS 119 612 and TS 119 602 XML and JSON schemas, and checks the TS 119 602 profile rules for PID, wallet, WRPAC, WRPRC, Pub-EAA, and registrar lists.</li>
+            <li>Verifies XML and JAdES signatures cryptographically and reports the signing certificate; the signer counts as trusted only when it matches an explicitly configured trust anchor.</li>
+            <li>Checks service digital identity certificates: parsing and validity at assessment time and, under TS 119 602 profiles, key usage for the listed role and name matching with the trusted entity.</li>
+            <li>Follows LoTL pointers with bounded fetches and reports every finding with a stable rule ID, its status, and its evidence, as JSON and Markdown.</li>
+          </ul>
           <div class="tabs" role="tablist" aria-label="Input type">
             <button class="tab-btn" id="lotl-tab" type="button" role="tab" aria-selected="true" aria-controls="lotl-panel" data-panel="lotl">LoTL</button>
             <button class="tab-btn" id="artifact-tab" type="button" role="tab" aria-selected="false" aria-controls="artifact-panel" tabindex="-1" data-panel="artifact">TrustedList XML/JSON</button>

@@ -34,7 +34,7 @@ export function chromeFooter(): string {
   return `<footer class="footer">
       <div class="footer-inner">
         <div class="footer-content">
-          <div class="footer-brand"><img class="footer-logo" src="/assets/credimi_logo_negative.svg" alt="Credimi" /><p>Evidence-oriented audit tool for EUDI and WE BUILD trusted lists.</p></div>
+          <div class="footer-brand"><img class="footer-logo" src="/assets/credimi_logo_negative.svg" alt="Credimi" /><div class="footer-brand-text"><p>Evidence-oriented audit tool for EUDI and WE BUILD trusted lists.</p><p>Technical evidence only: this tool reports implemented technical evidence. It is not a legal conformance decision or a production trust decision.</p></div></div>
           <div class="footer-links"><div class="footer-col"><h5>Resources</h5><a href="/docs">API docs</a><a href="/openapi.yaml">OpenAPI</a><a href="${repositoryUrl}" target="_blank" rel="noopener noreferrer">Repository</a></div></div>
         </div>
       </div>
