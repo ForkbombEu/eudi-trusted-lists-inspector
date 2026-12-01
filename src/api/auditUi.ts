@@ -40,25 +40,25 @@ export function renderAuditUiHtml(version: string): string {
               <p class="hero-meta">Open source · Apache-2.0 · <span class="data">v${version}</span></p>
             </div>
             <ol class="hero-flow" aria-label="How it works">
-              <li>
+              <li class="hero-flow-wallet">
                 <span class="hero-flow-icon" aria-hidden="true">${flowIcons.scrollText}</span>
                 <div>
                   <p class="hero-flow-title">Trusted lists</p>
-                  <p class="hero-flow-detail">LoTL · TL XML · TL JSON · LoTE</p>
+                  <p class="hero-flow-detail">LoTL and its pointers · TL · LoTE · XML · JSON · JWS</p>
                 </div>
               </li>
-              <li>
+              <li class="hero-flow-verifier">
                 <span class="hero-flow-icon" aria-hidden="true">${flowIcons.shieldCheck}</span>
                 <div>
-                  <p class="hero-flow-title">Schema, signature and profile checks</p>
-                  <p class="hero-flow-detail">ETSI TS 119 612 · TS 119 602 · XAdES · JAdES</p>
+                  <p class="hero-flow-title">Schema, signature and certificate checks</p>
+                  <p class="hero-flow-detail">ETSI TS 119 612 · TS 119 602 profiles · XAdES · JAdES · X.509</p>
                 </div>
               </li>
-              <li>
+              <li class="hero-flow-credential">
                 <span class="hero-flow-icon" aria-hidden="true">${flowIcons.fileText}</span>
                 <div>
                   <p class="hero-flow-title">Evidence report</p>
-                  <p class="hero-flow-detail">JSON · Markdown · stable rule IDs</p>
+                  <p class="hero-flow-detail">Rule ID · status · evidence · JSON · Markdown</p>
                 </div>
               </li>
             </ol>
@@ -77,13 +77,6 @@ export function renderAuditUiHtml(version: string): string {
             <div class="section-intro-heading"><h2 class="section-intro-title" id="audit-title">Run an audit</h2></div>
             <div class="section-intro-description"><p>Choose what to assess, then provide it by URL, local file, or pasted content.</p></div>
           </header>
-          <ul class="audit-scope">
-            <li>Assesses LoTLs (JSON, compact JWS, or ETSI TS 119 612 XML) and single trusted lists or LoTEs (ETSI TS 119 602 JSON or XML) from a URL, a local file, or pasted content.</li>
-            <li>Validates each list against the pinned official ETSI TS 119 612 and TS 119 602 XML and JSON schemas, and checks the TS 119 602 profile rules for PID, wallet, WRPAC, WRPRC, Pub-EAA, and registrar lists.</li>
-            <li>Verifies XML and JAdES signatures cryptographically and reports the signing certificate; the signer counts as trusted only when it matches an explicitly configured trust anchor.</li>
-            <li>Checks service digital identity certificates: parsing and validity at assessment time and, under TS 119 602 profiles, key usage for the listed role and name matching with the trusted entity.</li>
-            <li>Follows LoTL pointers with bounded fetches and reports every finding with a stable rule ID, its status, and its evidence, as JSON and Markdown.</li>
-          </ul>
           <div class="tabs" role="tablist" aria-label="Input type">
             <button class="tab-btn" id="lotl-tab" type="button" role="tab" aria-selected="true" aria-controls="lotl-panel" data-panel="lotl">LoTL</button>
             <button class="tab-btn" id="artifact-tab" type="button" role="tab" aria-selected="false" aria-controls="artifact-panel" tabindex="-1" data-panel="artifact">TrustedList XML/JSON</button>
