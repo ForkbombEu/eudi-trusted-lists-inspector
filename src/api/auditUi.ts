@@ -4,8 +4,18 @@ import { chromeFooter, chromeHead, chromeTop, projectTitle } from "./chrome.js";
 const codeDisplayClass =
   "shiki catppuccin-frappe p-4 w-full min-h-0 grow h-full overflow-auto code-display-scroller scrollbar-on-dark text-sm transition-all max-h-[350px]";
 
+/** Lucide icons for the hero band's flow cards (DESIGN.md §8, §9). */
+const flowIcons = {
+  scrollText:
+    '<svg viewBox="0 0 24 24"><path d="M15 12h-5" /><path d="M15 8h-5" /><path d="M19 17V5a2 2 0 0 0-2-2H4" /><path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3" /></svg>',
+  shieldCheck:
+    '<svg viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /><path d="m9 12 2 2 4-4" /></svg>',
+  fileText:
+    '<svg viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /><path d="M14 2v5a1 1 0 0 0 1 1h5" /><path d="M10 9H8" /><path d="M16 13H8" /><path d="M16 17H8" /></svg>',
+};
+
 /** A dependency-free browser client for the assessment API. */
-export function renderAuditUiHtml(): string {
+export function renderAuditUiHtml(version: string): string {
   return `<!doctype html>
 <html lang="en">
   <head>
@@ -16,14 +26,52 @@ export function renderAuditUiHtml(): string {
     ${chromeTop()}
     <main>
       <section class="hero-band" aria-labelledby="page-title">
-        <div class="hero-inner">
-          <header class="section-intro">
-            <div class="section-intro-heading"><h1 class="section-intro-title" id="page-title">Audit a trusted list</h1></div>
-            <div class="section-intro-description"><p>Assess a LoTL from a URL or local file, or inspect one TrustedList XML or JSON document. Nothing is sent until you run an audit.</p></div>
-          </header>
+        <div class="container">
+          <div class="hero-grid">
+            <div>
+              <header class="section-intro">
+                <div class="section-intro-heading"><h1 class="section-intro-title" id="page-title">Audit a trusted list</h1></div>
+                <div class="section-intro-description"><p>Assess a LoTL from a URL or local file, or inspect one TrustedList XML or JSON document. Nothing is sent until you run an audit.</p></div>
+              </header>
+              <div class="action-row">
+                <a class="btn btn-lg btn-on-primary" href="#audit">Run an audit</a>
+                <a class="btn btn-lg btn-outline-on-primary" href="/docs">Read the API docs</a>
+              </div>
+              <p class="hero-meta">Open source · Apache-2.0 · <span class="data">v${version}</span></p>
+            </div>
+            <ol class="hero-flow" aria-label="How it works">
+              <li>
+                <span class="hero-flow-icon" aria-hidden="true">${flowIcons.scrollText}</span>
+                <div>
+                  <p class="hero-flow-title">Trusted lists</p>
+                  <p class="hero-flow-detail">LoTL · TL XML · TL JSON · LoTE</p>
+                </div>
+              </li>
+              <li>
+                <span class="hero-flow-icon" aria-hidden="true">${flowIcons.shieldCheck}</span>
+                <div>
+                  <p class="hero-flow-title">Schema, signature and profile checks</p>
+                  <p class="hero-flow-detail">ETSI TS 119 612 · TS 119 602 · XAdES · JAdES</p>
+                </div>
+              </li>
+              <li>
+                <span class="hero-flow-icon" aria-hidden="true">${flowIcons.fileText}</span>
+                <div>
+                  <p class="hero-flow-title">Evidence report</p>
+                  <p class="hero-flow-detail">JSON · Markdown · stable rule IDs</p>
+                </div>
+              </li>
+            </ol>
+          </div>
+          <dl class="hero-facts">
+            <div><dt>Inputs</dt><dd>URL, local file or pasted content</dd></div>
+            <div><dt>Standards</dt><dd>ETSI TS 119 612 and TS 119 602</dd></div>
+            <div><dt>Outputs</dt><dd>JSON and Markdown reports</dd></div>
+            <div><dt>Interfaces</dt><dd>Web UI, REST API and CLI</dd></div>
+          </dl>
         </div>
       </section>
-      <section class="page-section" aria-labelledby="audit-title">
+      <section class="page-section" id="audit" aria-labelledby="audit-title">
         <div class="container">
           <header class="section-intro">
             <div class="section-intro-heading"><h2 class="section-intro-title" id="audit-title">Run an audit</h2></div>

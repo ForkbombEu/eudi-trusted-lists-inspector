@@ -102,7 +102,7 @@ export async function registerRoutes(
 ): Promise<void> {
   app.get("/", async (_request, reply) => {
     reply.type("text/html; charset=utf-8");
-    return renderAuditUiHtml();
+    return renderAuditUiHtml(options.build.version);
   });
 
   app.get("/assets/audit-ui.css", async (_request, reply) => {

@@ -168,7 +168,7 @@ describe("report provenance", () => {
   });
 
   it("renders provenance in the browser UI without presenting an unknown revision as verified", () => {
-    const html = renderAuditUiHtml();
+    const html = renderAuditUiHtml("0.0.0-test");
     expect(html).toContain('id="provenance"');
     expect(auditUiScript).toContain("function renderProvenance(provenance)");
     expect(auditUiScript).toContain('"Report provenance"');

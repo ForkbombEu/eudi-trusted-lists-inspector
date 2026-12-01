@@ -40,6 +40,7 @@ override — [§16](#16-merge-record) records how that came to be.
 16. [Merge record](#16-merge-record)
 17. [Page layout update](#17-page-layout-update)
 18. [Typography update](#18-typography-update)
+19. [Hero and long-page update](#19-hero-and-long-page-update)
 
 ---
 
@@ -469,13 +470,17 @@ really needs to "lift" — usually it doesn't.
 - **Max content width**: 1440px (`--max-width`), centered.
 - **Page side padding**: 24–32px on desktop, 16px on mobile.
 - **Topbar**: sticky, white, 1px hairline bottom border, no shadow, 56px tall
-  (`--topbar-height`).
+  (`--topbar-height`). At 480px and below it is 88px: the brand on one row,
+  its title truncated with an ellipsis, and the nav on a second row that
+  scrolls sideways. The height stays fixed so the bars under it line up.
 - **Footer**: deep-indigo slab, full-bleed, with two distinct `rgba(0,0,0,0.3)`
   bottom sub-bars. The first reads “Proudly developed by
   [ForkBomb BV](https://forkbomb.solutions/)”; the company name is the only
   link, opens in a new tab, and uses `rel="noopener"`. The second is the
   Credimi Extras banner in [§13](#13-credimi-extras-cross-promotional-banner).
-  These are the only sanctioned uses of translucency.
+  These, and the white text, rules and outline button of the hero band
+  ([Page chrome pattern](#page-chrome-pattern)), are the only sanctioned uses
+  of translucency.
 
 ### Topbar identity
 
@@ -498,9 +503,12 @@ project title distinguishes the application.
 ├─────────────────────────────────────────────┤
 │  topbar (sticky · white · 1px border)       │
 ├─────────────────────────────────────────────┤
-│  hero band                                  │
-│  (deep indigo · white title + description   │
-│   · fold motif over the right part)         │
+│  hero band (deep indigo · fold motif)       │
+│  ┌ intro · actions · meta ┐ ┌ flow cards ┐  │
+│  └────────────────────────┘ └────────────┘  │
+│  fact strip                                 │
+├─────────────────────────────────────────────┤
+│  contents bar (long pages · sticky)         │
 ├─────────────────────────────────────────────┤
 │  page sections, 96px apart                  │
 │  (lavender wash, alternating with white;    │
@@ -511,23 +519,76 @@ project title distinguishes the application.
 └─────────────────────────────────────────────┘
 ```
 
-Every page opens with the hero band: the page's title at hero size in white,
-with a short white description, on `--brand-primary`. The page's content follows
-as a run of `.page-section`s, 96px top and bottom (64px on mobile), on the
-lavender wash; `.page-section-white` sets a section apart on white. Forms, QR
-codes, and their controls sit directly on the section, not in a card; a card is
-for a link to a document ([§11](#11-components)) or a panel whose border and
-fill show live state.
+Every page opens with the hero band on `--brand-primary`. It is where a visitor
+looks first, so in one screen it says what the page does, how, and what to do
+next:
+
+1. **Intro**: the page's title at hero size in white, balanced over its lines,
+   and a 20px description in 85% white, at most 58 characters to the line.
+2. **Actions**: one or two `lg` buttons in an `.action-row`,
+   `.btn-on-primary` for the main action and `.btn-outline-on-primary` for the
+   second ([§11](#buttons)).
+3. **Meta line** (`.hero-meta`, optional): licence, version and last update in
+   13px, 70% white; versions and dates take `.data`.
+4. **Flow cards** (`.hero-flow`, optional): on the right, three white cards for
+   the page's input, its check and its output. Each has a 48px icon tile with a
+   24px Lucide icon, a 700/18 title, and a 13px detail line in Inter with the
+   data features naming formats, protocols or standards joined by ` · `. A role
+   modifier on the card (`.hero-flow-wallet`, `.hero-flow-issuer`,
+   `.hero-flow-verifier`, `.hero-flow-credential`) tints its tile and detail in
+   that role's colours; without one they are lavender and indigo. A static 2px
+   line in 30% white joins the cards. Never animate it.
+5. **Fact strip** (`.hero-facts`, optional): a `<dl>` across the band under
+   both columns, holding two to four facts (inputs, standards, outputs,
+   interfaces) in columns divided by 15% white rules. State facts, not
+   adjectives.
+
+A tool's home page and other landing pages use all five. An operational page,
+such as a form or a result, keeps the intro and may add actions. At 768px and
+below the cards stack under the intro and the fact strip takes two columns; at
+480px and below it takes one.
+
+The page's content follows as a run of `.page-section`s, 96px top and bottom
+(64px on mobile), on the lavender wash; `.page-section-white` sets a section
+apart on white. Forms, QR codes, and their controls sit directly on the
+section, not in a card; a card is for a link to a document
+([§11](#11-components)) or a panel whose border and fill show live state. A
+page that is read rather than operated adds the contents bar, prose, figures,
+an FAQ and a closing call to action ([§12](#long-page)).
 
 ```html
 <section class="hero-band" aria-labelledby="page-title">
-  <div class="hero-inner">
-    <header class="section-intro">
-      <div class="section-intro-heading">
-        <h1 class="section-intro-title" id="page-title">Wallet metadata capture</h1>
+  <div class="container">
+    <div class="hero-grid">
+      <div>
+        <header class="section-intro">
+          <div class="section-intro-heading">
+            <h1 class="section-intro-title" id="page-title">Audit EUDI trusted lists</h1>
+          </div>
+          <div class="section-intro-description"><p>What the page is for.</p></div>
+        </header>
+        <div class="action-row">
+          <a class="btn btn-lg btn-on-primary" href="#inspect">Inspect a trusted list</a>
+          <a class="btn btn-lg btn-outline-on-primary" href="/docs">Read the API docs</a>
+        </div>
+        <p class="hero-meta">Open source · AGPL-3.0 · <span class="data">v0.4.0</span>
+          · Updated <span class="data">24/11/2026</span></p>
       </div>
-      <div class="section-intro-description"><p>What the page is for.</p></div>
-    </header>
+      <ol class="hero-flow" aria-label="How it works">
+        <li class="hero-flow-wallet">
+          <span class="hero-flow-icon" aria-hidden="true">…Lucide SVG…</span>
+          <div>
+            <p class="hero-flow-title">Trusted lists</p>
+            <p class="hero-flow-detail">LoTL · TL XML · TL JSON</p>
+          </div>
+        </li>
+        …
+      </ol>
+    </div>
+    <dl class="hero-facts">
+      <div><dt>Standard</dt><dd>ETSI TS 119 612</dd></div>
+      …
+    </dl>
   </div>
 </section>
 <section class="page-section" aria-labelledby="issue-title">
@@ -593,7 +654,8 @@ else does.
 
 - **Lucide** is the only icon family.
 - Stroke width `1.5px`, line style.
-- Default size: 16–20px in product UI, 14–16px in dense tables.
+- Default size: 16–20px in product UI, 14–16px in dense tables, 24px in the
+  hero band's flow cards.
 - Color: inherit from text (`currentColor`). Don't fill, don't tint.
 - Names in use across Credimi: `ArrowDown`, `ArrowUp`, `ArrowUpRight`,
   `LayoutDashboardIcon`, `BadgeCheck`, `ShieldCheck`, `ClockIcon`, `CogIcon`,
@@ -676,6 +738,8 @@ reveals an element the page hid.
 | **Ghost** | Toolbar buttons, dense surfaces. | transparent | `--fg` |
 | **Destructive** | Confirm-delete only. | `--destructive` | `--bg` |
 | **Link** | Inline / "See all ↗". | transparent | `--brand-primary` + underline |
+| **On primary** | The main CTA on indigo (the hero band). | `--brand-secondary`, `--bg` on hover | `--brand-primary` |
+| **Outline on primary** | The second CTA on indigo. | transparent + 1px 50% white | `--fg-on-primary` |
 
 Sizes: `sm` (28px), `md` (36px), `lg` (44px). Use `lg` for a page's or a form's
 main actions, `md` inside cards and panels, `sm` in table rows and toolbars. All
@@ -683,6 +747,11 @@ buttons use `--radius-lg` (10px). Labels are 600, at 13px (`sm` 12px, `lg`
 16px). These are the values `brand/style.css` renders; the Credimi Design System
 project still lists 40 / 48px, a 6px radius and a 500 / 14 label, and needs the
 same update so the two agree again.
+
+A primary button would vanish into an indigo surface, so there the two
+on-primary variants take its place, and their focus ring is 2px
+`--fg-on-primary`. A row of a page's or a section's actions is an
+`.action-row`, the main action first.
 
 ### Alerts
 
@@ -986,6 +1055,75 @@ express an empty state with copy alone — pair it with the illustration.
 Section intro + `See all ↗` link at the end of its title row. Always underlined,
 indigo, with the arrow-up-right glyph (Lucide `ArrowUpRight`).
 
+### Long page
+
+A page a reader reads rather than operates (a tool's guide, its About page, a
+methodology) adds these to the [page layout](#page-chrome-pattern):
+
+- **Contents bar** (`.page-toc`): directly under the hero band, a white bar
+  sticky under the topbar, holding the label "On this page:" in `--fg-subtle`
+  and one pill link per section, in page order, labelled with the section's
+  title. It scrolls sideways when the pills overflow. Anchored sections scroll
+  clear of both bars.
+- **Heading anchor** (`.heading-anchor`): a `#` link at the end of a section
+  title, pointing at that section, shown while the title is hovered or
+  targeted or the anchor is focused, and always at 60% on touch screens. Its
+  `aria-label` is "Link to this section".
+- **Prose** (`.prose`): running text at 18px with a 1.65 line height, at most
+  68 characters to the line, and indigo list markers.
+- **Figure** (`.figure`): a diagram or screenshot in a white, hairline-framed
+  card, its caption under a hairline in 13px `--fg-subtle`. The `alt` text
+  describes the image; the caption says what to take from it.
+- **FAQ** (`.faq`, one `<details class="faq-item">` per question): 600/20
+  questions divided by `--border-soft` hairlines, with `+` when closed and `−`
+  when open in `--brand-primary`. The [disclosure](#disclosure) stays the
+  control for hiding a form's settings; the FAQ is for reading.
+- **Closing call to action** (`.cta-band`): the last section, on white so it
+  does not merge into the indigo footer. A section intro on the left, and on
+  the right the hero's two actions as `.btn-primary` and `.btn-outline`.
+- **Related pages**: [link cards](#link-cards) under a section intro.
+
+```html
+<nav class="page-toc" aria-label="On this page">
+  <div class="container">
+    <span class="page-toc-label">On this page:</span>
+    <a href="#how-it-works">How it works</a>
+    <a href="#faq">FAQ</a>
+  </div>
+</nav>
+<section class="page-section" id="how-it-works" aria-labelledby="how-title">
+  <div class="container">
+    <header class="section-intro">
+      <div class="section-intro-heading">
+        <h2 class="section-intro-title" id="how-title">How it works<a class="heading-anchor"
+          href="#how-it-works" aria-label="Link to this section">#</a></h2>
+      </div>
+    </header>
+    <div class="prose">
+      <p>…</p>
+      <figure class="figure"><img src="…" alt="…"><figcaption>…</figcaption></figure>
+    </div>
+  </div>
+</section>
+<section class="page-section page-section-white" id="faq" aria-labelledby="faq-title">
+  <div class="container">
+    <header class="section-intro">…</header>
+    <div class="faq">
+      <details class="faq-item"><summary>Does it certify anything?</summary><p>No. …</p></details>
+    </div>
+  </div>
+</section>
+<section class="page-section page-section-white" aria-labelledby="cta-title">
+  <div class="container cta-band">
+    <header class="section-intro">…</header>
+    <div class="action-row">
+      <a class="btn btn-lg btn-primary" href="#inspect">Inspect a trusted list</a>
+      <a class="btn btn-lg btn-outline" href="/docs">Read the API docs</a>
+    </div>
+  </div>
+</section>
+```
+
 ---
 
 ## 13. Credimi Extras cross-promotional banner
@@ -1060,6 +1198,8 @@ category, so the pill and the plain label cannot drift apart.
 - ✓ Use the fold motif only in the hero band.
 - ✓ Show numbers unsoftened ("20 over 30 tests passed").
 - ✓ Pair every eyebrow with a heading directly below.
+- ✓ Say in the hero band what the page does: flow cards and a fact strip on a
+  landing page, on-primary buttons for its actions.
 
 ### Don't
 
@@ -1078,6 +1218,7 @@ category, so the pill and the plain label cannot drift apart.
 - ✗ End a heading with a colon.
 - ✗ Put an eyebrow above a hero or section title.
 - ✗ Use the fold motif as body decoration.
+- ✗ Animate the hero band's flow cards or their connector.
 - ✗ Recolor or modify the logo.
 - ✗ Modify, regenerate, optimize, or convert anything in `brand/logos/`.
 - ✗ Hardcode a family name, hex, or px value that already has a token.
@@ -1220,6 +1361,34 @@ and now mean code only.
 The Credimi Design System project is the canonical specification and was not
 updated by this change; it still sets identifiers in monospace and needs the
 same update so the two agree again.
+
+---
+
+## 19. Hero and long-page update
+
+On 01/12/2026 the hero band and long pages took the layout of the guides at
+`credimi.io/pages/guides`, adapted to this specification. The hero band now
+shows what a page does at a glance, not only its title.
+
+| Area | Before | After |
+|---|---|---|
+| Hero band | title and description | title, 20px lead, actions, meta line; optional flow cards and fact strip |
+| Buttons on indigo | none, and `.hero-band a { color: inherit }` turned a linked button's label white | `.btn-on-primary`, `.btn-outline-on-primary`; the rule now skips `.btn` |
+| Fold motif | painted over the band's content | under it: the band's children stack above |
+| Long pages | sections only | contents bar, heading anchors, prose, figure, FAQ, closing call to action |
+
+Taken from the guides with changes: role tokens instead of their red, blue
+and orange tiles; detail lines in Inter with the data features instead of
+monospace ([§18](#18-typography-update)); `--radius-lg` cards and
+`--radius-md` tiles instead of 16px; a static connector instead of their
+looping 1.8s signal ([§10](#10-motion)); a white closing section instead of an
+indigo one, which would merge into the footer.
+
+Left out: the eyebrow above the title, which [§6](#eyebrow-pattern) forbids,
+and their pull quote, which long pages in the tools do not need.
+
+The Credimi Design System project is the canonical specification and was not
+updated by this change; it needs the same update so the two agree again.
 
 ---
 

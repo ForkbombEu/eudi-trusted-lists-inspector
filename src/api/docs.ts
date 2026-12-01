@@ -12,7 +12,7 @@ export function renderDocsHtml(): string {
     ${chromeTop()}
     <main>
       <section class="hero-band" aria-labelledby="page-title">
-        <div class="hero-inner">
+        <div class="container">
           <header class="section-intro">
             <div class="section-intro-heading"><h1 class="section-intro-title" id="page-title">API documentation</h1></div>
             <div class="section-intro-description"><p>OpenAPI 3.1 reference for the ${projectTitle} assessment API. The raw document is at <a href="/openapi.yaml">/openapi.yaml</a>.</p></div>

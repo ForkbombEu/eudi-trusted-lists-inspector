@@ -14,7 +14,7 @@ main {
 }
 
 /* Topbar identity (DESIGN.md §8) comes from style.css; the app adds a focus
-   ring and keeps the title on one line. */
+   ring and truncates the title so the bar keeps its fixed height. */
 .topbar-brand {
   min-width: 0;
   border-radius: var(--radius);
@@ -32,12 +32,22 @@ main {
 }
 
 .topbar-project-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.topbar-nav {
-  flex-wrap: wrap;
-  justify-content: flex-end;
+.topbar-nav a {
+  white-space: nowrap;
+}
+
+/* Hero flow card icons are Lucide line icons (DESIGN.md §9). */
+.hero-flow-icon svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.5;
 }
 
 /* Audit form: sits directly on the section wash (DESIGN.md §8). */
@@ -478,17 +488,6 @@ main {
     align-items: stretch;
   }
 
-  .topbar {
-    height: auto;
-  }
-
-  .topbar-inner {
-    min-height: var(--topbar-height);
-    flex-wrap: wrap;
-    padding-top: var(--space-2);
-    padding-bottom: var(--space-2);
-  }
-
   .audit-or {
     height: auto;
     justify-content: center;
@@ -502,16 +501,5 @@ main {
   .footer-logo {
     width: var(--space-10);
     height: var(--space-10);
-  }
-}
-
-@media (max-width: 480px) {
-  .topbar-project-title {
-    display: none;
-  }
-
-  .topbar-nav {
-    width: 100%;
-    justify-content: space-between;
   }
 }
