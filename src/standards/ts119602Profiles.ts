@@ -73,8 +73,11 @@ interface CertificateObservation {
   serialNumber?: string;
   publicKeySha256?: string;
   ca?: boolean;
+  basicConstraintsPresent: boolean;
+  basicConstraintsMalformed: boolean;
   keyUsage: string[];
   keyUsagePresent: boolean;
+  keyUsageMalformed: boolean;
   error?: string;
 }
 
@@ -85,18 +88,31 @@ interface CertificatePurposeObservation {
   issuer?: string;
   serialNumber?: string;
   ca?: boolean;
+  basicConstraintsPresent: boolean;
+  basicConstraintsMalformed: boolean;
   keyUsage: string[];
   keyUsagePresent: boolean;
+  keyUsageMalformed: boolean;
   role: string;
   roleBasis: "asserted_key_usage" | "absent_key_usage" | "unparseable";
   requiredUsages: readonly string[];
   acceptedUsages: readonly string[];
   basicConstraintsValid: boolean;
   keyUsageValid: boolean;
+  /** The intrinsic RFC 5280 rule this certificate breaks, if any, before any role is chosen. */
+  violatedRule?: string;
   outcome: CertificatePurposeOutcome;
   reason: string;
   valid: boolean;
 }
+
+/**
+ * RFC 5280 section 4.2.1.9 (restated in 4.2.1.3): when the cA boolean is not
+ * asserted, the keyCertSign bit MUST NOT be asserted. An absent
+ * BasicConstraints extension does not assert cA either. This intrinsic rule is
+ * checked before any Annex D/E role is chosen.
+ */
+const RFC5280_KEY_CERT_SIGN_RULE = "RFC 5280 section 4.2.1.9: if the cA boolean is not asserted, the keyCertSign bit in the KeyUsage extension MUST NOT be asserted.";
 
 interface ProfileDefinition {
   annex: "D" | "E" | "F" | "G" | "H" | "I";
@@ -428,7 +444,15 @@ function pubEaaCertificateResult(certificates: ReturnType<typeof certificateObse
 }
 
 function certificateObservation(value: unknown): CertificateObservation {
-  const unparsed = (error: string): CertificateObservation => ({ parsed: false, keyUsage: [], keyUsagePresent: false, error });
+  const unparsed = (error: string): CertificateObservation => ({
+    parsed: false,
+    basicConstraintsPresent: false,
+    basicConstraintsMalformed: false,
+    keyUsage: [],
+    keyUsagePresent: false,
+    keyUsageMalformed: false,
+    error,
+  });
   if (typeof value !== "string") return unparsed("Certificate value is not a string.");
   try {
     const clean = normalizeBase64Certificate(value);
@@ -437,6 +461,7 @@ function certificateObservation(value: unknown): CertificateObservation {
     const certificate = new X509Certificate(raw);
     const publicKey = certificate.publicKey.export({ format: "der", type: "spki" });
     const keyUsage = certificateKeyUsage(raw);
+    const basicConstraints = certificateBasicConstraints(raw);
     return {
       parsed: true,
       subject: certificate.subject,
@@ -445,8 +470,11 @@ function certificateObservation(value: unknown): CertificateObservation {
       serialNumber: certificate.serialNumber,
       publicKeySha256: createHash("sha256").update(publicKey).digest("hex"),
       ca: certificate.ca,
-      keyUsage,
-      keyUsagePresent: keyUsage.length > 0,
+      basicConstraintsPresent: basicConstraints.present,
+      basicConstraintsMalformed: basicConstraints.malformed,
+      keyUsage: keyUsage.usages,
+      keyUsagePresent: keyUsage.present,
+      keyUsageMalformed: keyUsage.malformed,
     };
   } catch (error) {
     return unparsed(error instanceof Error ? error.message : String(error));
@@ -610,8 +638,42 @@ function annexDeCertificateObservation(
 ): CertificatePurposeObservation {
   const acceptedUsages = [...policy.directUsages, ...policy.issuingCaUsages];
   const base = certificateRoleBase(certificate, policy.directUsages, acceptedUsages);
+  const roleBasis = certificate.keyUsagePresent ? "asserted_key_usage" as const : "absent_key_usage" as const;
+  const profileRule = annexDeRoleExpectation(policy);
   if (!certificate.parsed) {
     return { ...base, role: "unparseable", roleBasis: "unparseable", basicConstraintsValid: false, keyUsageValid: false, outcome: "incompatible", reason: certificate.error ?? "The certificate could not be parsed.", valid: false };
+  }
+  /*
+    Intrinsic extension consistency comes first. A role is only chosen for a
+    certificate whose own extensions do not contradict each other, so a direct
+    signing bit can never hide a keyCertSign/CA contradiction, and a malformed
+    extension is never described as absent.
+  */
+  if (certificate.basicConstraintsMalformed) {
+    return {
+      ...base,
+      role: "other",
+      roleBasis,
+      basicConstraintsValid: false,
+      keyUsageValid: false,
+      violatedRule: "RFC 5280 section 4.2: a certificate extension that cannot be processed must be rejected.",
+      outcome: "incompatible",
+      reason: `The certificate BasicConstraints extension is present but malformed, so its CA status cannot be established. Asserted KeyUsage: ${certificate.keyUsage.join(", ") || "none"}. ${profileRule}`,
+      valid: false,
+    };
+  }
+  if (certificate.keyUsageMalformed) {
+    return {
+      ...base,
+      role: "other",
+      roleBasis,
+      basicConstraintsValid: true,
+      keyUsageValid: false,
+      violatedRule: "RFC 5280 section 4.2.1.3: a KeyUsage extension whose value cannot be decoded cannot establish any usage.",
+      outcome: "incompatible",
+      reason: `The certificate KeyUsage extension is present but malformed. Its asserted usages therefore cannot be established. ${profileRule}`,
+      valid: false,
+    };
   }
   if (!certificate.keyUsagePresent) {
     return {
@@ -627,6 +689,22 @@ function annexDeCertificateObservation(
   }
   const direct = policy.directUsages.some((usage) => certificate.keyUsage.includes(usage));
   const issuingCa = policy.issuingCaUsages.some((usage) => certificate.keyUsage.includes(usage));
+  if (issuingCa && certificate.ca !== true) {
+    const basicConstraints = certificate.basicConstraintsPresent
+      ? "BasicConstraints asserts CA=false"
+      : "BasicConstraints is absent";
+    return {
+      ...base,
+      role: "inconsistent_extensions",
+      roleBasis,
+      basicConstraintsValid: false,
+      keyUsageValid: false,
+      violatedRule: RFC5280_KEY_CERT_SIGN_RULE,
+      outcome: "incompatible",
+      reason: `The certificate KeyUsage (${certificate.keyUsage.join(", ")}) asserts keyCertSign but ${basicConstraints}, so it does not assert CA=true. ${RFC5280_KEY_CERT_SIGN_RULE} This contradiction is checked before any role: a digitalSignature or nonRepudiation bit does not make the certificate usable. ${profileRule}`,
+      valid: false,
+    };
+  }
   if (direct) {
     return {
       ...base,
@@ -646,12 +724,13 @@ function annexDeCertificateObservation(
     if (!basicConstraintsValid) {
       return {
         ...base,
-        role: "issuing_ca",
+        role: "inconsistent_extensions",
         roleBasis: "asserted_key_usage",
         basicConstraintsValid: false,
         keyUsageValid: false,
+        violatedRule: RFC5280_KEY_CERT_SIGN_RULE,
         outcome: "incompatible",
-        reason: "KeyUsage asserts keyCertSign but BasicConstraints CA is not true.",
+        reason: `KeyUsage asserts keyCertSign but BasicConstraints CA is not true. ${RFC5280_KEY_CERT_SIGN_RULE} ${profileRule}`,
         valid: false,
       };
     }
@@ -685,9 +764,15 @@ function annexDeCertificateObservation(
     basicConstraintsValid: true,
     keyUsageValid: false,
     outcome: "incompatible",
-    reason: `KeyUsage ${certificate.keyUsage.join(", ")} contains none of ${acceptedUsages.join(", ")}; the certificate cannot establish the ${policy.purpose === "pid_signature_or_seal_verification" ? "PID signing" : "wallet-component authentication"} role.`,
+    reason: `KeyUsage ${certificate.keyUsage.join(", ")} contains none of ${acceptedUsages.join(", ")}; the certificate cannot establish the ${policy.purpose === "pid_signature_or_seal_verification" ? "PID signing" : "wallet-component authentication"} role. ${profileRule}`,
     valid: false,
   };
+}
+
+function annexDeRoleExpectation(policy: AnnexDeCertificatePolicy): string {
+  return policy.purpose === "pid_signature_or_seal_verification"
+    ? "Annex D Table D.3 accepts a direct PID signature/seal certificate (digitalSignature or nonRepudiation); keyCertSign is not a substitute for that role."
+    : "Annex E Table E.3 accepts direct wallet-component authentication (digitalSignature or nonRepudiation), or an issuing CA only with BasicConstraints CA=true and keyCertSign.";
 }
 
 function certificateRoleBase(
@@ -702,8 +787,11 @@ function certificateRoleBase(
     issuer: certificate.issuer,
     serialNumber: certificate.serialNumber,
     ca: certificate.ca,
+    basicConstraintsPresent: certificate.basicConstraintsPresent,
+    basicConstraintsMalformed: certificate.basicConstraintsMalformed,
     keyUsage: certificate.keyUsage,
     keyUsagePresent: certificate.keyUsagePresent,
+    keyUsageMalformed: certificate.keyUsageMalformed,
     requiredUsages,
     acceptedUsages,
   };
@@ -733,7 +821,78 @@ function annexDePolicyEvidence(policy: AnnexDeCertificatePolicy) {
   };
 }
 
-function certificateKeyUsage(raw: Buffer): string[] {
+interface KeyUsageObservation {
+  present: boolean;
+  usages: string[];
+  malformed: boolean;
+}
+
+interface BasicConstraintsObservation {
+  present: boolean;
+  ca: boolean;
+  malformed: boolean;
+}
+
+function certificateKeyUsage(raw: Buffer): KeyUsageObservation {
+  const extension = certificateExtensionValue(raw, "551d0f");
+  if (!extension) return { present: false, usages: [], malformed: false };
+  try {
+    const bits = derTlv(extension.value, 0);
+    if (bits.tag !== 0x03 || bits.end !== extension.value.length) return { present: true, usages: [], malformed: true };
+    const length = bits.end - bits.contentStart;
+    if (length < 1) return { present: true, usages: [], malformed: true };
+    const unusedBits = extension.value[bits.contentStart];
+    if (unusedBits > 7) return { present: true, usages: [], malformed: true };
+    if (length === 1 && unusedBits !== 0) return { present: true, usages: [], malformed: true };
+    if (length > 1 && unusedBits > 0 && (extension.value[bits.end - 1] & ((1 << unusedBits) - 1)) !== 0) {
+      return { present: true, usages: [], malformed: true };
+    }
+    return {
+      present: true,
+      usages: decodeKeyUsage(extension.value.subarray(bits.contentStart + 1, bits.end)),
+      malformed: false,
+    };
+  } catch {
+    return { present: true, usages: [], malformed: true };
+  }
+}
+
+/**
+ * Reads BasicConstraints directly so an absent extension, an explicit CA=false
+ * and an undecodable extension stay distinct. An absent extension does not
+ * assert cA and therefore cannot satisfy RFC 5280 section 4.2.1.9 for
+ * keyCertSign.
+ */
+function certificateBasicConstraints(raw: Buffer): BasicConstraintsObservation {
+  const extension = certificateExtensionValue(raw, "551d13");
+  if (!extension) return { present: false, ca: false, malformed: false };
+  const malformed = (): BasicConstraintsObservation => ({ present: true, ca: false, malformed: true });
+  try {
+    const sequence = derTlv(extension.value, 0);
+    if (sequence.tag !== 0x30 || sequence.end !== extension.value.length) return malformed();
+    let offset = sequence.contentStart;
+    let ca = false;
+    if (offset < sequence.end) {
+      const first = derTlv(extension.value, offset);
+      if (first.tag === 0x01) {
+        if (first.end - first.contentStart !== 1) return malformed();
+        ca = extension.value[first.contentStart] !== 0;
+        offset = first.end;
+      } else if (first.tag !== 0x02) {
+        return malformed();
+      }
+    }
+    if (offset < sequence.end) {
+      const pathLength = derTlv(extension.value, offset);
+      if (pathLength.tag !== 0x02 || pathLength.end !== sequence.end || pathLength.end === pathLength.contentStart) return malformed();
+    }
+    return { present: true, ca, malformed: false };
+  } catch {
+    return malformed();
+  }
+}
+
+function certificateExtensionValue(raw: Buffer, oidHex: string): { value: Buffer } | undefined {
   const certificate = derTlv(raw, 0);
   const tbs = derTlv(raw, certificate.contentStart);
   let offset = tbs.contentStart;
@@ -749,16 +908,15 @@ function certificateKeyUsage(raw: Buffer): string[] {
         const maybeCritical = derTlv(raw, valueOffset);
         if (maybeCritical.tag === 0x01) valueOffset = maybeCritical.end;
         const octets = derTlv(raw, valueOffset);
-        if (raw.subarray(oid.contentStart, oid.end).toString("hex") === "551d0f") {
-          const bits = derTlv(raw, octets.contentStart);
-          return decodeKeyUsage(raw.subarray(bits.contentStart + 1, bits.end));
+        if (raw.subarray(oid.contentStart, oid.end).toString("hex") === oidHex) {
+          return { value: raw.subarray(octets.contentStart, octets.end) };
         }
         extensionOffset = extension.end;
       }
     }
     offset = item.end;
   }
-  return [];
+  return undefined;
 }
 
 function decodeKeyUsage(bits: Buffer): string[] {

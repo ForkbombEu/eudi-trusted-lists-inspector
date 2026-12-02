@@ -17,6 +17,24 @@ let certificate = "";
 let endEntityCertificate = "";
 let caCertificate = "";
 let incompatibleKeyUsageCertificate = "";
+const certificateConsistencyFixtures = {
+  directKeyCertSignNotCa: "",
+  nonRepudiationKeyCertSignNotCa: "",
+  directKeyCertSignNoBasicConstraints: "",
+  nonRepudiationKeyCertSignNoBasicConstraints: "",
+  directKeyCertSignCaTrue: "",
+  malformedKeyUsage: "",
+  malformedBasicConstraints: "",
+  keyCertSignNotCa: "",
+  noKeyUsage: "",
+};
+
+const CONSISTENCY_FIXTURES = [
+  ["directKeyCertSignNotCa", "digitalSignature", true],
+  ["nonRepudiationKeyCertSignNotCa", "nonRepudiation", true],
+  ["directKeyCertSignNoBasicConstraints", "digitalSignature", false],
+  ["nonRepudiationKeyCertSignNoBasicConstraints", "nonRepudiation", false],
+] as const;
 
 beforeAll(async () => {
   const compact = (await readFile("test/fixtures/ts119602-jades-compact.jws", "utf8")).trim();
@@ -28,7 +46,25 @@ beforeAll(async () => {
     .replace(/-----BEGIN CERTIFICATE-----|-----END CERTIFICATE-----|\s+/g, "");
   incompatibleKeyUsageCertificate = (await readFile("test/fixtures/ts119602-incompatible-key-usage.cert.pem", "utf8"))
     .replace(/-----BEGIN CERTIFICATE-----|-----END CERTIFICATE-----|\s+/g, "");
+  for (const name of Object.keys(certificateConsistencyFixtures) as Array<keyof typeof certificateConsistencyFixtures>) {
+    certificateConsistencyFixtures[name] = (await readFile(`test/fixtures/test-service-${fixtureFileStem(name)}.pem`, "utf8"))
+      .replace(/-----BEGIN CERTIFICATE-----|-----END CERTIFICATE-----|\s+/g, "");
+  }
 });
+
+function fixtureFileStem(name: keyof typeof certificateConsistencyFixtures): string {
+  return {
+    directKeyCertSignNotCa: "direct-keycertsign-not-ca",
+    nonRepudiationKeyCertSignNotCa: "nonrepudiation-keycertsign-not-ca",
+    directKeyCertSignNoBasicConstraints: "direct-keycertsign-no-bc",
+    nonRepudiationKeyCertSignNoBasicConstraints: "nonrepudiation-keycertsign-no-bc",
+    directKeyCertSignCaTrue: "direct-keycertsign-ca",
+    malformedKeyUsage: "malformed-keyusage",
+    malformedBasicConstraints: "malformed-basicconstraints",
+    keyCertSignNotCa: "keycertsign-not-ca",
+    noKeyUsage: "no-keyusage",
+  }[name];
+}
 
 describe("ETSI TS 119 602 Annex D-I profile validation", () => {
   it("routes a schema-valid JSON fixture through the selected wallet profile", async () => {
@@ -377,6 +413,138 @@ describe("ETSI TS 119 602 Annex D-I profile validation", () => {
     });
   });
 
+  it.each(CONSISTENCY_FIXTURES)("rejects %s before choosing a PID or Wallet role", (name, usage, basicConstraintsPresent) => {
+    for (const profile of ["pid_providers", "wallet_providers"] as const) {
+      const input = profileInput(profile);
+      input.entities.entities[0].name = [{ language: "en", value: "Test" }];
+      input.entities.entities[0].services[0].identity.certificates[0].value = certificateConsistencyFixtures[name];
+      const check = find(buildTs119602ProfileFindings(input), `ts119602.profile.${profile}.service`);
+      expect(check).toMatchObject({
+        status: "fail",
+        severity: "error",
+        message: expect.stringContaining("RFC 5280 section 4.2.1.9"),
+      });
+      const observation = certificatePurposeObservation(check);
+      expect(observation).toMatchObject({
+        role: "inconsistent_extensions",
+        roleBasis: "asserted_key_usage",
+        outcome: "incompatible",
+        ca: false,
+        basicConstraintsPresent,
+        basicConstraintsMalformed: false,
+        keyUsagePresent: true,
+        keyUsageMalformed: false,
+        violatedRule: expect.stringContaining("RFC 5280 section 4.2.1.9"),
+        reason: expect.stringContaining(basicConstraintsPresent
+          ? "BasicConstraints asserts CA=false"
+          : "BasicConstraints is absent"),
+      });
+      expect(observation.keyUsage).toEqual(expect.arrayContaining(["keyCertSign", usage]));
+      expect(check?.message).toContain("does not make the certificate usable");
+      expect(check?.message).toContain(profile === "pid_providers" ? "Annex D Table D.3" : "Annex E Table E.3");
+    }
+  });
+
+  it("evaluates CA=true with direct and keyCertSign usages under the role policy", () => {
+    for (const profile of ["pid_providers", "wallet_providers"] as const) {
+      const input = profileInput(profile);
+      input.entities.entities[0].name = [{ language: "en", value: "Test" }];
+      input.entities.entities[0].services[0].identity.certificates[0].value = certificateConsistencyFixtures.directKeyCertSignCaTrue;
+      const check = find(buildTs119602ProfileFindings(input), `ts119602.profile.${profile}.service`);
+      expect(check).toMatchObject({ status: "pass" });
+      const observation = certificatePurposeObservation(check);
+      expect(observation).toMatchObject({
+        role: "direct_signing_and_issuing_ca",
+        outcome: "compatible",
+        ca: true,
+        basicConstraintsPresent: true,
+        basicConstraintsMalformed: false,
+        keyUsagePresent: true,
+        keyUsageMalformed: false,
+      });
+      expect(observation.keyUsage).toEqual(expect.arrayContaining(["digitalSignature", "keyCertSign"]));
+      expect(observation.violatedRule).toBeUndefined();
+    }
+  });
+
+  it("keeps a malformed KeyUsage distinct from an absent one", () => {
+    for (const profile of ["pid_providers", "wallet_providers"] as const) {
+      const input = profileInput(profile);
+      input.entities.entities[0].name = [{ language: "en", value: "Test" }];
+      input.entities.entities[0].services[0].identity.certificates[0].value = certificateConsistencyFixtures.malformedKeyUsage;
+      const check = find(buildTs119602ProfileFindings(input), `ts119602.profile.${profile}.service`);
+      expect(check).toMatchObject({ status: "fail", severity: "error" });
+      const observation = certificatePurposeObservation(check);
+      expect(observation).toMatchObject({
+        role: "other",
+        outcome: "incompatible",
+        keyUsagePresent: true,
+        keyUsageMalformed: true,
+        basicConstraintsPresent: true,
+        basicConstraintsMalformed: false,
+        violatedRule: expect.stringContaining("RFC 5280 section 4.2.1.3"),
+        reason: expect.stringContaining("KeyUsage extension is present but malformed"),
+      });
+      expect(check?.message).not.toContain("no KeyUsage extension");
+    }
+  });
+
+  it("rejects a malformed BasicConstraints even beside a direct usage", () => {
+    for (const profile of ["pid_providers", "wallet_providers"] as const) {
+      const input = profileInput(profile);
+      input.entities.entities[0].name = [{ language: "en", value: "Test" }];
+      input.entities.entities[0].services[0].identity.certificates[0].value = certificateConsistencyFixtures.malformedBasicConstraints;
+      const check = find(buildTs119602ProfileFindings(input), `ts119602.profile.${profile}.service`);
+      expect(check).toMatchObject({ status: "fail", severity: "error" });
+      const observation = certificatePurposeObservation(check);
+      expect(observation).toMatchObject({
+        role: "other",
+        outcome: "incompatible",
+        basicConstraintsPresent: true,
+        basicConstraintsMalformed: true,
+        keyUsagePresent: true,
+        keyUsageMalformed: false,
+        reason: expect.stringContaining("BasicConstraints extension is present but malformed"),
+      });
+    }
+  });
+
+  it("does not let a valid identity hide an invalid sibling certificate", () => {
+    for (const profile of ["pid_providers", "wallet_providers"] as const) {
+      for (const invalidFirst of [false, true]) {
+        const input = profileInput(profile);
+        const invalid = { path: "/entity/0/service/0/invalid", value: certificateConsistencyFixtures.directKeyCertSignNotCa };
+        const valid = { path: "/entity/0/service/0/valid", value: endEntityCertificate };
+        input.entities.entities[0].services[0].identity.certificates = invalidFirst ? [invalid, valid] : [valid, invalid];
+        const check = find(buildTs119602ProfileFindings(input), `ts119602.profile.${profile}.service`);
+        expect(check).toMatchObject({ status: "fail", severity: "error" });
+        const observations = certificatePurposeObservations(check);
+        expect(observations).toHaveLength(2);
+        expect(observations.filter((entry) => entry.outcome === "compatible")).toHaveLength(1);
+        expect(observations.filter((entry) => entry.outcome === "incompatible")).toHaveLength(1);
+        expect(check?.message).toContain("Test digitalSignature keyCertSign CA false");
+      }
+    }
+  });
+
+  it("keeps absent KeyUsage inconclusive rather than malformed", () => {
+    for (const profile of ["pid_providers", "wallet_providers"] as const) {
+      const input = profileInput(profile);
+      input.entities.entities[0].name = [{ language: "en", value: "Test" }];
+      input.entities.entities[0].services[0].identity.certificates[0].value = certificateConsistencyFixtures.noKeyUsage;
+      const check = find(buildTs119602ProfileFindings(input), `ts119602.profile.${profile}.service`);
+      expect(check).toMatchObject({ status: "inconclusive", severity: "warning" });
+      expect(certificatePurposeObservation(check)).toMatchObject({
+        roleBasis: "absent_key_usage",
+        outcome: "insufficient_evidence",
+        keyUsagePresent: false,
+        keyUsageMalformed: false,
+        basicConstraintsPresent: true,
+        basicConstraintsMalformed: false,
+      });
+    }
+  });
+
   it.each(["pid_providers", "wallet_providers"] as const)("does not convert missing KeyUsage into a passing %s certificate role", (profile) => {
     const input = profileInput(profile);
     input.entities.entities[0].name = [{ language: "en", value: "JSON-Operator" }];
@@ -623,4 +791,31 @@ function profileTypeName(profile: SelectedProfile): string {
 
 function find(checks: CheckResult[], id: string): CheckResult | undefined {
   return checks.find((check) => check.id === id);
+}
+
+interface CertificatePurposeTestObservation {
+  role: string;
+  roleBasis: string;
+  outcome: string;
+  ca?: boolean;
+  basicConstraintsPresent: boolean;
+  basicConstraintsMalformed: boolean;
+  keyUsage: string[];
+  keyUsagePresent: boolean;
+  keyUsageMalformed: boolean;
+  violatedRule?: string;
+  reason: string;
+}
+
+function certificatePurposeObservations(check: CheckResult | undefined): CertificatePurposeTestObservation[] {
+  const evidence = check?.evidence as
+    | { results?: Array<{ certificatePurpose?: { observations?: CertificatePurposeTestObservation[] } }> }
+    | undefined;
+  return evidence?.results?.flatMap((result) => result.certificatePurpose?.observations ?? []) ?? [];
+}
+
+function certificatePurposeObservation(check: CheckResult | undefined): CertificatePurposeTestObservation {
+  const observations = certificatePurposeObservations(check);
+  expect(observations).toHaveLength(1);
+  return observations[0];
 }
