@@ -27,7 +27,7 @@ paths:
               schema: { $ref: '#/components/schemas/HealthResponse' }
               examples:
                 ok:
-                  value: { ok: true, name: we-build-tl-audit, version: 0.1.0, revision: null, revisionSource: unavailable }
+                  value: { ok: true, name: we-build-tl-audit, version: 0.1.0, revision: null, revisionSource: unavailable, standards: [], applicationProfiles: [{ id: aptitude-pr135-1941b7f, sourceState: open_draft, sourceRevision: 1941b7f7bae424ca99fb7365ab771ef8eff367f7 }] }
   /health:
     get:
       summary: Health check alias
@@ -40,7 +40,7 @@ paths:
               schema: { $ref: '#/components/schemas/HealthResponse' }
               examples:
                 ok:
-                  value: { ok: true, name: we-build-tl-audit, version: 0.1.0, revision: null, revisionSource: unavailable }
+                  value: { ok: true, name: we-build-tl-audit, version: 0.1.0, revision: null, revisionSource: unavailable, standards: [], applicationProfiles: [{ id: aptitude-pr135-1941b7f, sourceState: open_draft, sourceRevision: 1941b7f7bae424ca99fb7365ab771ef8eff367f7 }] }
   /openapi.yaml:
     get:
       summary: OpenAPI YAML specification
@@ -531,17 +531,49 @@ components:
     HealthResponse:
       type: object
       additionalProperties: false
-      required: [ok, name, version, revision, revisionSource]
+      required: [ok, name, version, revision, revisionSource, standards, applicationProfiles]
+      description: The same build, schema and application-profile identities every report records in its provenance.
       properties:
         ok: { type: boolean, const: true }
         name: { type: string, const: we-build-tl-audit }
         version: { type: string }
         revision:
           type: [string, 'null']
-          description: Deployed build revision embedded at build time or configured with BUILD_REVISION; null when unknown.
+          description: Deployed build revision embedded at build time (BUILD_REVISION or Coolify SOURCE_COMMIT) or configured with BUILD_REVISION; null when unknown.
         revisionSource:
           type: string
           enum: [embedded_build, environment, unavailable]
+        standards:
+          description: Standard bundles available in this build with their pinned schema identities.
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, version, schemas]
+            properties:
+              id: { type: string, enum: [etsi_ts_119_612, etsi_ts_119_602] }
+              version: { type: string }
+              schemas:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [binding, sourcePath, sha256]
+                  properties:
+                    binding: { type: string, enum: [xml, json] }
+                    sourcePath: { type: string }
+                    sha256: { type: string, pattern: '^[A-Fa-f0-9]{64}$' }
+        applicationProfiles:
+          description: Opt-in application profiles installed in this build; the source revision is the pinned specification, not the tool build.
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, sourceState, sourceRevision]
+            properties:
+              id: { type: string }
+              sourceState: { type: string, enum: [open_draft] }
+              sourceRevision: { type: string }
     BuildInfo:
       type: object
       additionalProperties: false
@@ -582,17 +614,51 @@ components:
         schemas:
           type: array
           items: { $ref: '#/components/schemas/SchemaProvenance' }
+    ApplicationProfileProvenance:
+      type: object
+      additionalProperties: false
+      description: An opt-in application profile available in this build. It applies to a result only when the request selects it; a result's aptitudeProfile block records that selection.
+      required: [id, label, sourceState, sourceUrl, sourceRevision, baseRevision, selection, standards, declaredDeviations, limitations]
+      properties:
+        id: { type: string }
+        label: { type: string }
+        sourceState: { type: string, enum: [open_draft], description: The pinned source is an open draft, not a released standard. }
+        sourceUrl: { type: string, format: uri }
+        sourceRevision: { type: string, description: Pinned specification head revision; independent of the tool build revision. }
+        baseRevision: { type: string }
+        selection: { type: string, enum: [explicit_opt_in] }
+        standards:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [standard, edition, status, mapping]
+            properties:
+              standard: { type: string }
+              edition: { type: string }
+              status: { type: string, enum: [published, draft] }
+              mapping: { type: string }
+        declaredDeviations:
+          type: array
+          items: { type: string }
+        limitations:
+          type: array
+          items: { type: string }
     AuditProvenance:
       type: object
       additionalProperties: false
-      required: [tool, assessmentTime, standards]
+      required: [tool, assessmentTime, standards, applicationProfiles]
       properties:
         tool: { $ref: '#/components/schemas/BuildInfo' }
         assessmentTime: { type: string, format: date-time }
         standards:
-          description: Standard bundles this release can assess, with pinned schema provenance; each artifact result records which standards apply.
+          description: Standard bundles available in this build, with pinned schema provenance. Availability is not application; each result's standardApplicability records which bundles applied to that artifact.
           type: array
           items: { $ref: '#/components/schemas/AppliedStandardProvenance' }
+        applicationProfiles:
+          description: Opt-in application profiles available in this build.
+          type: array
+          items: { $ref: '#/components/schemas/ApplicationProfileProvenance' }
     ConformanceLevel:
       type: string
       enum: [conformant, partially_conformant, non_conformant, not_applicable, not_checked, unsupported, inconclusive, fetch_failed, parse_failed]

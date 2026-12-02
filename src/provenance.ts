@@ -4,6 +4,8 @@ import { TS119612_SOURCE } from "./standards/ts119612Requirements.js";
 import { loadTs119612SchemaManifest } from "./standards/ts119612Schemas.js";
 import { TS119602_PROFILES, TS119602_SOURCE } from "./standards/ts119602Requirements.js";
 import { loadTs119602SchemaManifest } from "./standards/ts119602Schemas.js";
+import { APTITUDE_PR135_PROFILE } from "./profiles/aptitudePr135.js";
+import type { StandardApplicability } from "./types.js";
 
 const require = createRequire(import.meta.url);
 const pkg = require("../package.json") as { version?: unknown };
@@ -48,10 +50,60 @@ export interface AppliedStandardProvenance {
   schemas: SchemaProvenance[];
 }
 
+/**
+ * An opt-in application profile installed in this build. Its source revision
+ * is the pinned specification revision, independent of the tool's own build
+ * revision; a report applies it only when a request explicitly selects it.
+ */
+export interface ApplicationProfileProvenance {
+  id: string;
+  label: string;
+  sourceState: "open_draft";
+  sourceUrl: string;
+  sourceRevision: string;
+  baseRevision: string;
+  selection: "explicit_opt_in";
+  standards: Array<{ standard: string; edition: string; status: "published" | "draft"; mapping: string }>;
+  declaredDeviations: string[];
+  limitations: string[];
+}
+
 export interface AuditProvenance {
   tool: BuildInfo;
   assessmentTime: string;
+  /** Standard bundles available in this build; each result's standardApplicability records which were applied. */
   standards: AppliedStandardProvenance[];
+  /** Opt-in application profiles available in this build; each result records whether one was selected. */
+  applicationProfiles: ApplicationProfileProvenance[];
+}
+
+/** Application profiles this build can apply on explicit request. */
+export const INSTALLED_APPLICATION_PROFILES: readonly ApplicationProfileProvenance[] = Object.freeze([
+  {
+    id: APTITUDE_PR135_PROFILE.id,
+    label: APTITUDE_PR135_PROFILE.label,
+    sourceState: APTITUDE_PR135_PROFILE.state,
+    sourceUrl: APTITUDE_PR135_PROFILE.prUrl,
+    sourceRevision: APTITUDE_PR135_PROFILE.headSha,
+    baseRevision: APTITUDE_PR135_PROFILE.baseSha,
+    selection: "explicit_opt_in" as const,
+    standards: APTITUDE_PR135_PROFILE.standards.map((reference) => ({ ...reference })),
+    declaredDeviations: [...APTITUDE_PR135_PROFILE.declaredDeviations],
+    limitations: [...APTITUDE_PR135_PROFILE.limitations],
+  },
+]);
+
+/**
+ * The subset of available standard bundles whose checks applied to one result.
+ * A bundle the build ships but the artifact did not trigger is not reported as applied.
+ */
+export function appliedStandardsFor(
+  applicability: StandardApplicability,
+  available: readonly AppliedStandardProvenance[],
+): AppliedStandardProvenance[] {
+  return available.filter((standard) =>
+    standard.id === "etsi_ts_119_612" ? applicability.ts119612 === "applicable" : applicability.ts119602 === "applicable",
+  );
 }
 
 export function createBuildInfo(args: {
@@ -120,6 +172,33 @@ export function createAuditProvenance(args: {
     tool: args.tool,
     assessmentTime: args.assessmentTime,
     standards: args.standards,
+    applicationProfiles: [...INSTALLED_APPLICATION_PROFILES],
+  };
+}
+
+/** Build and pinned-source identities shared verbatim by /health and every report. */
+export interface DeployedIdentity extends BuildInfo {
+  standards: Array<
+    Pick<AppliedStandardProvenance, "id" | "version"> & {
+      schemas: Array<Pick<SchemaProvenance, "binding" | "sourcePath" | "sha256">>;
+    }
+  >;
+  applicationProfiles: Array<Pick<ApplicationProfileProvenance, "id" | "sourceState" | "sourceRevision">>;
+}
+
+export function deployedIdentity(build: BuildInfo, standards: readonly AppliedStandardProvenance[]): DeployedIdentity {
+  return {
+    ...build,
+    standards: standards.map((standard) => ({
+      id: standard.id,
+      version: standard.version,
+      schemas: standard.schemas.map(({ binding, sourcePath, sha256 }) => ({ binding, sourcePath, sha256 })),
+    })),
+    applicationProfiles: INSTALLED_APPLICATION_PROFILES.map(({ id, sourceState, sourceRevision }) => ({
+      id,
+      sourceState,
+      sourceRevision,
+    })),
   };
 }
 

@@ -507,7 +507,8 @@ export const auditUiScript = `
     const source = { embedded_build:"embedded in the build", environment:"configured with BUILD_REVISION", unavailable:"no embedded or configured build revision" }[tool.revisionSource] || "source not recorded";
     const revision = tool.revision ? tool.revision + " (" + source + ")" : "not available (" + source + ")";
     const standards = (provenance.standards || []).map(standard => standard.standard + " " + standard.version + ": " + (standard.schemas && standard.schemas.length ? standard.schemas.map(schema => schema.binding.toUpperCase() + " schema " + schema.sourcePath + ", SHA-256 " + schema.sha256).join("; ") : "pinned schema provenance not available"));
-    panel.replaceChildren(cell("p", "eyebrow", "Report provenance"), row("Software", tool.name + " " + tool.version), row("Build revision", revision), row("Assessment time", provenance.assessmentTime), ...standards.map(text => row("Standard bundle", text)));
+    const profiles = (provenance.applicationProfiles || []).map(profile => profile.id + " at source revision " + profile.sourceRevision + " (open draft, not a released standard; applied only when selected)");
+    panel.replaceChildren(cell("p", "eyebrow", "Report provenance"), row("Software", tool.name + " " + tool.version), row("Build revision", revision), row("Assessment time", provenance.assessmentTime), ...standards.map(text => row("Available standard bundle", text)), ...profiles.map(text => row("Available application profile", text)));
     panel.hidden = false;
   }
   function getJsonText() { if (jsonCache === null) jsonCache = JSON.stringify(latest, null, 2); return jsonCache; }

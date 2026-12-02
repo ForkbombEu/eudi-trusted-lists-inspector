@@ -1,10 +1,13 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { runAuditFromContent } from "../src/audit.js";
 import { auditUiScript, renderAuditUiHtml } from "../src/api/auditUi.js";
 import {
+  appliedStandardsFor,
+  INSTALLED_APPLICATION_PROFILES,
   createBuildInfo,
   describeBuildRevision,
   loadAppliedStandardsProvenance,
@@ -110,6 +113,17 @@ describe("applied standards provenance", () => {
       ]),
     );
   });
+
+  it("reports only the bundles whose checks applied to an artifact, not every bundle the build ships", async () => {
+    const available = await loadAppliedStandardsProvenance();
+    const tsl = { ts119612: "applicable", ts119602: "not_applicable", weBuildProfile: "unknown", eudiTrustRole: "unknown" } as const;
+    const lote = { ts119612: "not_applicable", ts119602: "applicable", weBuildProfile: "unknown", eudiTrustRole: "unknown" } as const;
+    const html = { ts119612: "unknown", ts119602: "unknown", weBuildProfile: "unknown", eudiTrustRole: "unknown" } as const;
+
+    expect(appliedStandardsFor(tsl, available).map((standard) => standard.id)).toEqual(["etsi_ts_119_612"]);
+    expect(appliedStandardsFor(lote, available).map((standard) => standard.id)).toEqual(["etsi_ts_119_602"]);
+    expect(appliedStandardsFor(html, available)).toEqual([]);
+  });
 });
 
 describe("report provenance", () => {
@@ -137,6 +151,7 @@ describe("report provenance", () => {
       tool: build,
       assessmentTime: "2026-11-30T12:00:00.000Z",
       standards,
+      applicationProfiles: [...INSTALLED_APPLICATION_PROFILES],
     });
     expect(result.markdown).toContain("## Provenance");
     expect(result.markdown).toContain(`Build revision: ${"c".repeat(40)} (embedded in the build)`);
@@ -163,7 +178,8 @@ describe("report provenance", () => {
 
     const provenance = result.markdown.slice(result.markdown.indexOf("## Provenance"), result.markdown.indexOf("## LoTL summary"));
     expect(provenance).toContain("Build revision: not available (no embedded or configured build revision)");
-    expect(provenance).toContain("Standard bundles: not recorded in this report");
+    expect(provenance).toContain("Available standard bundles: not recorded in this report");
+    expect(provenance).toContain("Available opt-in application profile: aptitude-pr135-1941b7f at source revision 1941b7f7bae424ca99fb7365ab771ef8eff367f7");
     expect(provenance).not.toMatch(/verified/i);
   });
 
@@ -179,13 +195,43 @@ describe("report provenance", () => {
 });
 
 describe("container build identity", () => {
-  it("passes the revision build argument into dist", async () => {
-    const dockerfile = await readFile("Dockerfile", "utf8");
-    const script = await readFile("src/build/embed-build-revision.mjs", "utf8");
+  const embed = async (env: Record<string, string>, existing?: string) => {
+    const directory = await mkdtemp(join(tmpdir(), "build-revision-"));
+    temporaryDirectories.push(directory);
+    const target = join(directory, "build-revision.json");
+    if (existing) await writeFile(target, existing);
+    const { PATH } = process.env;
+    const run = spawnSync(process.execPath, ["src/build/embed-build-revision.mjs", target], {
+      env: { PATH, ...env },
+      encoding: "utf8",
+    });
+    const written = await readFile(target, "utf8").catch(() => null);
+    return { status: run.status, written: written === null ? null : (JSON.parse(written) as unknown) };
+  };
 
-    expect(dockerfile).toContain("ARG BUILD_REVISION=");
-    expect(dockerfile).toMatch(/BUILD_REVISION="\$\{BUILD_REVISION\}" node src\/build\/embed-build-revision\.mjs/);
-    expect(script).toContain("dist/build-revision.json");
-    expect(script).toContain('source: "embedded_build"');
+  it("embeds an explicit BUILD_REVISION build argument", async () => {
+    const result = await embed({ BUILD_REVISION: "a".repeat(40) });
+    expect(result).toEqual({ status: 0, written: { revision: "a".repeat(40), source: "embedded_build" } });
+  });
+
+  it("embeds Coolify's build-time SOURCE_COMMIT when no explicit revision is given", async () => {
+    const result = await embed({ SOURCE_COMMIT: "b".repeat(40) });
+    expect(result).toEqual({ status: 0, written: { revision: "b".repeat(40), source: "embedded_build" } });
+  });
+
+  it("refuses two different commits instead of choosing one", async () => {
+    const result = await embed({ BUILD_REVISION: "a".repeat(40), SOURCE_COMMIT: "b".repeat(40) });
+    expect(result).toEqual({ status: 1, written: null });
+  });
+
+  it("fails the build on a non-hexadecimal revision", async () => {
+    const result = await embed({ SOURCE_COMMIT: "main" });
+    expect(result).toEqual({ status: 1, written: null });
+  });
+
+  it("removes a stale embedded revision when an ad-hoc build has none", async () => {
+    const stale = JSON.stringify({ revision: "c".repeat(40), source: "embedded_build" });
+    const result = await embed({}, stale);
+    expect(result).toEqual({ status: 0, written: null });
   });
 });

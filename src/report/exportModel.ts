@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import type { AppliedStandardProvenance, BuildInfo } from "../provenance.js";
+import { appliedStandardsFor } from "../provenance.js";
+import type { AppliedStandardProvenance, ApplicationProfileProvenance, BuildInfo } from "../provenance.js";
 import type {
   AuditReport,
   CertificateSummary,
@@ -100,6 +101,8 @@ export interface ExportVerdicts {
   }>;
   aptitudeProfile?: {
     profileId: string;
+    /** Pinned specification head of the selected profile; distinct from the tool build revision. */
+    profileRevision: string;
     status: string;
     subStatus?: string;
   };
@@ -118,6 +121,8 @@ export interface ExportArtifact {
   fetch: TrustedListAuditResult["fetch"];
   inputSha256?: string;
   applicability: TrustedListAuditResult["standardApplicability"];
+  /** Available standard bundles whose checks applied to this artifact. */
+  appliedStandards: AppliedStandardProvenance[];
   classification: Ts119602Classification;
   verdicts: ExportVerdicts;
   counts: ExportCounts;
@@ -193,7 +198,10 @@ export interface ExportModel {
   };
   assessmentTime: string;
   tool: BuildInfo;
+  /** Standard bundles available in the build that produced the snapshot. */
   standards: AppliedStandardProvenance[];
+  /** Opt-in application profiles available in that build; empty when the snapshot predates them. */
+  applicationProfiles: ApplicationProfileProvenance[];
   input: {
     source: string;
     kind?: string;
@@ -252,6 +260,7 @@ export function buildExportModel(snapshot: ExportSnapshot, scope: ExportScope): 
     revisionSource: "unavailable",
   };
   const standards = provenance?.standards ?? [];
+  const applicationProfiles = provenance?.applicationProfiles ?? [];
   const evidenceAppendix: ExportEvidenceEntry[] = [];
 
   let selected: Array<{ result: TrustedListAuditResult; role: ExportArtifactRole }> = [];
@@ -315,7 +324,7 @@ export function buildExportModel(snapshot: ExportSnapshot, scope: ExportScope): 
   }
 
   const artifacts = selected.map(({ result, role: artifactRole }, index) => {
-    const artifact = buildArtifact(result, artifactRole, index + 1, evidenceAppendix);
+    const artifact = buildArtifact(result, artifactRole, index + 1, evidenceAppendix, standards);
     return artifact;
   });
   const checks = artifacts.flatMap((artifact) => artifact.checks.map((entry) => entry.check));
@@ -358,6 +367,7 @@ export function buildExportModel(snapshot: ExportSnapshot, scope: ExportScope): 
     assessmentTime,
     tool,
     standards,
+    applicationProfiles,
     input,
     parentContext,
     artifacts,
@@ -379,6 +389,7 @@ function buildArtifact(
   role: ExportArtifactRole,
   index: number,
   evidenceAppendix: ExportEvidenceEntry[],
+  standards: AppliedStandardProvenance[],
 ): ExportArtifact {
   const artifactHash = createHash("sha256").update(result.id).digest("hex").slice(0, 8);
   const checks = buildChecks(result, artifactHash, evidenceAppendix, result.id, index);
@@ -422,6 +433,7 @@ function buildArtifact(
     fetch: result.fetch,
     inputSha256: result.fetch.sha256,
     applicability: result.standardApplicability,
+    appliedStandards: appliedStandardsFor(result.standardApplicability, standards),
     classification: result.ts119602Classification,
     verdicts: verdictsFor(result),
     counts: countFindings(checks.map((entry) => entry.check)),
@@ -537,6 +549,7 @@ function verdictsFor(result: TrustedListAuditResult): ExportVerdicts {
       ? {
           aptitudeProfile: {
             profileId: result.aptitudeProfile.profileId,
+            profileRevision: result.aptitudeProfile.profileRevision.headSha,
             status: result.aptitudeProfile.status,
             subStatus: result.aptitudeProfile.subStatus,
           },
@@ -649,6 +662,7 @@ export function toJsonExportDocument(model: ExportModel, snapshot: ExportSnapsho
     assessmentTime: model.assessmentTime,
     tool: model.tool,
     standards: model.standards,
+    applicationProfiles: model.applicationProfiles,
     input: model.input,
     counts: model.counts,
     axes: model.axes,
@@ -685,14 +699,14 @@ export function renderExportMarkdown(model: ExportModel): string {
   lines.push("");
   lines.push("No source is fetched, re-audited or authenticated during this export. The export is built only from the saved inspection snapshot.");
   lines.push("");
-  renderStandards(lines, model.standards);
+  renderStandards(lines, model.standards, model.applicationProfiles);
   if (model.parentContext) renderParentContext(lines, model.parentContext);
   renderCounts(lines, "Status summary (strict ETSI findings)", model.counts);
   lines.push("");
   lines.push("## Artifacts");
   lines.push("");
   if (model.artifacts.length === 0) lines.push("No artifacts were recorded in this scope.");
-  for (const artifact of model.artifacts) renderArtifact(lines, artifact, model.standards);
+  for (const artifact of model.artifacts) renderArtifact(lines, artifact);
   for (const axis of model.axes) {
     lines.push("");
     lines.push(`## Separate result axis: ${axis.title}`);
@@ -716,7 +730,7 @@ export function renderExportMarkdown(model: ExportModel): string {
   return `${lines.join("\n")}\n`;
 }
 
-function renderArtifact(lines: string[], artifact: ExportArtifact, standards: AppliedStandardProvenance[]): void {
+function renderArtifact(lines: string[], artifact: ExportArtifact): void {
   lines.push("");
   lines.push(`### ${artifact.index}. ${mdSafe(artifact.source)}`);
   lines.push("");
@@ -737,7 +751,7 @@ function renderArtifact(lines: string[], artifact: ExportArtifact, standards: Ap
     lines.push(`- ${profile.label} reference profile: applicability=${profile.applicability}; recognized=${profile.recognized ? "yes" : "no"}`);
   }
   if (artifact.verdicts.aptitudeProfile) {
-    lines.push(`- APTITUDE pilot profile: ${artifact.verdicts.aptitudeProfile.status}${artifact.verdicts.aptitudeProfile.subStatus ? ` (${artifact.verdicts.aptitudeProfile.subStatus})` : ""} — separate axis, not an official EU qualification`);
+    lines.push(`- APTITUDE pilot profile ${artifact.verdicts.aptitudeProfile.profileId} at source revision ${artifact.verdicts.aptitudeProfile.profileRevision}: ${artifact.verdicts.aptitudeProfile.status}${artifact.verdicts.aptitudeProfile.subStatus ? ` (${artifact.verdicts.aptitudeProfile.subStatus})` : ""} — separate axis, not an official EU qualification`);
   }
   if (artifact.coverage.ts119612) {
     const ledger = artifact.coverage.ts119612.ledger;
@@ -747,7 +761,8 @@ function renderArtifact(lines: string[], artifact: ExportArtifact, standards: Ap
     const ledger = artifact.coverage.ts119602.ledger;
     lines.push(`- TS 119 602 coverage: ${ledger.total} families; applicable ${ledger.applicable}; not applicable ${ledger.notApplicable}; implemented ${ledger.implemented}; partial ${ledger.partial}; not implemented ${ledger.notImplemented}; complete-verdict eligible ${artifact.coverage.ts119602.completeVerdictEligible ? "yes" : "no"}`);
   }
-  lines.push(`- Applied schema identifiers: ${schemaIdentifiers(standards)}`);
+  lines.push(`- Applied standards and schema identifiers: ${appliedStandardsLabel(artifact.appliedStandards)}`);
+  lines.push(`- Applied application profile: ${artifact.verdicts.aptitudeProfile ? artifact.verdicts.aptitudeProfile.profileId : "none selected"}`);
   if (artifact.limitations.length > 0) lines.push(`- Artifact limitations: ${artifact.limitations.join("; ")}`);
   renderCounts(lines, "Status counts (strict findings, includes the synthetic fetch finding)", artifact.counts);
   lines.push("");
@@ -810,18 +825,30 @@ function renderCounts(lines: string[], title: string, counts: ExportCounts): voi
   lines.push("");
 }
 
-function renderStandards(lines: string[], standards: AppliedStandardProvenance[]): void {
-  lines.push("## Applied standards and pinned schemas");
+function renderStandards(
+  lines: string[],
+  standards: AppliedStandardProvenance[],
+  applicationProfiles: ApplicationProfileProvenance[],
+): void {
+  lines.push("## Standard bundles and application profiles available in this build");
+  lines.push("");
+  lines.push("Availability is not application: each artifact below lists the standards and profile actually applied to it.");
   lines.push("");
   if (standards.length === 0) {
     lines.push("- Standard provenance was not recorded in this saved snapshot.");
-    return;
   }
   for (const standard of standards) {
     lines.push(`- ${standard.standard} ${standard.version}: profiles ${standard.profiles.join(", ") || "none"}`);
     for (const schema of standard.schemas) {
       lines.push(`  - ${schema.binding.toUpperCase()} schema ${schema.sourcePath}; SHA-256 ${schema.sha256}; source ${schema.sourceRepository ?? "not recorded"} ${schema.sourceTag ?? ""} ${schema.sourceCommit ?? ""}`.trimEnd());
     }
+  }
+  for (const profile of applicationProfiles) {
+    lines.push(`- Opt-in application profile ${profile.id}: ${profile.label}; source ${profile.sourceUrl} at ${profile.sourceRevision} (${profile.sourceState.replace("_", " ")}, not a released standard); applied only when explicitly selected`);
+    for (const reference of profile.standards) {
+      lines.push(`  - ${reference.standard} ${reference.edition} (${reference.status})`);
+    }
+    lines.push(`  - Declared deviations: ${profile.declaredDeviations.length}; see the profile result for each artifact that selected it`);
   }
 }
 
@@ -884,9 +911,13 @@ function scopeLabel(kind: ExportScopeKind): string {
   return "standalone artifact";
 }
 
-function schemaIdentifiers(standards: AppliedStandardProvenance[]): string {
-  const schemas = standards.flatMap((standard) =>
-    standard.schemas.map((schema) => `${schema.binding.toUpperCase()} ${schema.sourcePath} SHA-256 ${schema.sha256}`),
-  );
-  return schemas.length > 0 ? schemas.join("; ") : "not recorded";
+/** The standards and schema identities applied to one artifact, or an explicit statement that none applied. */
+export function appliedStandardsLabel(applied: AppliedStandardProvenance[]): string {
+  if (applied.length === 0) return "none (no available standard bundle applied to this artifact)";
+  return applied
+    .map((standard) => {
+      const schemas = standard.schemas.map((schema) => `${schema.binding.toUpperCase()} ${schema.sourcePath} SHA-256 ${schema.sha256}`);
+      return `${standard.standard} ${standard.version} (${schemas.length > 0 ? schemas.join("; ") : "pinned schema provenance not recorded"})`;
+    })
+    .join("; ");
 }

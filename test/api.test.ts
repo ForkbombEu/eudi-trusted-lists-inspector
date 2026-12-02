@@ -4,7 +4,7 @@ import { describe, expect, it, afterEach, vi } from "vitest";
 import YAML from "yaml";
 import { buildServer } from "../src/api/server.js";
 import { parseCompactJades } from "../src/json/jades.js";
-import { createBuildInfo } from "../src/provenance.js";
+import { createBuildInfo, deployedIdentity } from "../src/provenance.js";
 import type { AuditReport, TrustedListAuditResult } from "../src/types.js";
 
 const originalFetch = globalThis.fetch;
@@ -65,13 +65,19 @@ describe("API server", () => {
     const health = await app.inject({ method: "GET", url: "/health" });
     expect(healthz.statusCode).toBe(200);
     expect(health.statusCode).toBe(200);
-    expect(healthz.json()).toEqual({
+    expect(healthz.json()).toMatchObject({
       ok: true,
       name: "we-build-tl-audit",
       version: "0.1.0",
       revision: "e".repeat(40),
       revisionSource: "embedded_build",
+      applicationProfiles: [
+        { id: "aptitude-pr135-1941b7f", sourceState: "open_draft", sourceRevision: "1941b7f7bae424ca99fb7365ab771ef8eff367f7" },
+      ],
     });
+    expect(healthz.json().standards).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: "etsi_ts_119_612", version: "2.4.1" })]),
+    );
     expect(health.json()).toEqual(healthz.json());
     await app.close();
   });
@@ -104,6 +110,35 @@ describe("API server", () => {
     expect(body.report.provenance).toEqual(artifactProvenance);
     expect(body.markdown).toContain("## Provenance");
     expect(body.markdown).toContain(`Build revision: ${"d".repeat(40)} (embedded in the build)`);
+
+    // Health, reports, Markdown and every export format carry one build, schema and profile identity.
+    const health = (await app.inject({ method: "GET", url: "/health" })).json();
+    const { ok, ...healthIdentity } = health;
+    expect(ok).toBe(true);
+    expect(healthIdentity).toEqual(deployedIdentity(artifactProvenance.tool, artifactProvenance.standards));
+    const schemaHashes = healthIdentity.standards.flatMap((standard: { schemas: Array<{ sha256: string }> }) =>
+      standard.schemas.map((schema) => schema.sha256),
+    );
+    expect(schemaHashes.length).toBeGreaterThan(0);
+    for (const hash of schemaHashes) expect(body.markdown).toContain(hash);
+    expect(body.markdown).toContain("1941b7f7bae424ca99fb7365ab771ef8eff367f7");
+    for (const format of ["json", "markdown", "pdf"] as const) {
+      const exported = await app.inject({
+        method: "POST",
+        url: `/api/v1/report/export?format=${format}&scope=full`,
+        payload: body.report,
+      });
+      expect(exported.statusCode).toBe(200);
+      if (format === "json") {
+        expect(exported.json().export).toMatchObject({ tool: build, standards: artifactProvenance.standards });
+        expect(exported.json().export.applicationProfiles).toEqual(artifactProvenance.applicationProfiles);
+      } else if (format === "markdown") {
+        expect(exported.body).toContain(`${"d".repeat(40)} (embedded_build)`);
+        for (const hash of schemaHashes) expect(exported.body).toContain(hash);
+      } else {
+        expect(exported.rawPayload.subarray(0, 5).toString()).toBe("%PDF-");
+      }
+    }
     await app.close();
   });
 

@@ -92,11 +92,17 @@ function renderProvenance(lines: string[], report: AuditReport): void {
   lines.push(`- Build revision: ${report.provenance?.tool ? describeBuildRevision(report.provenance.tool) : "not recorded in this report"}`);
   lines.push(`- Assessment time: ${report.provenance?.assessmentTime ?? report.generatedAt}`);
   const standards = report.provenance?.standards ?? [];
+  for (const profile of report.provenance?.applicationProfiles ?? []) {
+    lines.push(
+      `- Available opt-in application profile: ${profile.id} at source revision ${profile.sourceRevision} (${profile.sourceState.replace("_", " ")}, not a released standard); applied only to results that selected it`,
+    );
+  }
   if (standards.length === 0) {
-    lines.push("- Standard bundles: not recorded in this report");
+    lines.push("- Available standard bundles: not recorded in this report");
     lines.push("");
     return;
   }
+  lines.push("- Available standard bundles (each result's standard applicability records which ones applied):");
   for (const standard of standards) {
     lines.push(`- ${standard.standard} ${standard.version}: profiles ${standard.profiles.join(", ") || "none"}`);
     if (standard.schemas.length === 0) {

@@ -24,7 +24,7 @@ import {
 } from "../report/exportModel.js";
 import type { ExportFormat, ExportScopeKind, ExportSnapshot } from "../report/exportModel.js";
 import { renderExportPdf } from "../report/pdfReport.js";
-import { createAuditProvenance, loadAppliedStandardsProvenance } from "../provenance.js";
+import { createAuditProvenance, deployedIdentity, loadAppliedStandardsProvenance } from "../provenance.js";
 import type { BuildInfo } from "../provenance.js";
 import type {
   AptitudeProfileSelection,
@@ -194,10 +194,7 @@ export async function registerRoutes(
 
   const health = async () => ({
     ok: true,
-    name: options.build.name,
-    version: options.build.version,
-    revision: options.build.revision,
-    revisionSource: options.build.revisionSource,
+    ...deployedIdentity(options.build, await loadAppliedStandardsProvenance()),
   });
   app.get("/health", health);
   app.get("/healthz", health);

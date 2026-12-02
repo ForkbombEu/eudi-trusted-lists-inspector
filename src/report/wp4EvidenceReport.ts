@@ -734,6 +734,10 @@ function validProvenance(value: unknown): AuditProvenance | null {
     standards: Array.isArray(candidate.standards)
       ? (candidate.standards as AppliedStandardProvenance[])
       : [],
+    // Manifests written before application profiles existed record none.
+    applicationProfiles: Array.isArray(candidate.applicationProfiles)
+      ? (candidate.applicationProfiles as AuditProvenance["applicationProfiles"])
+      : [],
   };
 }
 

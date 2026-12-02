@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import PDFDocument from "pdfkit";
-import { ExportError } from "./exportModel.js";
+import { appliedStandardsLabel, ExportError } from "./exportModel.js";
 import type {
   ExportArtifact,
   ExportAxisBlock,
@@ -229,10 +229,10 @@ function drawSummary(context: PdfContext, model: ExportModel): void {
 }
 
 function drawStandards(context: PdfContext, model: ExportModel): void {
-  writeHeading(context, "Applied standards and pinned schemas", 1);
+  writeHeading(context, "Standard bundles and application profiles available in this build", 1);
+  writeParagraph(context, "Availability is not application: each artifact lists the standards and profile actually applied to it.");
   if (model.standards.length === 0) {
     writeParagraph(context, "Standard provenance was not recorded in this saved snapshot.");
-    return;
   }
   for (const standard of model.standards) {
     writeParagraph(context, `${standard.standard} ${standard.version}: profiles ${standard.profiles.join(", ") || "none"}`, { mono: false });
@@ -242,6 +242,16 @@ function drawStandards(context: PdfContext, model: ExportModel): void {
         `${schema.binding.toUpperCase()} schema ${schema.sourcePath}; SHA-256 ${schema.sha256}; source ${schema.sourceRepository ?? "not recorded"} ${schema.sourceTag ?? ""} ${schema.sourceCommit ?? ""}`,
         { mono: true, indent: 12 },
       );
+    }
+  }
+  for (const profile of model.applicationProfiles) {
+    writeParagraph(
+      context,
+      `Opt-in application profile ${profile.id}: ${profile.label}; source ${profile.sourceUrl} at ${profile.sourceRevision} (${profile.sourceState.replace("_", " ")}, not a released standard); applied only when explicitly selected`,
+      { mono: false },
+    );
+    for (const reference of profile.standards) {
+      writeParagraph(context, `${reference.standard} ${reference.edition} (${reference.status})`, { mono: false, indent: 12 });
     }
   }
 }
@@ -320,7 +330,7 @@ async function drawArtifact(context: PdfContext, artifact: ExportArtifact, model
     ["Verdicts", `TS 119 612 ${artifact.verdicts.ts119612.conformanceLevel} (score ${artifact.verdicts.ts119612.score ?? "n/a"}); TS 119 602 ${artifact.verdicts.ts119602.conformanceLevel} (score ${artifact.verdicts.ts119602.score ?? "n/a"})`],
     ...artifact.verdicts.referenceProfiles.map((profile) => [profile.label, `applicability ${profile.applicability}; recognized ${profile.recognized ? "yes" : "no"}`] as [string, string]),
     ...(artifact.verdicts.aptitudeProfile
-      ? ([["APTITUDE pilot profile", `${artifact.verdicts.aptitudeProfile.status}${artifact.verdicts.aptitudeProfile.subStatus ? ` (${artifact.verdicts.aptitudeProfile.subStatus})` : ""}; separate axis, not an official EU qualification`]] as Array<[string, string]>)
+      ? ([["APTITUDE pilot profile", `${artifact.verdicts.aptitudeProfile.profileId} at source revision ${artifact.verdicts.aptitudeProfile.profileRevision}: ${artifact.verdicts.aptitudeProfile.status}${artifact.verdicts.aptitudeProfile.subStatus ? ` (${artifact.verdicts.aptitudeProfile.subStatus})` : ""}; separate axis, not an official EU qualification`]] as Array<[string, string]>)
       : []),
     ...(artifact.coverage.ts119612
       ? ([["TS 119 612 coverage", formatCoverage(artifact.coverage.ts119612)]] as Array<[string, string]>)
@@ -328,7 +338,8 @@ async function drawArtifact(context: PdfContext, artifact: ExportArtifact, model
     ...(artifact.coverage.ts119602
       ? ([["TS 119 602 coverage", formatCoverage(artifact.coverage.ts119602)]] as Array<[string, string]>)
       : []),
-    ["Applied schemas", schemaIdentifiers(model)],
+    ["Applied standards and schemas", appliedStandardsLabel(artifact.appliedStandards)],
+    ["Applied application profile", artifact.verdicts.aptitudeProfile ? artifact.verdicts.aptitudeProfile.profileId : "none selected"],
     ...(artifact.limitations.length > 0 ? ([["Artifact limitations", artifact.limitations.join("; ")]] as Array<[string, string]>) : []),
   ]);
 
@@ -724,11 +735,4 @@ function implementationLabel(explanation: ExportCheck["explanation"]): string {
 
 function formatCoverage(coverage: NonNullable<ExportArtifact["coverage"]["ts119612"]>): string {
   return `${coverage.ledger.total} families; applicable ${coverage.ledger.applicable}; not applicable ${coverage.ledger.notApplicable}; implemented ${coverage.ledger.implemented}; partial ${coverage.ledger.partial}; not implemented ${coverage.ledger.notImplemented}; complete-verdict eligible ${coverage.completeVerdictEligible ? "yes" : "no"}`;
-}
-
-function schemaIdentifiers(model: ExportModel): string {
-  const schemas = model.standards.flatMap((standard) =>
-    standard.schemas.map((schema) => `${schema.binding.toUpperCase()} ${schema.sourcePath} SHA-256 ${schema.sha256}`),
-  );
-  return schemas.length > 0 ? schemas.join("; ") : "not recorded";
 }
