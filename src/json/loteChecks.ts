@@ -38,6 +38,7 @@ export interface JsonLoteAssessmentOptions extends Omit<JadesAssessmentOptions, 
   compactJades?: string;
   contentType?: string;
   profileSelectionStatus?: NonNullable<TrustedListAuditResult["ts119602Classification"]>["profileStatus"];
+  /** Profile evidence demanded by the caller, such as a LoTL pointer qualifier. */
   declaredProfile?: NonNullable<TrustedListAuditResult["ts119602Classification"]>["profile"];
   /** Explicit named pilot-profile selection; never inferred from the artifact. */
   profile?: AptitudeProfileSelection;

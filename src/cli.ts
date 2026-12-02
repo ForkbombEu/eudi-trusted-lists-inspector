@@ -1,10 +1,18 @@
 #!/usr/bin/env node
 import { Command } from "commander";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { runAudit } from "./audit.js";
 import { isAptitudePr135ProfileId } from "./profiles/aptitudePr135.js";
 import type { AptitudeProfileSelection, ExternalSignerCertificateSet } from "./types.js";
 import { loadBuildInfo } from "./provenance.js";
+import {
+  buildExportModel,
+  exportFileName,
+  renderExportMarkdown,
+  toJsonExportDocument,
+} from "./report/exportModel.js";
+import { renderExportPdf } from "./report/pdfReport.js";
 import { referenceSourceIds, resolveReferenceSource } from "./referenceSources.js";
 
 const build = loadBuildInfo();
@@ -31,6 +39,8 @@ const program = new Command()
   .option("--profile <id>", "Explicit named pilot profile (aptitude-pr135-1941b7f).")
   .option("--lote-type <uri>", "Requested LoTE type for the selected profile.")
   .option("--signer-material <path>", "JSON file with scoped external signer certificate material for the selected profile.")
+  .option("--pdf", "Write the full-analysis PDF export beside report.json and report.md.", false)
+  .option("--list-exports", "Write per-list JSON, Markdown and PDF exports under <out-dir>/lists/.", false)
   .option("--no-fetch", "Parse LoTL only and report referenced URLs without fetching.")
   .parse();
 
@@ -54,6 +64,8 @@ const opts = program.opts<{
   profile?: string;
   loteType?: string;
   signerMaterial?: string;
+  pdf: boolean;
+  listExports: boolean;
 }>();
 
 const input = resolveInput(opts.input, opts.referenceSource);
@@ -83,6 +95,31 @@ try {
   );
   console.log(`Wrote ${opts.outDir}/report.json and ${opts.outDir}/report.md`);
   console.log(`Pointers: ${report.summary.totalPointers}; fetched: ${report.summary.fetched}; failed: ${report.summary.fetchFailed}`);
+  if (opts.pdf) {
+    const model = buildExportModel({ report }, { kind: "full" });
+    const path = join(opts.outDir, exportFileName(model, "pdf"));
+    await writeFile(path, await renderExportPdf(model));
+    console.log(`Wrote ${path}`);
+  }
+  if (opts.listExports) {
+    const listDir = join(opts.outDir, "lists");
+    await mkdir(listDir, { recursive: true });
+    const targets = [
+      ...(report.lotlAssessment ? [{ result: report.lotlAssessment, role: "index" }] : []),
+      ...report.results.map((result) => ({ result, role: "child" })),
+    ];
+    for (const target of targets) {
+      const model = buildExportModel({ report }, { kind: "list", resultId: target.result.id });
+      const stem = exportFileName(model, "json").replace(/\.json$/, "");
+      const jsonPath = join(listDir, stem + ".json");
+      const markdownPath = join(listDir, stem + ".md");
+      const pdfPath = join(listDir, stem + ".pdf");
+      await writeFile(jsonPath, `${JSON.stringify(toJsonExportDocument(model, { report }), null, 2)}\n`);
+      await writeFile(markdownPath, renderExportMarkdown(model));
+      await writeFile(pdfPath, await renderExportPdf(model));
+      console.log(`Wrote ${jsonPath}, ${markdownPath}, ${pdfPath}`);
+    }
+  }
   if (opts.generateNegativeFixtures) console.log("Wrote artifacts/generated-fixtures/negative-fixture-descriptors.{json,md}");
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
