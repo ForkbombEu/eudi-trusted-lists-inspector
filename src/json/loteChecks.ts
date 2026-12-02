@@ -26,7 +26,8 @@ import {
   type LocatedMultilingualSet,
   type LocatedSyntaxValue,
 } from "../standards/ts119602SyntaxFindings.js";
-import type { CheckResult, TrustedListAuditResult } from "../types.js";
+import type { AptitudeProfileSelection, CheckResult, TrustedListAuditResult } from "../types.js";
+import { assessAptitudeProfile } from "../profiles/aptitudePr135Assessment.js";
 import { assessCompactJades, type JadesAssessmentOptions } from "./jades.js";
 import { adaptLegacyTslLikeJsonLote } from "./legacyLoteAdapter.js";
 import { validateTs119602JsonSchema, type Ts119602JsonSchemaValidation } from "./ts119602JsonSchema.js";
@@ -35,8 +36,11 @@ type JsonBindingModel = "official_ts119602" | "legacy_we_build_tsl_like" | "unre
 
 export interface JsonLoteAssessmentOptions extends Omit<JadesAssessmentOptions, "assessmentDate" | "schemeTerritory" | "schemeOperatorNames"> {
   compactJades?: string;
+  contentType?: string;
   profileSelectionStatus?: NonNullable<TrustedListAuditResult["ts119602Classification"]>["profileStatus"];
   declaredProfile?: NonNullable<TrustedListAuditResult["ts119602Classification"]>["profile"];
+  /** Explicit named pilot-profile selection; never inferred from the artifact. */
+  profile?: AptitudeProfileSelection;
 }
 
 export function assessJsonLote(
@@ -44,7 +48,7 @@ export function assessJsonLote(
   _includeChecks: boolean,
   assessmentDate = new Date(),
   options: JsonLoteAssessmentOptions = {},
-): Pick<TrustedListAuditResult, "ts119602" | "extracted"> {
+): Pick<TrustedListAuditResult, "ts119602" | "extracted" | "aptitudeProfile"> {
   const loteValue = getPath(parsed, ["LoTE"]);
   const legacy = adaptLegacyTslLikeJsonLote(parsed);
   const officialTrustedEntities = getPath(loteValue, ["TrustedEntitiesList"]);
@@ -78,6 +82,14 @@ export function assessJsonLote(
     schemeOperatorNames: stringValues(getPath(info, ["SchemeOperatorName"])),
     trustedSignerFingerprintsSha256: options.trustedSignerFingerprintsSha256,
   });
+  const aptitudeProfile = options.profile
+    ? assessAptitudeProfile({
+      compactJades: options.compactJades,
+      contentType: options.contentType,
+      selection: options.profile,
+      assessmentDate,
+    })
+    : undefined;
   const checks: CheckResult[] = [
     schemaCheck(schemaValidation),
     compatibilityCheck(model, legacy),
@@ -122,6 +134,7 @@ export function assessJsonLote(
 
   return {
     ts119602: buildStandardAssessment(checks, { coverageComplete: false, nonConformanceWarningIds: TS119602_INTEROPERABILITY_WARNING_IDS }),
+    aptitudeProfile,
     extracted: {
       schemeOperatorName: stringValues(getPath(info, ["SchemeOperatorName"])),
       schemeName: stringValues(getPath(info, ["SchemeName"])),

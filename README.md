@@ -54,6 +54,14 @@ TS 119 602 Annex D and Annex E service certificates use separate role rules docu
 
 TS 119 612 current-status starting times are compared with list issuance using the introducing-publication distinction in [STANDARDS.md](STANDARDS.md#ts-119-612-current-status-starting-time-and-re-issuance-clause-555). Supply predecessor evidence through `--prior-lote` or the API `context.priorArtifacts`: an unchanged status carried into a successor passes, a newly introduced backdated status fails clause 5.5.5, and a single snapshot without a comparable predecessor reports `not_checked` with the missing input instead of a fabricated chronology verdict.
 
+### APTITUDE PR #135 pilot profile (explicit opt-in)
+
+The named profile `aptitude-pr135-1941b7f` is pinned to the open draft head `1941b7f7bae424ca99fb7365ab771ef8eff367f7` of [APTITUDE PR #135](https://github.com/APTITUDE-Consortium/wp2-trust-specifications/pull/135). It is never selected from an endpoint hostname, media type, familiar EU LoTEType or any other artifact property: the caller must pass the profile ID and the requested type, and supply scoped signer certificate material (DER certificates, not fingerprints) obtained from the fixed OJA publication. The OJA is unsigned and not independently authenticated; accepting its locations and certificate sets is an explicit pilot bootstrap assumption, not a trust conclusion.
+
+Under this profile, a compact JWS LoTE must use canonical Base64url with an attached encoded payload, no duplicate JSON members, `alg=ES256`, an integer protected `iat`, and a protected `x5t#S256`; `x5c`, `kid`, `x5u`, `jku` and unsupported critical headers are rejected. The verifier resolves exactly one scoped certificate by exact DER SHA-256, checks signer validity at assessment time (`iat` remains claimed only), verifies ES256 over the original `protected.payload` bytes, and only then validates the private `LoTE` claim and the seven-type pilot matrix from the pinned topic/OpenAPI. LoTE pivots are disabled. The pilot result is reported in the separate `aptitudeProfile` JSON block and Markdown section; it never replaces or waives the strict ETSI TS 119 602/119 612 findings for the same bytes, including the strict Annex self-pointer deviation. TS 119 605 V0.0.3 (2026-06) is recorded as a draft reference; clause-level 605 coverage remains unverified.
+
+The GUI exposes the same selection and signer-material input under **Advanced options → Named profile**. The CLI accepts `--profile`, `--lote-type` and `--signer-material <json>`; the API accepts the same `profile` object on the audit and artifact request bodies.
+
 ## WP4 IDunion technical report
 
 The reproducible WP4 report is [docs/wp4-idunion-technical-report.md](docs/wp4-idunion-technical-report.md), with the schema-versioned machine-readable index in [docs/wp4-idunion-evidence-index.json](docs/wp4-idunion-evidence-index.json). The report separates cryptographic verification, structure/schema/profile validation, attributed DSS parsing and trust/authorisation. Every fresh status and count is tied to a saved result, a raw artifact and its SHA-256. It records the fresh IDunion service counts next to the historical observations, the ordinary Credimi PID and Wallet publisher results, and the Annex D-G JSON migration boundary. The deployed `trust-inspector.credimi.io` revision is written as unknown, DSS 6.5.1 is attributed only to the earlier supplied report, and parser or signature success is never presented as complete conformance or authorised trust.
@@ -81,6 +89,7 @@ Raw XML/JAdES bytes, headers and per-artifact results stay under ignored `artifa
 | Audit compact JWS LoTL       | `node dist/cli.js --input ./lotl.jws --out-dir ./audit-output --concurrency 4 --timeout-ms 15000`                                  |
 | Audit a URL                  | `node dist/cli.js --input https://webuild-consortium.github.io/wp4-trust-group/list_of_trusted_lists.json --out-dir ./audit-output` |
 | Use a named reference source | `node dist/cli.js --reference-source we-build-lotl-json --out-dir ./audit-output`                                                   |
+| Assess an explicit Aptitude pilot LoTE | `node dist/cli.js --input ./lote.jwt --profile aptitude-pr135-1941b7f --lote-type http://uri.etsi.org/19602/LoTEType/EUPIDProvidersList --signer-material ./signers.json --out-dir ./audit-output` |
 
 ## API Examples
 
@@ -91,6 +100,7 @@ Raw XML/JAdES bytes, headers and per-artifact results stay under ignored `artifa
 | Audit ETSI XML LoTL URL  | `curl -X POST http://127.0.0.1:3000/api/v1/audit/url -H 'content-type: application/json' -d '{"url":"https://ec.europa.eu/tools/lotl/eu-lotl.xml","options":{"fetch":false}}'`        |
 | Assess a TrustedList URL | `curl -X POST http://127.0.0.1:3000/api/v1/artifact/assess-url -H 'content-type: application/json' -d '{"url":"https://example.org/trusted-list.xml"}'`                                  |
 | Parse a LoTL             | `curl -X POST http://127.0.0.1:3000/api/v1/lotl/parse -H 'content-type: application/json' -d '{"lotl":{"LoTE":{"ListAndSchemeInformation":{"LoTEType":"http://uri.etsi.org/19602/LoTLType/EUListOfTrustedLists","PointersToOtherLoTE":[{"LoTELocation":"https://example.test/tl.xml"}]}}}}'` |
+| Assess an explicit Aptitude pilot LoTE | `curl -X POST http://127.0.0.1:3000/api/audit/artifact -H 'content-type: application/json' -d '{"content":"<compact-jwt>","contentType":"application/jwt","profile":{"id":"aptitude-pr135-1941b7f","requestedLoteType":"http://uri.etsi.org/19602/LoTEType/EUPIDProvidersList","signerMaterial":{"profileId":"aptitude-pr135-1941b7f","requestedLoteType":"http://uri.etsi.org/19602/LoTEType/EUPIDProvidersList","source":"https://oja.example/publications/pid-providers","origin":"local OJA capture","independentlyAuthenticated":false,"certificates":["<base64 DER>"]}}}'` |
 
 For canonical TS 119 612 V2.4.1 TLs and LoTLs, the root must carry the unqualified `TSLTag="http://uri.etsi.org/19612/TSLTag"`; schema validation and the exact registered-value check are reported independently. Detached compact JWS LoTL input is rejected because its payload is unavailable.
 

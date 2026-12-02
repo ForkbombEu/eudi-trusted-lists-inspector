@@ -1,0 +1,464 @@
+import { describe, expect, it } from "vitest";
+import { assessArtifactContent } from "../src/audit.js";
+import { buildServer } from "../src/api/server.js";
+import { assessCompactJades } from "../src/json/jades.js";
+import {
+  APTITUDE_PR135_LOTE_TYPES,
+  aptitudeLoteTypeProfileById,
+} from "../src/profiles/aptitudePr135.js";
+import { assessAptitudeProfile } from "../src/profiles/aptitudePr135Assessment.js";
+import { createBuildInfo } from "../src/provenance.js";
+import type { AptitudeProfileAssessment, AptitudeProfileSelection } from "../src/types.js";
+import {
+  createPilotLoTE,
+  createSelection,
+  createSignerMaterial,
+  createTestCertificate,
+  issueTestCertificate,
+  pilotCompactJws,
+  signCompactJws,
+  type TestCertificate,
+} from "./helpers/aptitudeFixtures.js";
+
+const ASSESSMENT_DATE = new Date("2026-12-02T12:00:00Z");
+
+function compact(header: Record<string, unknown>, payload: unknown, certificate: TestCertificate): string {
+  return signCompactJws(header, payload, certificate);
+}
+
+function segment(value: unknown): string {
+  return Buffer.from(typeof value === "string" ? value : JSON.stringify(value)).toString("base64url");
+}
+
+function pilotResult(
+  typeId: "pid" | "wallet" | "wrpac" | "wrprc" | "pub_eaa" | "registrar" | "eaa",
+  certificate: TestCertificate,
+  options: {
+    header?: Record<string, unknown>;
+    selection?: AptitudeProfileSelection;
+    loTE?: Record<string, unknown>;
+    contentType?: string;
+    assessmentDate?: Date;
+  } = {},
+): AptitudeProfileAssessment {
+  const typeProfile = aptitudeLoteTypeProfileById(typeId);
+  return assessAptitudeProfile({
+    compactJades: options.header
+      ? compact({ alg: "ES256", iat: 1_796_205_600, "x5t#S256": certificate.x5tS256, ...options.header }, { LoTE: options.loTE ?? createPilotLoTE(typeProfile, certificate) }, certificate)
+      : pilotCompactJws(options.loTE ?? createPilotLoTE(typeProfile, certificate), certificate),
+    contentType: options.contentType ?? "application/jwt",
+    selection: options.selection ?? createSelection(certificate, typeProfile),
+    assessmentDate: options.assessmentDate ?? ASSESSMENT_DATE,
+  });
+}
+
+function statusOf(result: AptitudeProfileAssessment, id: string): string | undefined {
+  return result.checks.find((check) => check.id === id)?.status;
+}
+
+describe("APTITUDE PR #135 pilot profile", () => {
+  it("keeps the generic x5c JAdES control working", () => {
+    const certificate = createTestCertificate();
+    const typeProfile = aptitudeLoteTypeProfileById("pid");
+    const header = { alg: "ES256", iat: 1_796_205_600, x5c: [certificate.base64] };
+    const compactJws = compact(header, { LoTE: createPilotLoTE(typeProfile, certificate) }, certificate);
+    const result = assessCompactJades(compactJws, { LoTE: createPilotLoTE(typeProfile, certificate) }, {
+      assessmentDate: ASSESSMENT_DATE,
+      trustedSignerFingerprintsSha256: [certificate.fingerprintSha256],
+    });
+    expect(result.checks).toContainEqual(expect.objectContaining({
+      id: "json_lote.signature.jades_cryptographic_verification_result",
+      status: "pass",
+    }));
+    expect(result.checks).toContainEqual(expect.objectContaining({ id: "json_lote.signature.jades_signer_trust", status: "pass" }));
+  });
+
+  it("verifies a valid thumbprint-only pilot while strict findings remain for the same bytes", async () => {
+    const certificate = createTestCertificate();
+    const typeProfile = aptitudeLoteTypeProfileById("pid");
+    const loTE = createPilotLoTE(typeProfile, certificate);
+    const compactJws = pilotCompactJws(loTE, certificate);
+    const result = await assessArtifactContent({
+      content: compactJws,
+      contentType: "application/jwt",
+      strict: false,
+      includeJsonLoteChecks: true,
+      profile: createSelection(certificate, typeProfile),
+    });
+    expect(result.aptitudeProfile).toMatchObject({
+      status: "PROCESS_PASSED",
+      requestedLoteType: typeProfile.loteType,
+      selection: "explicit",
+      signerResolution: {
+        outcome: "resolved",
+        matchedBy: "x5t#S256_exact_der",
+        signerFingerprintSha256: certificate.fingerprintSha256,
+      },
+      payload: { verified: true },
+    });
+    expect(result.ts119602.checks).toContainEqual(expect.objectContaining({
+      id: "json_lote.signature.jades_signing_certificate_reference",
+      status: "unsupported",
+    }));
+    expect(result.ts119602.checks).toContainEqual(expect.objectContaining({
+      id: "ts119602.profile.pid_providers.scheme_information",
+      status: "fail",
+    }));
+
+    const withoutProfile = await assessArtifactContent({
+      content: compactJws,
+      contentType: "application/jwt",
+      strict: false,
+      includeJsonLoteChecks: true,
+    });
+    expect(withoutProfile.aptitudeProfile).toBeUndefined();
+    expect(withoutProfile.ts119602.checks).toContainEqual(expect.objectContaining({
+      id: "json_lote.signature.jades_signing_certificate_reference",
+      status: "unsupported",
+    }));
+  });
+
+  it("produces one valid fixture for every pilot type", () => {
+    const certificate = createTestCertificate();
+    const results = APTITUDE_PR135_LOTE_TYPES.map((typeProfile) => ({
+      id: typeProfile.id,
+      result: pilotResult(typeProfile.id, certificate),
+    }));
+    for (const entry of results) {
+      expect(entry.result.status, entry.id).toBe("PROCESS_PASSED");
+      expect(entry.result.checks.filter((check) => check.status === "fail"), entry.id).toEqual([]);
+    }
+  });
+
+  it("rejects missing, malformed and mismatched thumbprints with distinct outcomes", () => {
+    const certificate = createTestCertificate();
+    const other = createTestCertificate();
+    const missing = pilotResult("pid", certificate, { header: { "x5t#S256": undefined } });
+    expect(missing.signerResolution.outcome).toBe("invalid_reference_encoding");
+    expect(missing.status).toBe("PROCESS_FAILED");
+
+    const malformed = pilotResult("pid", certificate, { header: { "x5t#S256": "not-a-digest" } });
+    expect(malformed.signerResolution.outcome).toBe("invalid_reference_encoding");
+    expect(statusOf(malformed, "aptitude.pr135.signature.protected_header")).toBe("fail");
+
+    const wrong = pilotResult("pid", certificate, { header: { "x5t#S256": other.x5tS256 } });
+    expect(wrong.signerResolution.outcome).toBe("non_authorised_signer");
+    expect(wrong.status).toBe("PROCESS_FAILED");
+  });
+
+  it("distinguishes missing, wrong, ambiguous and DER-variant signer sets", () => {
+    const certificate = createTestCertificate();
+    const typeProfile = aptitudeLoteTypeProfileById("pid");
+    const loTE = createPilotLoTE(typeProfile, certificate);
+    const absent = assessAptitudeProfile({
+      compactJades: pilotCompactJws(loTE, certificate),
+      contentType: "application/jwt",
+      selection: { id: "aptitude-pr135-1941b7f", requestedLoteType: typeProfile.loteType },
+      assessmentDate: ASSESSMENT_DATE,
+    });
+    expect(absent.signerResolution.outcome).toBe("missing_material");
+
+    const wrongSet = createTestCertificate();
+    expect(pilotResult("pid", certificate, {
+      selection: createSelection(wrongSet, typeProfile),
+    }).signerResolution.outcome).toBe("non_authorised_signer");
+
+    const ambiguous = pilotResult("pid", certificate, {
+      selection: createSelection(certificate, typeProfile, { certificates: [certificate.base64, certificate.base64] }),
+    });
+    expect(ambiguous.signerResolution.outcome).toBe("ambiguous_signer");
+    expect(ambiguous.status).toBe("PROCESS_FAILED");
+
+    const sameKeyOtherDer = issueTestCertificate(certificate.privateKey, certificate.publicKey, {
+      serial: 2,
+      commonName: "Same key different DER certificate",
+    });
+    const onlyDifferentDer = pilotResult("pid", certificate, {
+      selection: createSelection(sameKeyOtherDer, typeProfile),
+    });
+    expect(onlyDifferentDer.signerResolution.outcome).toBe("non_authorised_signer");
+    const bothDer = pilotResult("pid", certificate, {
+      selection: createSelection(certificate, typeProfile, { certificates: [sameKeyOtherDer.base64, certificate.base64] }),
+    });
+    expect(bothDer.status).toBe("PROCESS_PASSED");
+    expect(bothDer.signerResolution.signerFingerprintSha256).toBe(certificate.fingerprintSha256);
+  });
+
+  it("rejects material and payload type scope mismatches distinctly", () => {
+    const certificate = createTestCertificate();
+    const pid = aptitudeLoteTypeProfileById("pid");
+    const wallet = aptitudeLoteTypeProfileById("wallet");
+    const wrongMaterialScope = pilotResult("pid", certificate, {
+      selection: {
+        id: "aptitude-pr135-1941b7f",
+        requestedLoteType: pid.loteType,
+        signerMaterial: createSignerMaterial(certificate, wallet),
+      },
+    });
+    expect(wrongMaterialScope.signerResolution.outcome).toBe("wrong_scope");
+    expect(wrongMaterialScope.status).toBe("PROCESS_FAILED");
+
+    const payloadTypeMismatch = pilotResult("wallet", certificate, {
+      selection: createSelection(certificate, wallet),
+      loTE: createPilotLoTE(pid, certificate),
+    });
+    expect(payloadTypeMismatch.status).toBe("PROCESS_FAILED");
+    expect(statusOf(payloadTypeMismatch, "aptitude.pr135.lote.type")).toBe("fail");
+    expect(payloadTypeMismatch.subStatus).toBe("LOTE_TYPE_MISMATCH");
+  });
+
+  it("rejects an expired signer at the assessment time even when iat is inside validity", () => {
+    const expired = createTestCertificate({
+      notBefore: new Date("2020-01-01T00:00:00Z"),
+      notAfter: new Date("2021-01-01T00:00:00Z"),
+    });
+    const result = pilotResult("pid", expired);
+    expect(result.signerResolution.outcome).toBe("expired_signer");
+    expect(result.status).toBe("PROCESS_FAILED");
+    expect(statusOf(result, "aptitude.pr135.signature.signer_validity")).toBe("fail");
+    expect(statusOf(result, "aptitude.pr135.signature.verification")).toBe("not_checked");
+  });
+
+  it("rejects payload and header tampering over the original signing input", () => {
+    const certificate = createTestCertificate();
+    const typeProfile = aptitudeLoteTypeProfileById("pid");
+    const compactJws = pilotCompactJws(createPilotLoTE(typeProfile, certificate), certificate);
+    const [headerSegment, payloadSegment, signatureSegment] = compactJws.split(".");
+    const tamperedPayload = JSON.parse(Buffer.from(payloadSegment, "base64url").toString("utf8")) as Record<string, unknown>;
+    (tamperedPayload.LoTE as Record<string, unknown>).extra = "tampered";
+    const payloadTampered = `${headerSegment}.${segment(tamperedPayload)}.${signatureSegment}`;
+    const payloadResult = assessAptitudeProfile({
+      compactJades: payloadTampered,
+      contentType: "application/jwt",
+      selection: createSelection(certificate, typeProfile),
+      assessmentDate: ASSESSMENT_DATE,
+    });
+    expect(payloadResult.signerResolution.outcome).toBe("invalid_signature");
+    expect(payloadResult.status).toBe("PROCESS_FAILED");
+
+    const tamperedHeader = JSON.parse(Buffer.from(headerSegment, "base64url").toString("utf8")) as Record<string, unknown>;
+    tamperedHeader.iat = Number(tamperedHeader.iat) + 1;
+    const headerTampered = `${segment(tamperedHeader)}.${payloadSegment}.${signatureSegment}`;
+    const headerResult = assessAptitudeProfile({
+      compactJades: headerTampered,
+      contentType: "application/jwt",
+      selection: createSelection(certificate, typeProfile),
+      assessmentDate: ASSESSMENT_DATE,
+    });
+    expect(headerResult.signerResolution.outcome).toBe("invalid_signature");
+  });
+
+  it("rejects duplicate JSON members in the protected header and payload", () => {
+    const certificate = createTestCertificate();
+    const typeProfile = aptitudeLoteTypeProfileById("pid");
+    const loTE = createPilotLoTE(typeProfile, certificate);
+    const headerText = `{"alg":"ES256","iat":1796205600,"x5t#S256":"${certificate.x5tS256}","alg":"ES256"}`;
+    const headerSegment = Buffer.from(headerText).toString("base64url");
+    const payloadSegment = segment({ LoTE: loTE });
+    const duplicateHeader = assessAptitudeProfile({
+      compactJades: `${headerSegment}.${payloadSegment}.${"A".repeat(86)}`,
+      contentType: "application/jwt",
+      selection: createSelection(certificate, typeProfile),
+      assessmentDate: ASSESSMENT_DATE,
+    });
+    expect(duplicateHeader.checks).toContainEqual(expect.objectContaining({
+      id: "aptitude.pr135.signature.compact_serialization",
+      status: "fail",
+    }));
+
+    const duplicatePayloadText = `{"LoTE":${JSON.stringify(loTE)},"LoTE":${JSON.stringify(loTE)}}`;
+    const duplicatePayload = assessAptitudeProfile({
+      compactJades: `${segment({ alg: "ES256", iat: 1_796_205_600, "x5t#S256": certificate.x5tS256 })}.${Buffer.from(duplicatePayloadText).toString("base64url")}.${"A".repeat(86)}`,
+      contentType: "application/jwt",
+      selection: createSelection(certificate, typeProfile),
+      assessmentDate: ASSESSMENT_DATE,
+    });
+    expect(duplicatePayload.checks).toContainEqual(expect.objectContaining({
+      id: "aptitude.pr135.signature.compact_serialization",
+      status: "fail",
+    }));
+  });
+
+  it("rejects forbidden certificate bindings, detached payloads, unencoded payloads and unsupported critical headers", () => {
+    const certificate = createTestCertificate();
+    const typeProfile = aptitudeLoteTypeProfileById("pid");
+    const loTE = createPilotLoTE(typeProfile, certificate);
+    for (const binding of ["x5c", "kid", "x5u", "jku"]) {
+      const result = pilotResult("pid", certificate, { header: { [binding]: binding === "x5c" ? [certificate.base64] : "https://example.test/key" } });
+      expect(result.status, binding).toBe("PROCESS_FAILED");
+      expect(result.checks, binding).toContainEqual(expect.objectContaining({
+        id: "aptitude.pr135.signature.compact_serialization",
+        status: "fail",
+      }));
+    }
+
+    const headerSegment = segment({ alg: "ES256", iat: 1_796_205_600, "x5t#S256": certificate.x5tS256 });
+    const payloadSegment = segment({ LoTE: loTE });
+    const detached = assessAptitudeProfile({
+      compactJades: `${headerSegment}..${"A".repeat(86)}`,
+      contentType: "application/jwt",
+      selection: createSelection(certificate, typeProfile),
+      assessmentDate: ASSESSMENT_DATE,
+    });
+    expect(detached.status).toBe("PROCESS_FAILED");
+
+    const unencoded = pilotResult("pid", certificate, { header: { b64: false } });
+    expect(unencoded.status).toBe("PROCESS_FAILED");
+
+    const unsupportedCrit = pilotResult("pid", certificate, { header: { crit: ["exp"], exp: 1_796_205_600 } });
+    expect(unsupportedCrit.status).toBe("PROCESS_FAILED");
+    expect(statusOf(unsupportedCrit, "aptitude.pr135.signature.protected_header")).toBe("fail");
+    expect(unsupportedCrit.checks.some((check) => JSON.stringify(check.evidence).includes("unsupported_critical_header"))).toBe(true);
+
+    const malformed = compact({ alg: "ES256", iat: 1_796_205_600, "x5t#S256": certificate.x5tS256, b64: false }, { LoTE: loTE }, certificate);
+    expect(assessAptitudeProfile({
+      compactJades: malformed,
+      contentType: "application/jwt",
+      selection: createSelection(certificate, typeProfile),
+      assessmentDate: ASSESSMENT_DATE,
+    }).status).toBe("PROCESS_FAILED");
+  });
+
+  it("rejects algorithms and keys that do not match ES256", () => {
+    const certificate = createTestCertificate();
+    const pid = aptitudeLoteTypeProfileById("pid");
+    const wrongAlg = pilotResult("pid", certificate, { header: { alg: "ES384" } });
+    expect(wrongAlg.status).toBe("PROCESS_FAILED");
+
+    const p384 = createTestCertificate({ curve: "P-384" });
+    const wrongKey = pilotResult("pid", p384, { selection: createSelection(p384, pid) });
+    expect(wrongKey.signerResolution.outcome).toBe("key_mismatch");
+    expect(wrongKey.status).toBe("PROCESS_FAILED");
+  });
+
+  it("keeps the TrustedEntitiesList absence distinction and fresh/expired date semantics", () => {
+    const certificate = createTestCertificate();
+    const pid = aptitudeLoteTypeProfileById("pid");
+    const absent = pilotResult("pid", certificate, { loTE: createPilotLoTE(pid, certificate, { includeTrustedEntities: false }) });
+    expect(absent.status).toBe("PROCESS_PASSED");
+    expect(statusOf(absent, "aptitude.pr135.lote.trusted_entities_list")).toBe("pass");
+
+    const emptyLoTE = createPilotLoTE(pid, certificate);
+    emptyLoTE.TrustedEntitiesList = [];
+    const empty = pilotResult("pid", certificate, { loTE: emptyLoTE });
+    expect(empty.status).toBe("PROCESS_FAILED");
+    expect(statusOf(empty, "aptitude.pr135.lote.trusted_entities_list")).toBe("fail");
+
+    const expiredLoTE = createPilotLoTE(pid, certificate, { nextUpdate: "2026-11-15T10:00:00Z" });
+    const expired = pilotResult("pid", certificate, { loTE: expiredLoTE });
+    expect(expired.status).toBe("PROCESS_FAILED");
+    expect(expired.subStatus).toBe("LOTE_EXPIRED");
+  });
+
+  it("rejects unrecognized critical service extensions and enforces the Wallet extension", () => {
+    const certificate = createTestCertificate();
+    const wallet = aptitudeLoteTypeProfileById("wallet");
+    const loTE = createPilotLoTE(wallet, certificate);
+    const service = (((loTE.TrustedEntitiesList as unknown[])[0] as Record<string, unknown>).TrustedEntityServices as unknown[])[0] as Record<string, unknown>;
+    const information = service.ServiceInformation as Record<string, unknown>;
+    information.ServiceInformationExtensions = [{ Critical: true, UnrecognizedExtension: "value" }];
+    const result = pilotResult("wallet", certificate, { loTE });
+    expect(result.status).toBe("PROCESS_FAILED");
+    expect(statusOf(result, "aptitude.pr135.entity.0.service.0.service_extensions")).toBe("fail");
+
+    const withoutExtension = createPilotLoTE(wallet, certificate);
+    const serviceWithout = (((withoutExtension.TrustedEntitiesList as unknown[])[0] as Record<string, unknown>).TrustedEntityServices as unknown[])[0] as Record<string, unknown>;
+    delete (serviceWithout.ServiceInformation as Record<string, unknown>).ServiceInformationExtensions;
+    expect(pilotResult("wallet", certificate, { loTE: withoutExtension }).status).toBe("PROCESS_FAILED");
+  });
+
+  it("retains PuB-EAA history by SKI without treating withdrawn history as current trust", () => {
+    const certificate = createTestCertificate();
+    const pubEaa = aptitudeLoteTypeProfileById("pub_eaa");
+    const loTE = createPilotLoTE(pubEaa, certificate);
+    const service = (((loTE.TrustedEntitiesList as unknown[])[0] as Record<string, unknown>).TrustedEntityServices as unknown[])[0] as Record<string, unknown>;
+    const history = (service.ServiceHistory as unknown[])[0] as Record<string, unknown>;
+    const historyIdentity = history.ServiceDigitalIdentity as Record<string, unknown>;
+    historyIdentity.X509Certificates = [{ val: certificate.base64 }];
+    const result = pilotResult("pub_eaa", certificate, { loTE });
+    expect(result.status).toBe("PROCESS_FAILED");
+    expect(statusOf(result, "aptitude.pr135.entity.0.service.0.history.0.identity_certificate")).toBe("fail");
+
+    const withdrawn = createPilotLoTE(pubEaa, certificate, { serviceStatus: pubEaa.allowedServiceStatuses[1] });
+    const withdrawnResult = pilotResult("pub_eaa", certificate, { loTE: withdrawn });
+    expect(statusOf(withdrawnResult, "aptitude.pr135.entity.0.service.0.current_operational_service")).toBe("not_applicable");
+    expect(withdrawnResult.checks.find((check) => check.id === "aptitude.pr135.entity.0.service.0.current_operational_service")?.evidence).toMatchObject({ operational: false });
+  });
+
+  it("reports an absent media type as not checked rather than passing the pilot", () => {
+    const certificate = createTestCertificate();
+    const result = pilotResult("pid", certificate, { contentType: "" });
+    expect(statusOf(result, "aptitude.pr135.media_type")).toBe("not_checked");
+    expect(result.status).toBe("not_checked");
+    expect(result.payload.verified).toBe(true);
+  });
+
+  it("accepts the explicit profile through the artifact content API and rejects an unknown profile", async () => {
+    const certificate = createTestCertificate();
+    const typeProfile = aptitudeLoteTypeProfileById("pid");
+    const content = pilotCompactJws(createPilotLoTE(typeProfile, certificate), certificate);
+    const app = await buildServer({ build: createBuildInfo({ version: "0.1.0" }) });
+    const accepted = await app.inject({
+      method: "POST",
+      url: "/api/audit/artifact",
+      payload: {
+        content,
+        contentType: "application/jwt",
+        options: { strict: false, includeJsonLoteChecks: true },
+        profile: createSelection(certificate, typeProfile),
+      },
+    });
+    expect(accepted.statusCode).toBe(200);
+    expect(accepted.json().result.aptitudeProfile).toMatchObject({
+      status: "PROCESS_PASSED",
+      profileId: "aptitude-pr135-1941b7f",
+    });
+
+    const rejected = await app.inject({
+      method: "POST",
+      url: "/api/audit/artifact",
+      payload: {
+        content,
+        contentType: "application/jwt",
+        options: { strict: false, includeJsonLoteChecks: true },
+        profile: { id: "unknown-profile", requestedLoteType: typeProfile.loteType },
+      },
+    });
+    expect(rejected.statusCode).toBe(400);
+    await app.close();
+  });
+
+  it("never infers the profile from hostname, media type or embedded LoTEType", async () => {
+    const certificate = createTestCertificate();
+    const pid = aptitudeLoteTypeProfileById("pid");
+    const result = await assessArtifactContent({
+      content: pilotCompactJws(createPilotLoTE(pid, certificate), certificate),
+      source: "https://oja.aptitude.example/publications/pid-providers",
+      contentType: "application/jwt",
+      strict: false,
+      includeJsonLoteChecks: true,
+    });
+    expect(result.aptitudeProfile).toBeUndefined();
+    expect(result.ts119602Classification.profile).toBe("pid_providers");
+  });
+});
+
+describe("pilot strict parser details", () => {
+  it("rejects duplicate protected-header members even when the generic parser accepts them", () => {
+    const certificate = createTestCertificate();
+    const typeProfile = aptitudeLoteTypeProfileById("pid");
+    const loTE = createPilotLoTE(typeProfile, certificate);
+    const headerSegment = Buffer.from(`{"alg":"ES256","iat":1796205600,"x5t#S256":"${certificate.x5tS256}","alg":"ES256"}`).toString("base64url");
+    const result = assessAptitudeProfile({
+      compactJades: `${headerSegment}.${segment({ LoTE: loTE })}.${"A".repeat(86)}`,
+      contentType: "application/jwt",
+      selection: createSelection(certificate, typeProfile),
+      assessmentDate: ASSESSMENT_DATE,
+    });
+    expect(result.checks).toContainEqual(expect.objectContaining({
+      id: "aptitude.pr135.signature.compact_serialization",
+      category: "signature",
+      status: "fail",
+    }));
+  });
+});

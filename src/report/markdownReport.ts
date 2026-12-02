@@ -130,8 +130,32 @@ function renderResult(lines: string[], result: TrustedListAuditResult, heading?:
   renderTs119612Coverage(lines, result.ts119612Coverage);
   renderStandardAssessment(lines, "ETSI TS 119 602", result.ts119602);
   renderTs119602Coverage(lines, result.ts119602Coverage);
+  renderAptitudeProfile(lines, result.aptitudeProfile);
   renderMetadata(lines, result);
   renderCertificateEvidence(lines, result);
+}
+
+function renderAptitudeProfile(
+  lines: string[],
+  assessment: TrustedListAuditResult["aptitudeProfile"],
+): void {
+  if (!assessment) return;
+  lines.push("");
+  lines.push("### APTITUDE PR #135 pilot profile (separate from strict ETSI findings)");
+  lines.push("");
+  lines.push(`- Status: ${assessment.status}${assessment.subStatus ? ` (${assessment.subStatus})` : ""}`);
+  lines.push(`- Profile: ${assessment.profileId}; selection=${assessment.selection}`);
+  lines.push(`- Pinned revision: PR ${assessment.profileRevision.prUrl}; head ${assessment.profileRevision.headSha}; base ${assessment.profileRevision.baseSha}; state ${assessment.profileRevision.state}; reviewed ${assessment.profileRevision.reviewedAt}`);
+  lines.push(`- Requested LoTE type: ${assessment.requestedLoteType}`);
+  lines.push(`- Bootstrap assumption: ${assessment.bootstrap.assumption}; signer material source ${value(assessment.bootstrap.signerMaterialSource)}; origin ${value(assessment.bootstrap.signerMaterialOrigin)}; independently authenticated ${value(assessment.bootstrap.independentlyAuthenticated)}`);
+  lines.push(`- Signer resolution: ${assessment.signerResolution.outcome}; ${assessment.signerResolution.detail}; signer SHA-256 ${value(assessment.signerResolution.signerFingerprintSha256)}; candidates ${assessment.signerResolution.candidateCount}`);
+  lines.push(`- Payload verified: ${assessment.payload.verified ? "yes" : "no"}; payload SHA-256 ${value(assessment.payload.sha256)}; LoTEType ${value(assessment.payload.loTEType)}`);
+  lines.push(`- Declared deviations: ${assessment.deviations.join("; ") || "none"}`);
+  lines.push(`- Limitations: ${assessment.limitations.join("; ") || "none"}`);
+  for (const standard of assessment.standards) {
+    lines.push(`- ${standard.standard} ${standard.edition} (${standard.status}): ${standard.mapping}`);
+  }
+  renderFindingSections(lines, assessment.checks);
 }
 
 function renderTs119602Coverage(lines: string[], audit: Ts119602CoverageAudit | undefined): void {

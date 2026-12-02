@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 import { Command } from "commander";
+import { readFile } from "node:fs/promises";
 import { runAudit } from "./audit.js";
+import { isAptitudePr135ProfileId } from "./profiles/aptitudePr135.js";
+import type { AptitudeProfileSelection, ExternalSignerCertificateSet } from "./types.js";
 import { loadBuildInfo } from "./provenance.js";
 import { referenceSourceIds, resolveReferenceSource } from "./referenceSources.js";
 
@@ -22,6 +25,9 @@ const program = new Command()
   .option("--contextual", "Opt in to bounded TL/LoTE pointer, distribution, archive, and supply-point dereferencing.", false)
   .option("--prior-lote <path>", "Optional prior TL or LoTE artifact for sequence/history evidence.")
   .option("--generate-negative-fixtures", "Write negative fixture descriptors under artifacts/generated-fixtures/.", false)
+  .option("--profile <id>", "Explicit named pilot profile (aptitude-pr135-1941b7f).")
+  .option("--lote-type <uri>", "Requested LoTE type for the selected profile.")
+  .option("--signer-material <path>", "JSON file with scoped external signer certificate material for the selected profile.")
   .option("--no-fetch", "Parse LoTL only and report referenced URLs without fetching.")
   .parse();
 
@@ -39,9 +45,13 @@ const opts = program.opts<{
   contextual: boolean;
   priorLote?: string;
   generateNegativeFixtures: boolean;
+  profile?: string;
+  loteType?: string;
+  signerMaterial?: string;
 }>();
 
 const input = resolveInput(opts.input, opts.referenceSource);
+const profile = await loadProfileSelection(opts.profile, opts.loteType, opts.signerMaterial);
 
 try {
   const report = await runAudit(
@@ -58,6 +68,7 @@ try {
       contextual: opts.contextual,
       priorLote: opts.priorLote,
       generateNegativeFixtures: opts.generateNegativeFixtures,
+      profile,
     },
     build,
   );
@@ -84,6 +95,31 @@ function resolveInput(input: string | undefined, referenceSourceId: string | und
     throw new Error("Unreachable after Commander error.");
   }
   return referenceSource.url;
+}
+
+async function loadProfileSelection(
+  profileId: string | undefined,
+  loteType: string | undefined,
+  signerMaterialPath: string | undefined,
+): Promise<AptitudeProfileSelection | undefined> {
+  if (!profileId) {
+    if (loteType || signerMaterialPath) throw new Error("--lote-type and --signer-material require --profile.");
+    return undefined;
+  }
+  if (!isAptitudePr135ProfileId(profileId)) {
+    throw new Error(`Unknown profile '${profileId}'. The only named pilot profile is aptitude-pr135-1941b7f.`);
+  }
+  if (!loteType) throw new Error("--profile requires an explicit --lote-type.");
+  if (!signerMaterialPath) return { id: profileId, requestedLoteType: loteType };
+  const parsed = JSON.parse(await readFile(signerMaterialPath, "utf8")) as unknown;
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    throw new Error("--signer-material must contain a JSON object with scoped certificate material.");
+  }
+  const material = parsed as Partial<ExternalSignerCertificateSet>;
+  if (material.profileId !== profileId || material.requestedLoteType !== loteType) {
+    throw new Error("Signer material profileId and requestedLoteType must match --profile and --lote-type.");
+  }
+  return { id: profileId, requestedLoteType: loteType, signerMaterial: material as ExternalSignerCertificateSet };
 }
 
 function parsePositiveInteger(value: string): number {

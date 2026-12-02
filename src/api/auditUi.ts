@@ -114,6 +114,11 @@ export function renderAuditUiHtml(version: string): string {
                   <label class="switch"><input id="json-checks" type="checkbox" role="switch" checked /><span class="switch-track" aria-hidden="true"></span><span>Include JSON LoTE checks</span></label>
                   <label class="switch lotl-only" id="fetch-pointers-field"><input id="fetch-pointers" type="checkbox" role="switch" checked /><span class="switch-track" aria-hidden="true"></span><span>Fetch LoTL pointers</span></label>
                 </div>
+                <div class="form-row">
+                  <label class="form-field form-field-sm" for="profile"><span class="subsection-heading">Named profile</span><select id="profile"><option value="">Default ETSI/base</option><option value="aptitude-pr135-1941b7f">APTITUDE PR #135 pilot (explicit)</option></select></label>
+                  <label class="form-field form-field-grow" for="aptitude-lote-type"><span class="subsection-heading">Requested LoTE type (pilot)</span><select id="aptitude-lote-type"><option value="http://uri.etsi.org/19602/LoTEType/EUPIDProvidersList">PID Provider</option><option value="http://uri.etsi.org/19602/LoTEType/EUWalletProvidersList">Wallet Provider</option><option value="http://uri.etsi.org/19602/LoTEType/EUWRPACProvidersList">WRPAC Provider</option><option value="http://uri.etsi.org/19602/LoTEType/EUWRPRCProvidersList">WRPRC Provider</option><option value="http://uri.etsi.org/19602/LoTEType/EUPubEAAProvidersList">PuB-EAA Provider</option><option value="http://uri.etsi.org/19602/LoTEType/EURegistrarsAndRegistersList">Registrar and Register</option><option value="http://aptitude-consortium.github.io/LoTEType/EAAProvidersList">EAA Provider</option></select></label>
+                </div>
+                <label class="form-field" for="aptitude-signer-material"><span class="subsection-heading">Pilot signer certificate material (JSON)</span><textarea id="aptitude-signer-material" rows="3" spellcheck="false" placeholder='{"profileId":"aptitude-pr135-1941b7f","requestedLoteType":"…","source":"…","origin":"…","independentlyAuthenticated":false,"certificates":["…"]}'></textarea></label>
               </div>
             </details>
             <div class="audit-actions"><button class="btn btn-primary btn-lg" id="submit" type="submit">Run audit</button></div>
@@ -205,6 +210,12 @@ export const auditUiScript = `
   function showError(text) { $("form-alert-body").textContent = text; alertBox.hidden = false; }
   $("form-alert-dismiss").addEventListener("click", () => { alertBox.hidden = true; });
   const options = () => ({ timeoutMs: Number($("timeout-ms").value), strict: $("strict").checked, includeJsonLoteChecks: $("json-checks").checked });
+  const profileSelection = () => {
+    const id = $("profile").value;
+    if (!id) return undefined;
+    const material = $("aptitude-signer-material").value.trim();
+    return { id, requestedLoteType: $("aptitude-lote-type").value, signerMaterial: material ? JSON.parse(material) : undefined };
+  };
   const contentType = (file) => file.type || (file.name.endsWith(".xml") ? "application/xml" : "application/json");
   async function read(file) { return file.text(); }
   function error(text) { throw new Error(text); }
@@ -217,16 +228,16 @@ export const auditUiScript = `
       let response;
       if (activePanel === "lotl") {
         const url = $("lotl-url").value.trim(), file = $("lotl-file").files[0];
-        if (url) response = await request("/api/audit/lotl", { url, options:{...options(), concurrency:Number($("concurrency").value), fetch:$("fetch-pointers").checked} });
-        else if (file) response = await request("/api/audit/lotl", { content:await read(file), options:{...options(), concurrency:Number($("concurrency").value), fetch:$("fetch-pointers").checked} });
+        if (url) response = await request("/api/audit/lotl", { url, options:{...options(), concurrency:Number($("concurrency").value), fetch:$("fetch-pointers").checked}, profile:profileSelection() });
+        else if (file) response = await request("/api/audit/lotl", { content:await read(file), options:{...options(), concurrency:Number($("concurrency").value), fetch:$("fetch-pointers").checked}, profile:profileSelection() });
         else error("Provide a LoTL URL or choose an XML or JSON file.");
         latest = response.report;
         render(response.report, response.markdown, response.report.provenance);
       } else {
         const url = $("artifact-url").value.trim(), file = $("artifact-file").files[0], content = $("artifact-content").value.trim();
-        if (url) response = await request("/api/v1/artifact/assess-url", { url, options:options() });
-        else if (file) response = await request("/api/audit/artifact", { content:await read(file), source:file.name, contentType:contentType(file), options:options() });
-        else if (content) response = await request("/api/audit/artifact", { content, source:"browser-paste", options:options() });
+        if (url) response = await request("/api/v1/artifact/assess-url", { url, options:options(), profile:profileSelection() });
+        else if (file) response = await request("/api/audit/artifact", { content:await read(file), source:file.name, contentType:contentType(file), options:options(), profile:profileSelection() });
+        else if (content) response = await request("/api/audit/artifact", { content, source:"browser-paste", options:options(), profile:profileSelection() });
         else error("Provide a TrustedList URL, choose a file, or paste TrustedList XML or JSON.");
         latest = response.result;
         render(response.result, "", response.provenance);

@@ -33,6 +33,14 @@ The hosted EUDI RI Trusted List Provider is a reference/testing input, not a pro
 - Keep schema, signature, semantic, profile, certificate-validity, and trust-chain-usability results separate.
 - Do not report “fully conformant” unless every relevant implemented check passes and the report states the limits of implemented checks.
 
+### Named pilot profiles
+
+Strict ETSI requirements, named pilot profiles, supplied evidence and unimplemented checks are separate results. The only named pilot profile currently implemented is `aptitude-pr135-1941b7f`, pinned to APTITUDE PR #135 head `1941b7f7bae424ca99fb7365ab771ef8eff367f7` (open draft). Selection is explicit; endpoint hostname, media type, MIME type and embedded `LoTEType` never select it.
+
+A pilot result is reported beside, never in place of, the strict TS 119 602/119 612 findings for the same bytes. Its declared deviations include the absence of the Annex D-G/I self-pointer/archive arrangement, disabled LoTE pivots, `application/jwt` carriage, a custom EAA provider type, fixed OJA-supplied signer sets, and an unsigned, not independently authenticated OJA bootstrap assumption. A pilot match does not establish full Annex conformance, certificate-path validity, qualification or institutional EU authority.
+
+The APTITUDE profile references ETSI TS 119 605 V0.0.3 (2026-06) as work in progress. Only rules expressly stated in the pinned pilot text are implemented as pilot policy; independent clause-level TS 119 605 coverage is unverified pending a verified draft copy. The profile's rules are not imported into default ETSI behaviour.
+
 ### EUDI trust model
 
 Do not confuse relying-party end-entity certificates with trusted-list trust anchors. The expected EUDI relying-party authentication chain is:

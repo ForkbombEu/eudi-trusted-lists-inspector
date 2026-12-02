@@ -310,6 +310,91 @@ export interface AuditReport {
   results: TrustedListAuditResult[];
 }
 
+export type AptitudePr135ProfileId = "aptitude-pr135-1941b7f";
+
+/**
+ * Explicit external signer material for a named pilot profile. The material is
+ * certificate DER, not a fingerprint list, and is scoped to one profile,
+ * requested LoTE type and publication source. Nothing is fetched from x5u,
+ * jku or any other header-supplied URL.
+ */
+export interface ExternalSignerCertificateSet {
+  profileId: AptitudePr135ProfileId;
+  requestedLoteType: string;
+  /** Publication that supplied the set; for the pilot this is the OJA publication URI. */
+  source: string;
+  /** Provenance of this input, such as the operator or document that supplied it. */
+  origin: string;
+  /** False means the set is accepted only as unauthenticated pilot discovery data. */
+  independentlyAuthenticated: boolean;
+  /** Base64-encoded DER certificates. Fingerprints alone cannot verify a signature. */
+  certificates: string[];
+}
+
+export interface AptitudeProfileSelection {
+  id: AptitudePr135ProfileId;
+  requestedLoteType: string;
+  signerMaterial?: ExternalSignerCertificateSet;
+}
+
+export type AptitudeSignerResolutionOutcome =
+  | "resolved"
+  | "missing_material"
+  | "wrong_scope"
+  | "invalid_material"
+  | "invalid_reference_encoding"
+  | "non_authorised_signer"
+  | "ambiguous_signer"
+  | "expired_signer"
+  | "key_mismatch"
+  | "invalid_signature";
+
+export type AptitudePilotStatus = "PROCESS_PASSED" | "PROCESS_FAILED" | "not_checked";
+
+/** Separate explicit pilot-profile result; it never replaces strict ETSI findings. */
+export interface AptitudeProfileAssessment {
+  profileId: AptitudePr135ProfileId;
+  profileRevision: {
+    prUrl: string;
+    headSha: string;
+    baseSha: string;
+    state: "open_draft";
+    reviewedAt: string;
+  };
+  requestedLoteType: string;
+  selection: "explicit";
+  status: AptitudePilotStatus;
+  subStatus?: string;
+  checks: CheckResult[];
+  certificates: CertificateSummary[];
+  signerResolution: {
+    outcome: AptitudeSignerResolutionOutcome;
+    detail: string;
+    matchedBy: "x5t#S256_exact_der";
+    signerFingerprintSha256?: string;
+    candidateCount: number;
+  };
+  bootstrap: {
+    assumption: "unsigned_oja_discovery";
+    signerMaterialSource?: string;
+    signerMaterialOrigin?: string;
+    independentlyAuthenticated?: boolean;
+  };
+  payload: {
+    verified: boolean;
+    sha256?: string;
+    loTEType?: string;
+  };
+  deviations: string[];
+  limitations: string[];
+  standards: Array<{
+    standard: string;
+    edition: string;
+    status: "published" | "draft";
+    mapping: string;
+  }>;
+}
+
 export interface TrustedListAuditResult {
   /** Stable within a report for the same pointer position and location. */
   id: string;
@@ -347,6 +432,8 @@ export interface TrustedListAuditResult {
   ts119612Coverage?: Ts119612CoverageAudit;
   /** Full 81-family engineering coverage audit for applicable TS 119 602 artifacts. */
   ts119602Coverage?: Ts119602CoverageAudit;
+  /** Explicit named pilot profile result, kept separate from strict ETSI findings. */
+  aptitudeProfile?: AptitudeProfileAssessment;
   referenceProfiles: ArtifactReferenceProfiles;
   ts119612: StandardAssessment;
   ts119602: StandardAssessment;
@@ -408,6 +495,8 @@ export interface CliOptions {
   contextual: boolean;
   priorLote?: string;
   generateNegativeFixtures?: boolean;
+  /** Explicit named pilot-profile selection; never inferred from hostname or MIME type. */
+  profile?: AptitudeProfileSelection;
 }
 
 export interface FixtureReadiness {

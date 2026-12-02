@@ -5,6 +5,7 @@ import { detectArtifact } from "./detect.js";
 import { fetchArtifact, saveFetchedArtifact } from "./fetcher.js";
 import { isUrl, loadInput } from "./input.js";
 import { assessJsonLote } from "./json/loteChecks.js";
+import { assessAptitudeProfile } from "./profiles/aptitudePr135Assessment.js";
 import { emptyPointerEvidence, parseLotl, parseLotlJson } from "./lotl.js";
 import type { LotlFormat } from "./lotl.js";
 import { assessWeBuildProfile } from "./profiles/weBuild.js";
@@ -28,7 +29,7 @@ import {
   toBuildInfo,
 } from "./provenance.js";
 import type { AppliedStandardProvenance, BuildInfo } from "./provenance.js";
-import type { ArtifactKind, AuditReport, CheckResult, CliOptions, PointerInfo, StandardApplicability, TrustedListAuditResult, TrustListContextOptions } from "./types.js";
+import type { AptitudeProfileSelection, ArtifactKind, AuditReport, CheckResult, CliOptions, PointerInfo, StandardApplicability, TrustedListAuditResult, TrustListContextOptions } from "./types.js";
 import { assessTs119612Xml } from "./xml/ts119612Checks.js";
 import { extractTs119612StatusSnapshots } from "./xml/ts119612StatusChronology.js";
 import { assessXmlLoteMetadata } from "./xml/loteMetadata.js";
@@ -48,6 +49,8 @@ export interface AuditCoreOptions {
   now?: () => Date;
   /** Pre-resolved standard provenance for offline tests. */
   standards?: AppliedStandardProvenance[];
+  /** Explicit named pilot-profile selection, never inferred from the artifact. */
+  profile?: AptitudeProfileSelection;
 }
 
 export interface InMemoryAuditOptions extends AuditCoreOptions {
@@ -70,6 +73,7 @@ export interface AssessArtifactUrlOptions {
   includeJsonLoteChecks: boolean;
   xsd?: string;
   context?: TrustListContextOptions;
+  profile?: AptitudeProfileSelection;
 }
 
 export interface AssessArtifactContentOptions {
@@ -82,6 +86,7 @@ export interface AssessArtifactContentOptions {
   xsd?: string;
   context?: TrustListContextOptions;
   timeoutMs?: number;
+  profile?: AptitudeProfileSelection;
 }
 
 export async function runAudit(options: CliOptions, tool: string | BuildInfo): Promise<AuditReport> {
@@ -108,6 +113,7 @@ export async function runAudit(options: CliOptions, tool: string | BuildInfo): P
         dereference: options.contextual,
         priorArtifacts: priorArtifact ? [priorArtifact] : undefined,
       } : undefined,
+      profile: options.profile,
     },
     tool,
   );
@@ -139,6 +145,7 @@ export async function runAuditInMemory(options: InMemoryAuditOptions, tool: stri
     xsd: options.xsd,
     context: options.fetch ? options.context : options.context ? { ...options.context, dereference: false } : undefined,
     timeoutMs: options.timeoutMs,
+    profile: options.profile,
   });
 
   const results = await mapConcurrent(parsedLotl.pointers, options.concurrency, (pointer) => auditPointer(pointer, options));
@@ -275,6 +282,7 @@ export async function assessArtifactUrl(
       fetch: true,
       xsd: options.xsd,
       context: options.context,
+      profile: options.profile,
     },
   );
 }
@@ -358,7 +366,7 @@ async function assessArtifactBytes(
   base: TrustedListAuditResult,
   bytes: Buffer,
   contentType: string | undefined,
-  options: Pick<AuditCoreOptions, "strict" | "includeJsonLoteChecks" | "xsd" | "context"> & { timeoutMs?: number },
+  options: Pick<AuditCoreOptions, "strict" | "includeJsonLoteChecks" | "xsd" | "context" | "profile"> & { timeoutMs?: number },
 ): Promise<TrustedListAuditResult> {
   const detected = detectArtifact(bytes, contentType);
   base.detected = {
@@ -372,6 +380,13 @@ async function assessArtifactBytes(
   });
   base.standardApplicability = applicabilityFor(detected.artifactKind, base.ts119602Classification.applicability);
   routeStandardChecks(base);
+  if (options.profile && detected.artifactKind !== "json_lote" && detected.artifactKind !== "json_lotl") {
+    base.aptitudeProfile = assessAptitudeProfile({
+      compactJades: detected.compactJades,
+      contentType,
+      selection: options.profile,
+    });
+  }
 
   if (detected.artifactKind === "ts119612_xml_tsl" || detected.artifactKind === "ts119612_xml_lotl") {
     const assessed = await assessTs119612Xml(bytes.toString("utf8"), {
@@ -426,9 +441,11 @@ async function assessArtifactBytes(
   if (detected.artifactKind === "json_lote" || detected.artifactKind === "json_lotl") {
     const assessed = assessJsonLote(detected.parsedJson, options.includeJsonLoteChecks, new Date(), {
       compactJades: detected.compactJades,
+      contentType,
       profileSelectionStatus: base.ts119602Classification.profileStatus,
       declaredProfile: base.ts119602Classification.evidence.declaredProfile,
       trustedSignerFingerprintsSha256: options.context?.trustedSignerFingerprintsSha256,
+      profile: options.profile,
     });
     return applyContext(mergeResult(base, assessed), bytes, contentType, options);
   }
@@ -678,11 +695,12 @@ function normalizeDeclared(declared?: Partial<TrustedListAuditResult["declared"]
 
 function mergeResult(
   base: TrustedListAuditResult,
-  assessed: Partial<Pick<TrustedListAuditResult, "ts119612" | "ts119612Coverage" | "ts119602" | "ts119602Coverage" | "extracted" | "detected">>,
+  assessed: Partial<Pick<TrustedListAuditResult, "ts119612" | "ts119612Coverage" | "ts119602" | "ts119602Coverage" | "extracted" | "detected" | "aptitudeProfile">>,
 ): TrustedListAuditResult {
   return {
     ...base,
     detected: assessed.detected ?? base.detected,
+    aptitudeProfile: assessed.aptitudeProfile ?? base.aptitudeProfile,
     ts119612: mergeStandardAssessment(base.ts119612, assessed.ts119612),
     ts119612Coverage: assessed.ts119612Coverage ?? base.ts119612Coverage,
     ts119602: mergeStandardAssessment(base.ts119602, assessed.ts119602),

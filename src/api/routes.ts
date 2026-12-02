@@ -15,6 +15,7 @@ import { renderMarkdownReport } from "../report/markdownReport.js";
 import { createAuditProvenance, loadAppliedStandardsProvenance } from "../provenance.js";
 import type { BuildInfo } from "../provenance.js";
 import type {
+  AptitudeProfileSelection,
   AuditReport,
   TrustedListAuditResult,
   Ts119602ContextOptions,
@@ -48,12 +49,14 @@ interface AuditUrlBody {
   url: string;
   options?: Partial<ReturnType<typeof defaultAuditOptions>>;
   context?: Ts119602ContextOptions;
+  profile?: AptitudeProfileSelection;
 }
 
 interface AuditJsonBody {
   lotl: unknown;
   options?: Partial<ReturnType<typeof defaultAuditOptions>>;
   context?: Ts119602ContextOptions;
+  profile?: AptitudeProfileSelection;
 }
 
 interface AuditLotlBody {
@@ -63,6 +66,7 @@ interface AuditLotlBody {
   options?: Partial<ReturnType<typeof defaultAuditOptions>>;
   rpacChain?: string | string[];
   context?: Ts119602ContextOptions;
+  profile?: AptitudeProfileSelection;
 }
 
 interface LotlParseBody {
@@ -74,6 +78,7 @@ interface ArtifactAssessUrlBody {
   declared?: Partial<TrustedListAuditResult["declared"]>;
   options?: Partial<ReturnType<typeof defaultArtifactOptions>>;
   context?: Ts119602ContextOptions;
+  profile?: AptitudeProfileSelection;
 }
 
 interface ArtifactAssessContentBody {
@@ -83,6 +88,7 @@ interface ArtifactAssessContentBody {
   declared?: Partial<TrustedListAuditResult["declared"]>;
   options?: Partial<ReturnType<typeof defaultArtifactOptions>>;
   context?: Ts119602ContextOptions;
+  profile?: AptitudeProfileSelection;
 }
 
 interface CertificateChainBody {
@@ -209,6 +215,7 @@ export async function registerRoutes(
           ),
           context: request.body.context,
           now: options.now,
+          profile: request.body.profile,
         },
         options.build,
       );
@@ -232,6 +239,7 @@ export async function registerRoutes(
           ),
           context: request.body.context,
           now: options.now,
+          profile: request.body.profile,
         },
         options.build,
       );
@@ -288,6 +296,7 @@ export async function registerRoutes(
         strict: artifactOptions.strict,
         includeJsonLoteChecks: artifactOptions.includeJsonLoteChecks,
         context: request.body.context,
+        profile: request.body.profile,
       });
       return { result: await withAssessmentProvenance(result, options, assessmentTime) };
     },
@@ -309,6 +318,7 @@ export async function registerRoutes(
         declared: request.body.declared,
         ...artifactOptions,
         context: request.body.context,
+        profile: request.body.profile,
       });
       return { result: await withAssessmentProvenance(result, options, assessmentTime) };
     },
@@ -362,6 +372,7 @@ async function auditLotl(
     rpacChain: body.rpacChain,
     context: body.context,
     now: routeOptions.now,
+    profile: body.profile,
   };
   if (body.url !== undefined) {
     if (!isUrl(body.url))

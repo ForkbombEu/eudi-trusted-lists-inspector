@@ -1,4 +1,5 @@
 import type { FastifySchema } from "fastify";
+import { APTITUDE_PR135_LOTE_TYPES, APTITUDE_PR135_PROFILE_ID } from "../profiles/aptitudePr135.js";
 import type { ApiRuntimeConfig } from "./config.js";
 
 export type AuditOptionDefaults = ApiRuntimeConfig["auditDefaults"];
@@ -38,6 +39,38 @@ const declaredPointer = {
       items: { type: "string" },
       default: [],
     },
+  },
+} as const;
+
+const aptitudeLoteTypeUris = APTITUDE_PR135_LOTE_TYPES.map((profile) => profile.loteType);
+
+const aptitudeSignerMaterial = {
+  type: "object",
+  required: ["profileId", "requestedLoteType", "source", "origin", "independentlyAuthenticated", "certificates"],
+  additionalProperties: false,
+  properties: {
+    profileId: { type: "string", const: APTITUDE_PR135_PROFILE_ID },
+    requestedLoteType: { type: "string", enum: aptitudeLoteTypeUris },
+    source: { type: "string", minLength: 1 },
+    origin: { type: "string", minLength: 1 },
+    independentlyAuthenticated: { type: "boolean" },
+    certificates: {
+      type: "array",
+      minItems: 1,
+      maxItems: 64,
+      items: { type: "string", minLength: 1, maxLength: 16384 },
+    },
+  },
+} as const;
+
+const aptitudeProfileSelection = {
+  type: "object",
+  required: ["id", "requestedLoteType"],
+  additionalProperties: false,
+  properties: {
+    id: { type: "string", const: APTITUDE_PR135_PROFILE_ID },
+    requestedLoteType: { type: "string", enum: aptitudeLoteTypeUris },
+    signerMaterial: aptitudeSignerMaterial,
   },
 } as const;
 
@@ -187,6 +220,7 @@ export const auditUrlSchema: FastifySchema = {
       url: { type: "string", format: "uri" },
       options: auditOptions,
       context: contextualEvidence,
+      profile: aptitudeProfileSelection,
     },
   },
 };
@@ -202,6 +236,7 @@ export const auditJsonSchema: FastifySchema = {
       },
       options: auditOptions,
       context: contextualEvidence,
+      profile: aptitudeProfileSelection,
     },
   },
 };
@@ -218,6 +253,7 @@ export const auditLotlSchema: FastifySchema = {
       options: auditOptions,
       rpacChain: { anyOf: [{ type: "string" }, { type: "array", items: { type: "string" } }] },
       context: contextualEvidence,
+      profile: aptitudeProfileSelection,
     },
   },
 };
@@ -245,6 +281,7 @@ export const artifactAssessUrlSchema: FastifySchema = {
       declared: declaredPointer,
       options: artifactOptions,
       context: contextualEvidence,
+      profile: aptitudeProfileSelection,
     },
   },
 };
@@ -261,6 +298,7 @@ export const artifactAssessContentSchema: FastifySchema = {
       declared: declaredPointer,
       options: artifactOptions,
       context: contextualEvidence,
+      profile: aptitudeProfileSelection,
     },
   },
 };
