@@ -1,4 +1,5 @@
 import { chromeFooter, chromeHead, chromeTop, projectTitle } from "./chrome.js";
+import { createFindingPresentation } from "../report/findingPresentation.js";
 
 /** Credimi's JSON and code output class contract (DESIGN.md §6). */
 const codeDisplayClass =
@@ -77,7 +78,7 @@ export function renderAuditUiHtml(version: string): string {
             <div class="section-intro-heading"><h2 class="section-intro-title" id="audit-title">Run an audit</h2></div>
             <div class="section-intro-description"><p>Choose what to assess, then provide it by URL, local file, or pasted content.</p></div>
           </header>
-          <div class="tabs" role="tablist" aria-label="Input type">
+          <div class="tabs" id="input-tabs" role="tablist" aria-label="Input type">
             <button class="tab-btn" id="lotl-tab" type="button" role="tab" aria-selected="true" aria-controls="lotl-panel" data-panel="lotl">LoTL</button>
             <button class="tab-btn" id="artifact-tab" type="button" role="tab" aria-selected="false" aria-controls="artifact-panel" tabindex="-1" data-panel="artifact">TrustedList XML/JSON</button>
           </div>
@@ -106,12 +107,12 @@ export function renderAuditUiHtml(version: string): string {
               <div class="disclosure-body audit-options">
                 <div class="form-row">
                   <label class="form-field form-field-sm" for="timeout-ms"><span class="subsection-heading">Timeout (ms)</span><input id="timeout-ms" type="number" min="1" value="15000" /></label>
-                  <label class="form-field form-field-sm lotl-only" for="concurrency"><span class="subsection-heading">Pointer concurrency</span><input id="concurrency" type="number" min="1" value="4" /></label>
+                  <label class="form-field form-field-sm lotl-only" id="concurrency-field" for="concurrency"><span class="subsection-heading">Pointer concurrency</span><input id="concurrency" type="number" min="1" value="4" /></label>
                 </div>
                 <div class="audit-switches">
                   <label class="switch"><input id="strict" type="checkbox" role="switch" /><span class="switch-track" aria-hidden="true"></span><span>Strict mode</span></label>
                   <label class="switch"><input id="json-checks" type="checkbox" role="switch" checked /><span class="switch-track" aria-hidden="true"></span><span>Include JSON LoTE checks</span></label>
-                  <label class="switch lotl-only"><input id="fetch-pointers" type="checkbox" role="switch" checked /><span class="switch-track" aria-hidden="true"></span><span>Fetch LoTL pointers</span></label>
+                  <label class="switch lotl-only" id="fetch-pointers-field"><input id="fetch-pointers" type="checkbox" role="switch" checked /><span class="switch-track" aria-hidden="true"></span><span>Fetch LoTL pointers</span></label>
                 </div>
               </div>
             </details>
@@ -123,11 +124,11 @@ export function renderAuditUiHtml(version: string): string {
         <div class="container">
           <header class="section-intro">
             <div class="section-intro-heading"><h2 class="section-intro-title" id="result-title">Assessment result</h2></div>
-            <div class="section-intro-description"><p>Findings are grouped by assessed list; every check carries its pass, warning, failure, or not-final state as text.</p></div>
+            <div class="section-intro-description"><p>Findings are grouped by assessed list; every check keeps its machine status and, for non-final results, an explanation of what is missing and whose action is needed.</p></div>
           </header>
           <div id="summary" class="metric-grid"></div>
           <div id="provenance" class="provenance-panel" hidden></div>
-          <div class="tabs result-tabs" role="tablist" aria-label="Result views">
+          <div class="tabs result-tabs" id="result-tabs" role="tablist" aria-label="Result views">
             <button class="tab-btn" id="findings-tab" type="button" role="tab" aria-selected="true" aria-controls="findings-result">Findings</button>
             <button class="tab-btn" id="json-tab" type="button" role="tab" aria-selected="false" aria-controls="json-panel" tabindex="-1">JSON</button>
             <button class="tab-btn" id="markdown-tab" type="button" role="tab" aria-selected="false" aria-controls="markdown-result" tabindex="-1">Markdown</button>
@@ -153,15 +154,54 @@ export function renderAuditUiHtml(version: string): string {
 </html>`;
 }
 
+/**
+ * The client uses the same presentation factory as the server-side reports.
+ * Embedding its compiled source avoids a second mapping and a bundler.
+ */
+const findingPresentationRuntime = `const findingPresentation = (${createFindingPresentation.toString()})();`;
+
 export const auditUiScript = `
 (() => {
   const $ = (id) => document.getElementById(id);
   const form = $("audit-form"), result = $("result"), alertBox = $("form-alert"), submit = $("submit");
-  let activePanel = "lotl", latest = null;
+  let activePanel = "lotl", latest = null, filterStatus = null;
+  let groupViews = [], filterControls = [], jsonCache = null, renderGeneration = 0;
+  ${findingPresentationRuntime}
   const fileName = (input, output) => input.addEventListener("change", () => { $(output).textContent = input.files[0] ? input.files[0].name : "No file selected"; });
   fileName($("lotl-file"), "lotl-file-name"); fileName($("artifact-file"), "artifact-file-name");
-  function setupTabs(list, onSelect) { const tabs = [...list.querySelectorAll('[role="tab"]')]; const select = (tab) => { tabs.forEach(item => { const selected = item === tab; item.setAttribute("aria-selected", String(selected)); item.tabIndex = selected ? 0 : -1; $(item.getAttribute("aria-controls")).hidden = !selected; }); onSelect(tab); }; tabs.forEach((tab) => { tab.addEventListener("click", () => select(tab)); tab.addEventListener("keydown", (event) => { const visible = tabs.filter(item => !item.hidden), index = visible.indexOf(tab), next = { ArrowRight:visible[(index + 1) % visible.length], ArrowLeft:visible[(index - 1 + visible.length) % visible.length], Home:visible[0], End:visible[visible.length - 1] }[event.key]; if (!next) return; event.preventDefault(); next.focus(); select(next); }); }); }
-  document.querySelectorAll('[role="tablist"]').forEach(list => setupTabs(list, (tab) => { if (!tab.dataset.panel) return; activePanel = tab.dataset.panel; document.querySelectorAll(".lotl-only").forEach(item => { item.hidden = activePanel !== "lotl"; }); }));
+
+  function setupTabs(tabs, onSelect) {
+    const select = (tab) => {
+      tabs.forEach((item) => {
+        const selected = item === tab;
+        item.setAttribute("aria-selected", String(selected));
+        item.tabIndex = selected ? 0 : -1;
+        $(item.getAttribute("aria-controls")).hidden = !selected;
+      });
+      if (onSelect) onSelect(tab);
+    };
+    tabs.forEach((tab) => {
+      tab.addEventListener("click", () => select(tab));
+      tab.addEventListener("keydown", (event) => {
+        const visible = tabs.filter((item) => !item.hidden);
+        const index = visible.indexOf(tab);
+        const next = { ArrowRight: visible[(index + 1) % visible.length], ArrowLeft: visible[(index - 1 + visible.length) % visible.length], Home: visible[0], End: visible[visible.length - 1] }[event.key];
+        if (!next) return;
+        event.preventDefault();
+        next.focus();
+        select(next);
+      });
+    });
+  }
+
+  setupTabs([$("lotl-tab"), $("artifact-tab")], (tab) => {
+    if (!tab.getAttribute("data-panel")) return;
+    activePanel = tab.getAttribute("data-panel");
+    $("concurrency-field").hidden = activePanel !== "lotl";
+    $("fetch-pointers-field").hidden = activePanel !== "lotl";
+  });
+  setupTabs([$("findings-tab"), $("json-tab"), $("markdown-tab")], () => {});
+
   function showError(text) { $("form-alert-body").textContent = text; alertBox.hidden = false; }
   $("form-alert-dismiss").addEventListener("click", () => { alertBox.hidden = true; });
   const options = () => ({ timeoutMs: Number($("timeout-ms").value), strict: $("strict").checked, includeJsonLoteChecks: $("json-checks").checked });
@@ -169,32 +209,201 @@ export const auditUiScript = `
   async function read(file) { return file.text(); }
   function error(text) { throw new Error(text); }
   async function request(url, payload) { const response = await fetch(url, { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify(payload) }); const body = await response.json().catch(() => ({})); if (!response.ok) error(body.error?.message || "The audit request failed."); return body; }
-  form.addEventListener("submit", async (event) => { event.preventDefault(); alertBox.hidden = true; submit.disabled = true; submit.textContent = "Running audit…"; try { let response; if (activePanel === "lotl") { const url = $("lotl-url").value.trim(), file = $("lotl-file").files[0]; if (url) response = await request("/api/audit/lotl", { url, options:{...options(), concurrency:Number($("concurrency").value), fetch:$("fetch-pointers").checked} }); else if (file) response = await request("/api/audit/lotl", { content:await read(file), options:{...options(), concurrency:Number($("concurrency").value), fetch:$("fetch-pointers").checked} }); else error("Provide a LoTL URL or choose an XML or JSON file."); latest = response.report; render(response.report, response.markdown, response.report.provenance); } else { const url = $("artifact-url").value.trim(), file = $("artifact-file").files[0], content = $("artifact-content").value.trim(); if (url) response = await request("/api/v1/artifact/assess-url", { url, options:options() }); else if (file) response = await request("/api/audit/artifact", { content:await read(file), source:file.name, contentType:contentType(file), options:options() }); else if (content) response = await request("/api/audit/artifact", { content, source:"browser-paste", options:options() }); else error("Provide an artifact URL, choose a file, or paste XML or JSON."); latest = response.result; render(response.result, "", response.provenance); } result.hidden = false; result.scrollIntoView({behavior:"smooth", block:"start"}); } catch (cause) { showError(cause instanceof Error ? cause.message : "The audit could not be started."); } finally { submit.disabled = false; submit.textContent = "Run audit"; } });
+
+  function invalidatePendingWork() { renderGeneration += 1; jsonCache = null; }
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault(); alertBox.hidden = true; submit.disabled = true; submit.textContent = "Running audit…"; invalidatePendingWork();
+    try {
+      let response;
+      if (activePanel === "lotl") {
+        const url = $("lotl-url").value.trim(), file = $("lotl-file").files[0];
+        if (url) response = await request("/api/audit/lotl", { url, options:{...options(), concurrency:Number($("concurrency").value), fetch:$("fetch-pointers").checked} });
+        else if (file) response = await request("/api/audit/lotl", { content:await read(file), options:{...options(), concurrency:Number($("concurrency").value), fetch:$("fetch-pointers").checked} });
+        else error("Provide a LoTL URL or choose an XML or JSON file.");
+        latest = response.report;
+        render(response.report, response.markdown, response.report.provenance);
+      } else {
+        const url = $("artifact-url").value.trim(), file = $("artifact-file").files[0], content = $("artifact-content").value.trim();
+        if (url) response = await request("/api/v1/artifact/assess-url", { url, options:options() });
+        else if (file) response = await request("/api/audit/artifact", { content:await read(file), source:file.name, contentType:contentType(file), options:options() });
+        else if (content) response = await request("/api/audit/artifact", { content, source:"browser-paste", options:options() });
+        else error("Provide a TrustedList URL, choose a file, or paste TrustedList XML or JSON.");
+        latest = response.result;
+        render(response.result, "", response.provenance);
+      }
+      result.hidden = false;
+      result.scrollIntoView({behavior:"smooth", block:"start"});
+    } catch (cause) {
+      showError(cause instanceof Error ? cause.message : "The audit could not be started.");
+    } finally {
+      submit.disabled = false;
+      submit.textContent = "Run audit";
+    }
+  });
+
   function checksForArtifact(artifact) { return [fetchCheck(artifact), ...(artifact.ts119612?.checks || []), ...(artifact.ts119602?.checks || []), ...(artifact.referenceProfiles?.eudiRiTs119612?.checks || []), ...(artifact.referenceProfiles?.weBuildTs119612?.checks || [])].filter(Boolean); }
-  function fetchCheck(artifact) { const fetch = artifact.fetch; if (!fetch) return null; const url = fetch.finalUrl || artifact.source || artifact.location; if (!fetch.attempted) return { id:"fetch.not_attempted", category:"fetch", status:"not_checked", message:"This artifact was not fetched.", evidence:url }; return { id:"fetch.url", category:"fetch", status:fetch.ok ? "pass" : "fail", message:fetch.ok ? "Fetched from " + url + "." : "Fetch failed for " + url + (fetch.error ? ": " + fetch.error : "."), evidence:url }; }
+  function fetchCheck(artifact) { const fetch = artifact.fetch; if (!fetch) return null; const url = fetch.finalUrl || artifact.source || artifact.location; if (!fetch.attempted) return { id:"fetch.not_attempted", category:"fetch", status:"not_checked", severity:"info", message:"This TrustedList was not fetched.", evidence:url }; return { id:"fetch.url", category:"fetch", status:fetch.ok ? "pass" : "fail", severity:fetch.ok ? "info" : "error", message:fetch.ok ? "Fetched from " + url + "." : "Fetch failed for " + url + (fetch.error ? ": " + fetch.error : "."), evidence:url }; }
   function fcafChecks(readiness) { return (readiness?.scenarios || []).map(scenario => ({ id:"fcaf." + scenario.id, category:"fcaf", status:scenario.status === "ready" ? "pass" : scenario.status === "partially_ready" ? "warn" : scenario.status === "not_ready" ? "fail" : "not_checked", message:scenario.missingPrerequisites?.length ? scenario.missingPrerequisites.join(" ") : "Scenario is " + scenario.status.replace("_", " ") + ".", evidence:scenario.evidence })); }
   function negativeFixtureChecks(descriptors) { return (descriptors || []).map(descriptor => ({ id:"negative_fixture." + descriptor.id, category:"negative fixture", status:descriptor.status === "ready" ? "pass" : descriptor.status === "partially_ready" ? "warn" : descriptor.status === "not_ready" ? "fail" : "not_checked", message:descriptor.missingPrerequisites?.length ? descriptor.title + ": " + descriptor.missingPrerequisites.join(" ") : descriptor.title + " is ready to model.", evidence:descriptor.evidence })); }
-  const categoryTitles = { fetch:"Artifact retrieval", parse:"Content parsing", schema:"Schema validation", structure:"Artifact structure", dates:"Date checks", signature:"Signature evidence", xades:"Advanced signature evidence", services:"Trust service details", certificates:"Certificate evidence", profile:"Profile requirements", fcaf:"FCAF trust scenario", "negative fixture":"Negative scenario readiness" };
-  const phraseOverrides = { "fixture_readiness.source_reachable":"whether a referenced artifact can be reached", "fixture_readiness.artifact_type_detected":"whether the artifact type is recognised", "fixture_readiness.ts119612_checks_run":"whether applicable XML checks were run", "fixture_readiness.json_lote_checks_run":"whether applicable JSON LoTE checks were run", "fixture_readiness.access_ca_or_wrpac_role_present":"whether an Access CA or WRPAC role is present", "fixture_readiness.trust_anchor_extractable":"whether a trust anchor can be extracted", "fixture_readiness.signing_certificate_evidence":"whether signing-certificate evidence is available", "fixture_readiness.next_update_current":"whether the next update is current", "fixture_readiness.mime_type_consistency":"whether MIME type and content agree", "fixture_readiness.rpac_chain_assessed":"whether an RPAC certificate chain was assessed" };
+  const categoryTitles = { fetch:"TrustedList retrieval", parse:"Content parsing", schema:"Schema validation", structure:"TrustedList structure", dates:"Date checks", signature:"Signature evidence", xades:"Advanced signature evidence", services:"Trust service details", certificates:"Certificate evidence", profile:"Profile requirements", fcaf:"FCAF trust scenario", "negative fixture":"Negative scenario readiness" };
+  const phraseOverrides = { "fixture_readiness.source_reachable":"whether a referenced TrustedList can be reached", "fixture_readiness.artifact_type_detected":"whether the TrustedList type is recognised", "fixture_readiness.ts119612_checks_run":"whether applicable XML checks were run", "fixture_readiness.json_lote_checks_run":"whether applicable JSON LoTE checks were run", "fixture_readiness.access_ca_or_wrpac_role_present":"whether an Access CA or WRPAC role is present", "fixture_readiness.trust_anchor_extractable":"whether a trust anchor can be extracted", "fixture_readiness.signing_certificate_evidence":"whether signing-certificate evidence is available", "fixture_readiness.next_update_current":"whether the next update is current", "fixture_readiness.mime_type_consistency":"whether MIME type and content agree", "fixture_readiness.rpac_chain_assessed":"whether an RPAC certificate chain was assessed" };
   const words = { ts119612:"TS 119 612", ts119602:"TS 119 602", fcaf:"FCAF", eudi:"EUDI", ri:"RI", lote:"LoTE", lotl:"LoTL", rpac:"RPAC", wrpac:"WRPAC", wrprc:"WRPRC", jades:"JAdES", xades:"XAdES", uri:"URI", url:"URL", http:"HTTP", ok:"OK", ca:"CA", id:"ID", mime:"MIME", json:"JSON", xml:"XML" };
   function short(text, length) { return text.length < length ? text : text.slice(0, Math.max(0, length - 1)).replace(/\\s+\\S*$/, "") + "…"; }
   function humanize(value) { return value.split(/[._-]+/).filter(Boolean).map(word => words[word.toLowerCase()] || word.replace(/_/g, " ")).join(" "); }
-  function checkDescription(item) { const phrase = phraseOverrides[item.id] || (item.id.startsWith("fetch.") ? "whether the artifact can be retrieved" : item.id.startsWith("negative_fixture.") ? "whether this negative test scenario is ready" : item.id.startsWith("fcaf.") ? "whether this FCAF trust scenario has its required evidence" : humanize(item.id.replace(/^(ts119612|ts119602|json_lote|we_build|eudi_ri|profile)\\./, ""))); return short("Checks " + phrase + ".", 80); }
+  function checkDescription(item) { const phrase = phraseOverrides[item.id] || (item.id.startsWith("fetch.") ? "whether the TrustedList can be retrieved" : item.id.startsWith("negative_fixture.") ? "whether this negative test scenario is ready" : item.id.startsWith("fcaf.") ? "whether this FCAF trust scenario has its required evidence" : humanize(item.id.replace(/^(ts119612|ts119602|json_lote|we_build|eudi_ri|profile)\\./, ""))); return short("Checks " + phrase + ".", 80); }
   function checkTitle(item) { return short(categoryTitles[item.category] || (item.category ? humanize(item.category) + " checks" : "Assessment check"), 50); }
-  function outcomeChips(checks) { const counts = checks.reduce((out, item) => ((out[item.status] = (out[item.status] || 0) + 1), out), {}), deferred = (counts.not_checked || 0) + (counts.inconclusive || 0) + (counts.unsupported || 0) + (counts.not_applicable || 0), row = cell("div", "result-outcome"); for (const [count, status, label] of [[counts.fail, "fail", "failed"], [counts.warn, "warn", counts.warn === 1 ? "warning" : "warnings"], [deferred, "not_checked", "not final"], [counts.pass, "pass", "passed"]]) if (count) row.append(cell("span", "status-chip outcome-chip check-" + status, count + " " + label)); return row; }
-  function groupDescription(kind, metadata) { return { fixture:"Fixture readiness describes test inputs; it is not a production trust decision.", fcaf:"These are fixture-readiness results, not verifier trust decisions.", negative:"The source artifacts are not altered to create these scenarios.", artifact:"Detected as " + metadata.format + (metadata.kind ? " / " + metadata.kind : "") + "." }[kind]; }
-  function groupsFor(report) { const groups = []; if (Array.isArray(report.results)) { if (report.lotlAssessment) { const artifact = report.lotlAssessment, checks = checksForArtifact(artifact); groups.push({ title:"LoTL assessment", checks, description:groupDescription("artifact", { format:artifact.detected?.format || "unknown", kind:artifact.detected?.artifactKind || "unknown" }) }); } if (report.fixtureReadiness) { const checks = report.fixtureReadiness.checks || []; groups.push({ title:"Fixture readiness", checks, description:groupDescription("fixture", {}) }); } if (report.fcafTrustedAuthorities) { const checks = fcafChecks(report.fcafTrustedAuthorities); groups.push({ title:"FCAF trusted authorities", checks, description:groupDescription("fcaf", {}) }); } if (report.negativeFixtureDescriptors) { const checks = negativeFixtureChecks(report.negativeFixtureDescriptors); groups.push({ title:"Negative fixture descriptors", checks, description:groupDescription("negative", {}) }); } for (const artifact of report.results) { const url = artifact.fetch?.finalUrl || artifact.source || artifact.location, checks = checksForArtifact(artifact), format = artifact.detected?.format || "unknown", kind = artifact.detected?.artifactKind || "unknown"; groups.push({ title:(artifact.fetch?.attempted ? "Fetched artifact: " : "Artifact: ") + url, checks, description:groupDescription("artifact", { format, kind }) }); } } else { const checks = checksForArtifact(report); groups.push({ title:"Single artifact: " + (report.source || "browser input"), checks, description:groupDescription("artifact", { format:report.detected?.format || "unknown", kind:report.detected?.artifactKind }) }); } return groups; }
+
+  function statusChip(info, count) { return count + " " + info.plural.toLowerCase(); }
+  function outcomeChips(checks) {
+    const summary = findingPresentation.summarize(checks), row = cell("div", "result-outcome");
+    for (const info of summary.statuses) {
+      const count = summary.byStatus[info.status];
+      if (!count) continue;
+      const button = cell("button", "status-chip outcome-chip status-filter check-" + info.status, statusChip(info, count));
+      button.type = "button";
+      button.setAttribute("data-status", info.status);
+      button.setAttribute("aria-pressed", "false");
+      button.setAttribute("aria-label", statusChip(info, count) + " checks; filter findings to this status");
+      button.addEventListener("click", () => setStatusFilter(filterStatus === info.status ? null : info.status));
+      filterControls.push(button);
+      row.append(button);
+    }
+    return row;
+  }
+  function groupDescription(kind, metadata) { return { fixture:"Fixture readiness describes test inputs; it is not a production trust decision.", fcaf:"These are fixture-readiness results, not verifier trust decisions.", negative:"The source TrustedLists are not altered to create these scenarios.", artifact:"Detected as " + metadata.format + (metadata.kind ? " / " + metadata.kind : "") + "." }[kind]; }
+  function groupsFor(report) { const groups = []; if (Array.isArray(report.results)) { if (report.lotlAssessment) { const artifact = report.lotlAssessment, checks = checksForArtifact(artifact); groups.push({ title:"LoTL assessment", checks, description:groupDescription("artifact", { format:artifact.detected?.format || "unknown", kind:artifact.detected?.artifactKind || "unknown" }) }); } if (report.fixtureReadiness) { const checks = report.fixtureReadiness.checks || []; groups.push({ title:"Fixture readiness", checks, description:groupDescription("fixture", {}) }); } if (report.fcafTrustedAuthorities) { const checks = fcafChecks(report.fcafTrustedAuthorities); groups.push({ title:"FCAF trusted authorities", checks, description:groupDescription("fcaf", {}) }); } if (report.negativeFixtureDescriptors) { const checks = negativeFixtureChecks(report.negativeFixtureDescriptors); groups.push({ title:"Negative fixture descriptors", checks, description:groupDescription("negative", {}) }); } for (const artifact of report.results) { const url = artifact.fetch?.finalUrl || artifact.source || artifact.location, checks = checksForArtifact(artifact), format = artifact.detected?.format || "unknown", kind = artifact.detected?.artifactKind || "unknown"; groups.push({ title:(artifact.fetch?.attempted ? "Fetched TrustedList: " : "TrustedList: ") + url, checks, description:groupDescription("artifact", { format, kind }) }); } } else { const checks = checksForArtifact(report); groups.push({ title:"Single TrustedList: " + (report.source || "browser input"), checks, description:groupDescription("artifact", { format:report.detected?.format || "unknown", kind:report.detected?.artifactKind }) }); } return groups; }
   function cell(tag, className, text) { const node = document.createElement(tag); if (className) node.className = className; if (text !== undefined) node.textContent = text; return node; }
-  function renderCheck(item) { const row = cell("tr"), name = cell("td"), state = cell("td"); name.append(cell("strong", "check-title", checkTitle(item)), cell("div", "check-id", item.id + ": " + checkDescription(item))); state.append(cell("span", "status-chip check-status check-" + item.status, item.status.replaceAll("_", " "))); row.append(name, state, cell("td", "check-message", item.message)); return row; }
+
+  function evidencePreview(value) {
+    let text;
+    try { text = typeof value === "string" ? value : JSON.stringify(value); } catch { text = String(value); }
+    if (text === undefined) text = String(value);
+    return text.length > 4000 ? text.slice(0, 3999) + "… (truncated here; the complete evidence remains in the JSON result)" : text;
+  }
+  function explanationTerms(explanation) {
+    const list = cell("dl", "check-explanation-list");
+    const entry = (term, text) => { if (!text) return; list.append(cell("dt", "", term), cell("dd", "", text)); };
+    entry("What the rule tests", explanation.whatItTests);
+    entry("Why this result", explanation.why);
+    entry("Action or evidence needed", explanation.action);
+    entry("Source", explanation.source);
+    entry("Implementation", explanation.implementationStatus === "not_implemented" ? "Rule not implemented by the Inspector" : explanation.implementationStatus === "implemented" ? "Rule implemented" : "Implementation status not asserted");
+    entry("Note", explanation.implementationNote);
+    return list;
+  }
+  function renderCheck(item) {
+    const row = cell("tr"), name = cell("td"), state = cell("td"), message = cell("td", "check-message");
+    row.setAttribute("data-status", item.status);
+    name.append(cell("strong", "check-title", checkTitle(item)), cell("div", "check-id", item.id + ": " + checkDescription(item)));
+    const info = findingPresentation.presentStatus(item.status);
+    const chip = cell("span", "status-chip check-status check-" + item.status, info.chipLabel);
+    chip.setAttribute("data-status", item.status);
+    state.append(chip);
+    message.append(cell("div", "check-message-text", item.message));
+    if (info.unresolved || item.status === "not_applicable" || !info.known) {
+      const details = cell("details", "check-explanation");
+      details.append(cell("summary", "", "Why this result"), explanationTerms(findingPresentation.explain(item)));
+      message.append(details);
+    }
+    if (item.evidence !== undefined) {
+      const details = cell("details", "check-evidence");
+      details.append(cell("summary", "", "View evidence"), cell("pre", "check-evidence-pre", evidencePreview(item.evidence)));
+      message.append(details);
+    }
+    row.append(name, state, message);
+    return row;
+  }
   const statusRank = { fail:0, warn:1, inconclusive:2, unsupported:3, not_checked:4, not_applicable:5, pass:6 };
   const rank = (item) => statusRank[item.check.status] ?? 3;
   const sortOrders = [["none", "↕", "Sort by status, failures first", null], ["ascending", "↓", "Sort by status, passes first", (a, b) => rank(a) - rank(b) || a.index - b.index], ["descending", "↑", "Restore the original order", (a, b) => rank(b) - rank(a) || a.index - b.index]];
-  function renderChecks(checks) { const wrap = cell("div", "test-table-wrap findings-table-wrap"), table = cell("table", "test-table findings-table"), head = cell("thead"), headRow = cell("tr"), rows = cell("tbody"), statusHead = cell("th"), sort = cell("button", "sort-btn", "Status"), indicator = cell("span", "sort-indicator"), rendered = checks.map((check, index) => ({ check, index, row:renderCheck(check) })); let order = 0; const apply = () => { const [state, glyph, next, compare] = sortOrders[order]; statusHead.setAttribute("aria-sort", state); indicator.textContent = glyph; sort.title = next; rows.replaceChildren(...(compare ? [...rendered].sort(compare) : rendered).map(item => item.row)); }; sort.type = "button"; indicator.setAttribute("aria-hidden", "true"); sort.append(indicator); sort.addEventListener("click", () => { order = (order + 1) % sortOrders.length; apply(); }); statusHead.append(sort); headRow.append(cell("th", "", "Check"), statusHead, cell("th", "", "Message")); head.append(headRow); apply(); table.append(head, rows); wrap.append(table); return wrap; }
+  function renderChecks(checks) {
+    const wrap = cell("div", "test-table-wrap findings-table-wrap"), table = cell("table", "test-table findings-table"), head = cell("thead"), headRow = cell("tr"), rows = cell("tbody"), statusHead = cell("th"), sort = cell("button", "sort-btn", "Status"), indicator = cell("span", "sort-indicator"), rendered = checks.map((check, index) => ({ check, index, row:renderCheck(check) }));
+    let order = 0;
+    const apply = () => { const [state, glyph, next, compare] = sortOrders[order]; statusHead.setAttribute("aria-sort", state); indicator.textContent = glyph; sort.title = next; rows.replaceChildren(...(compare ? [...rendered].sort(compare) : rendered).map(item => item.row)); };
+    sort.type = "button"; indicator.setAttribute("aria-hidden", "true"); sort.append(indicator); sort.addEventListener("click", () => { order = (order + 1) % sortOrders.length; apply(); }); statusHead.append(sort);
+    headRow.append(cell("th", "", "Check"), statusHead, cell("th", "", "Message"));
+    head.append(headRow); apply(); table.append(head, rows); wrap.append(table);
+    return { wrap, setFilter: (filter) => { rendered.forEach(item => { item.row.hidden = filter ? !findingPresentation.matches(item.check, filter) : false; }); } };
+  }
+  function renderGroup(group, index, open) {
+    const section = cell("section", "result-group"), head = cell("div", "result-group-head"), summary = cell("div", "result-group-summary");
+    summary.append(cell("h3", "subsection-heading result-group-title", group.title), cell("p", "group-detail", group.description));
+    head.append(summary); section.append(head);
+    if (!group.checks.length) { summary.append(cell("p", "group-detail", "No individual findings were returned for this group.")); return { section, checks:[], rows:null, expanded:false, priorExpanded:false, setExpanded:()=>{} }; }
+    summary.append(outcomeChips(group.checks));
+    const body = cell("div", "result-group-body"), toggle = cell("button", "btn btn-outline btn-md result-group-toggle"), checksView = renderChecks(group.checks);
+    const view = { section, body, toggle, checks: group.checks, rows: checksView, expanded: open, priorExpanded: open, setExpanded: null };
+    const show = (expanded) => { view.expanded = expanded; body.hidden = !expanded; toggle.setAttribute("aria-expanded", String(expanded)); toggle.textContent = expanded ? "Hide checks" : "Show checks"; };
+    view.setExpanded = show;
+    body.id = "result-group-" + index + "-checks";
+    body.append(checksView.wrap);
+    toggle.type = "button"; toggle.setAttribute("aria-controls", body.id); toggle.addEventListener("click", () => show(!view.expanded));
+    show(open); head.append(toggle); section.append(body);
+    return view;
+  }
+
+  function updateFilterStatus(visible, groupsShown) {
+    const line = $("filter-status");
+    if (!line) return;
+    line.replaceChildren();
+    if (!filterStatus) { line.append(cell("span", "", "Showing all " + visible + " check records across " + groupsShown + " group(s).")); return; }
+    const label = filterStatus === "__unresolved" ? "unresolved" : findingPresentation.presentStatus(filterStatus).label.toLowerCase();
+    line.append(cell("span", "", "Filtering " + visible + " " + label + " check record(s) across " + groupsShown + " group(s). Matching groups are expanded."));
+    const clear = cell("button", "btn btn-sm btn-ghost", "Clear filter");
+    clear.type = "button";
+    clear.addEventListener("click", () => setStatusFilter(null));
+    line.append(clear);
+  }
+  function setStatusFilter(status) {
+    const wasNull = filterStatus === null;
+    filterStatus = status;
+    filterControls.forEach((button) => button.setAttribute("aria-pressed", String(button.getAttribute("data-status") === status)));
+    let visible = 0, groupsShown = 0;
+    groupViews.forEach((view) => {
+      if (wasNull) view.priorExpanded = view.expanded;
+      const matching = view.checks.filter((item) => status ? findingPresentation.matches(item, status) : true);
+      view.section.hidden = Boolean(status) && matching.length === 0;
+      if (!view.rows) return;
+      if (status) { view.setExpanded(true); view.rows.setFilter(status); } else { view.rows.setFilter(null); view.setExpanded(view.priorExpanded); }
+      if (!view.section.hidden) { groupsShown += 1; visible += matching.length; }
+    });
+    updateFilterStatus(visible, groupsShown);
+  }
+  function renderSummary(summary) {
+    const cards = [], total = cell("div", "card");
+    total.append(cell("strong", "metric-value", String(summary.total)), cell("span", "eyebrow", "Findings"));
+    cards.push(total);
+    for (const info of summary.statuses) {
+      const count = summary.byStatus[info.status], button = cell("button", "card status-filter status-filter-" + info.tone);
+      button.type = "button";
+      button.setAttribute("data-status", info.status);
+      button.setAttribute("aria-pressed", "false");
+      button.setAttribute("aria-label", info.label + ": " + count + " check records; filter findings");
+      button.append(cell("strong", "metric-value", String(count)), cell("span", "eyebrow", info.label));
+      button.addEventListener("click", () => setStatusFilter(filterStatus === info.status ? null : info.status));
+      filterControls.push(button); cards.push(button);
+    }
+    if (summary.unresolved) {
+      const button = cell("button", "card status-filter status-filter-unresolved");
+      button.type = "button"; button.setAttribute("data-status", "__unresolved"); button.setAttribute("aria-pressed", "false");
+      button.setAttribute("aria-label", "Unresolved: " + summary.unresolved + " check records; filter findings");
+      button.append(cell("strong", "metric-value", String(summary.unresolved)), cell("span", "eyebrow", "Unresolved"));
+      button.addEventListener("click", () => setStatusFilter(filterStatus === "__unresolved" ? null : "__unresolved"));
+      filterControls.push(button); cards.push(button);
+    }
+    const unknownStatuses = summary.statuses.filter((info) => !info.known).map((info) => info.label);
+    const noteText = summary.unresolvedDefinition + (unknownStatuses.length ? " Unrecognised statuses: " + unknownStatuses.join(", ") + "." : "");
+    const note = cell("p", "summary-note", noteText);
+    const statusLine = cell("p", "filter-status");
+    statusLine.id = "filter-status"; statusLine.setAttribute("role", "status"); statusLine.setAttribute("aria-live", "polite");
+    $("summary").replaceChildren(...cards, note, statusLine);
+  }
+
   const shikiCdn = "https://esm.sh/", highlightLimit = 300000;
-  let shiki = null, renderGeneration = 0;
+  let shiki = null;
   function highlighter() { shiki ||= Promise.all([import(shikiCdn + "shiki@4.6.0/core"), import(shikiCdn + "shiki@4.6.0/engine/javascript"), import(shikiCdn + "@shikijs/langs@4.6.0/json"), import(shikiCdn + "@shikijs/langs@4.6.0/markdown"), import(shikiCdn + "@shikijs/themes@4.6.0/catppuccin-frappe")]).then(([core, engine, json, markdown, theme]) => core.createHighlighterCore({ themes:[theme.default], langs:[json.default, markdown.default], engine:engine.createJavaScriptRegexEngine() })).catch((cause) => { shiki = null; throw cause; }); return shiki; }
   async function highlight(id, code, lang, generation) { if (!code || code.length > highlightLimit) return; try { const html = (await highlighter()).codeToHtml(code, { lang, theme:"catppuccin-frappe" }); if (generation !== renderGeneration) return; const template = document.createElement("template"); template.innerHTML = html; $(id).replaceChildren(template.content.querySelector("code")); } catch (cause) { console.warn("Syntax highlighting is unavailable; showing plain text.", cause); } }
-  function renderGroup(group, index, open) { const section = cell("section", "result-group"), head = cell("div", "result-group-head"), summary = cell("div", "result-group-summary"); summary.append(cell("h3", "subsection-heading result-group-title", group.title), cell("p", "group-detail", group.description)); head.append(summary); section.append(head); if (!group.checks.length) { summary.append(cell("p", "group-detail", "No individual findings were returned for this group.")); return section; } summary.append(outcomeChips(group.checks)); const body = cell("div", "result-group-body"), toggle = cell("button", "btn btn-outline btn-md result-group-toggle"), show = (expanded) => { body.hidden = !expanded; toggle.setAttribute("aria-expanded", String(expanded)); toggle.textContent = expanded ? "Hide checks" : "Show checks"; }; body.id = "result-group-" + index + "-checks"; body.append(renderChecks(group.checks)); toggle.type = "button"; toggle.setAttribute("aria-controls", body.id); toggle.addEventListener("click", () => show(body.hidden)); show(open); head.append(toggle); section.append(body); return section; }
+
   function renderProvenance(provenance) {
     const panel = $("provenance"), tool = provenance && provenance.tool;
     if (!tool) { panel.hidden = true; panel.replaceChildren(); return; }
@@ -205,35 +414,25 @@ export const auditUiScript = `
     panel.replaceChildren(cell("p", "eyebrow", "Report provenance"), row("Software", tool.name + " " + tool.version), row("Build revision", revision), row("Assessment time", provenance.assessmentTime), ...standards.map(text => row("Standard bundle", text)));
     panel.hidden = false;
   }
-  function render(report, markdown, provenance) { renderProvenance(provenance); const groups = groupsFor(report), checks = groups.flatMap(group => group.checks), counts = checks.reduce((out, item) => ((out[item.status] = (out[item.status] || 0) + 1), out), {}); $("summary").replaceChildren(...[["Findings", checks.length], ["Pass", counts.pass || 0], ["Warnings", counts.warn || 0], ["Failures", counts.fail || 0]].map(([label, value]) => { const card = cell("div", "card"); card.append(cell("strong", "metric-value", String(value)), cell("span", "eyebrow", label)); return card; })); const output = $("findings-result"); output.replaceChildren(); if (!checks.length) output.textContent = "The response did not contain individual findings."; groups.forEach((group, index) => output.append(renderGroup(group, index, groups.length === 1))); const json = JSON.stringify(report, null, 2), generation = ++renderGeneration; $("json-result").textContent = json; $("markdown-result").textContent = markdown; $("markdown-tab").hidden = !markdown; if (!markdown && !$("markdown-result").hidden) $("findings-tab").click(); highlight("json-result", json, "json", generation); highlight("markdown-result", markdown, "markdown", generation); }
+  function render(report, markdown, provenance) {
+    renderProvenance(provenance);
+    filterStatus = null; filterControls = []; groupViews = []; jsonCache = null;
+    const groups = groupsFor(report), checks = groups.flatMap(group => group.checks), summary = findingPresentation.summarize(checks);
+    renderSummary(summary);
+    const output = $("findings-result");
+    output.replaceChildren();
+    groupViews = groups.map((group, index) => renderGroup(group, index, groups.length === 1));
+    if (!checks.length) output.textContent = "The response did not contain individual findings.";
+    else groupViews.forEach((view) => output.append(view.section));
+    updateFilterStatus(checks.length, groups.length);
+    const json = JSON.stringify(report, null, 2), generation = ++renderGeneration;
+    $("json-result").textContent = json;
+    $("markdown-result").textContent = markdown;
+    $("markdown-tab").hidden = !markdown;
+    if (!markdown && !$("markdown-result").hidden) $("findings-tab").click();
+    highlight("json-result", json, "json", generation);
+    highlight("markdown-result", markdown, "markdown", generation);
+  }
   $("copy-json").addEventListener("click", async () => { if (!latest) return; const button = $("copy-json"); try { await navigator.clipboard.writeText(JSON.stringify(latest, null, 2)); button.setAttribute("aria-label", "Copied"); } catch { button.setAttribute("aria-label", "Copy unavailable"); } setTimeout(() => { button.setAttribute("aria-label", "Copy to clipboard"); }, 1400); });
 })();
-`
-  .replaceAll(
-    "Provide an artifact URL, choose a file, or paste XML or JSON.",
-    "Provide a TrustedList URL, choose a file, or paste TrustedList XML or JSON.",
-  )
-  .replaceAll(
-    "This artifact was not fetched.",
-    "This TrustedList was not fetched.",
-  )
-  .replaceAll("Artifact retrieval", "TrustedList retrieval")
-  .replaceAll(
-    "whether a referenced artifact can be reached",
-    "whether a referenced TrustedList can be reached",
-  )
-  .replaceAll(
-    "whether the artifact type is recognised",
-    "whether the TrustedList type is recognised",
-  )
-  .replaceAll(
-    "whether the artifact can be retrieved",
-    "whether the TrustedList can be retrieved",
-  )
-  .replaceAll(
-    "The source artifacts are not altered",
-    "The source TrustedLists are not altered",
-  )
-  .replaceAll("Fetched artifact: ", "Fetched TrustedList: ")
-  .replaceAll("Artifact: ", "TrustedList: ")
-  .replaceAll("Single artifact: ", "TrustedList: ");
+`;

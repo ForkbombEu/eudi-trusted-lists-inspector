@@ -491,3 +491,103 @@ main {
     height: var(--space-10);
   }
 }
+
+/* Result status model (src/report/findingPresentation.ts): summary cards are
+   filter buttons, so one click reveals matching checks in every group. */
+.status-filter {
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.status-filter[aria-pressed="true"] {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 2px var(--ring);
+}
+
+.status-filter-fail { border-top: 3px solid var(--destructive); }
+.status-filter-warn { border-top: 3px solid var(--warning); }
+.status-filter-pass { border-top: 3px solid var(--success); }
+.status-filter-neutral { border-top: 3px solid var(--info); }
+.status-filter-unknown { border-top: 3px solid var(--border-strong); }
+.status-filter-unresolved { border-top: 3px solid var(--warning-fg); }
+
+.summary-note,
+.filter-status {
+  grid-column: 1 / -1;
+  color: var(--fg-subtle);
+  font-size: var(--fs-sm);
+}
+
+.summary-note {
+  margin: 0;
+}
+
+.filter-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+}
+
+.result-outcome .status-filter {
+  border: 0;
+  cursor: pointer;
+}
+
+.result-outcome .status-filter[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--ring);
+}
+
+.check-explanation,
+.check-evidence {
+  margin-top: var(--space-2);
+  font-size: var(--fs-sm);
+}
+
+.check-explanation summary,
+.check-evidence summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--fg-subtle);
+}
+
+.check-explanation-list {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-2) 0 0;
+}
+
+.check-explanation-list dt {
+  font-weight: 600;
+}
+
+.check-explanation-list dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.check-evidence-pre {
+  max-height: 240px;
+  overflow: auto;
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--brand-secondary-strong);
+  color: var(--fg);
+  font: var(--fs-xs)/1.45 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.check-unknown {
+  background: var(--brand-secondary-strong);
+  color: var(--info);
+}
+
+.check-unknown::before {
+  background: var(--info);
+}

@@ -2,6 +2,7 @@ import type { AuditReport, CheckResult, TrustedListAuditResult } from "../types.
 import { describeBuildRevision } from "../provenance.js";
 import type { Ts119602CoverageAudit } from "../standards/ts119602Coverage.js";
 import type { Ts119612CoverageAudit } from "../standards/ts119612Coverage.js";
+import { findingPresentation } from "./findingPresentation.js";
 
 export function renderMarkdownReport(report: AuditReport): string {
   const lines: string[] = [];
@@ -187,7 +188,7 @@ function renderReferenceProfile(
   lines.push(`- Recognition: ${assessment.recognitionReasons.join("; ") || "none"}`);
   lines.push(`- Observed EUDI roles: ${assessment.observedRoles.join(", ") || "none"}`);
   lines.push("");
-  renderChecks(lines, "Profile findings", assessment.checks);
+  renderFindingSections(lines, assessment.checks);
 }
 
 function renderStandardAssessment(
@@ -202,14 +203,7 @@ function renderStandardAssessment(
   lines.push(`- Conformance level: ${assessment.conformanceLevel}`);
   lines.push(`- Score: ${value(assessment.score)}`);
   lines.push("");
-  renderChecks(lines, "Passed checks", assessment.checks.filter((check) => check.status === "pass"));
-  renderChecks(lines, "Failures", assessment.checks.filter((check) => check.status === "fail"));
-  renderChecks(lines, "Not applicable", assessment.checks.filter((check) => check.status === "not_applicable"));
-  renderChecks(
-    lines,
-    "Warnings and limitations",
-    assessment.checks.filter((check) => ["warn", "not_checked", "unsupported", "inconclusive"].includes(check.status)),
-  );
+  renderFindingSections(lines, assessment.checks);
 }
 
 function renderCertificateEvidence(lines: string[], result: TrustedListAuditResult): void {
@@ -227,19 +221,56 @@ function renderCertificateEvidence(lines: string[], result: TrustedListAuditResu
   lines.push("");
 }
 
-function renderChecks(lines: string[], title: string, checks: CheckResult[]): void {
-  lines.push(`### ${title}`);
+export function renderFindingSectionsMarkdown(checks: CheckResult[]): string {
+  const lines: string[] = [];
+  appendFindingSections(lines, checks);
+  return lines.join("\n");
+}
+
+function renderFindingSections(lines: string[], checks: CheckResult[]): void {
+  appendFindingSections(lines, checks);
+}
+
+function appendFindingSections(lines: string[], checks: CheckResult[]): void {
+  const summary = findingPresentation.summarize(checks);
+  lines.push(`- Check records: ${summary.total}`);
+  lines.push(
+    `- Unresolved (Not checked + Inconclusive + Unsupported + unrecognised; excludes Not applicable): ${summary.unresolved}`,
+  );
   lines.push("");
   if (checks.length === 0) {
     lines.push("- None");
     lines.push("");
     return;
   }
-  for (const check of checks) {
-    const evidence = check.evidence === undefined ? "" : ` Evidence: \`${shortJson(check.evidence)}\``;
-    lines.push(`- **${check.id}** (${check.status}; ${check.severity}): ${check.message}${evidence}`);
+  for (const presentation of summary.statuses) {
+    const matching = checks.filter((check) => check.status === presentation.status);
+    if (matching.length === 0) continue;
+    lines.push(`### ${presentation.label} (${matching.length})`);
+    lines.push("");
+    lines.push(`_${presentation.definition}_`);
+    lines.push("");
+    for (const check of matching) {
+      const evidence = check.evidence === undefined ? "" : ` Evidence: \`${shortJson(check.evidence)}\``;
+      lines.push(`- **${check.id}** (${check.status}; ${check.severity}): ${check.message}${evidence}`);
+      if (!["pass", "fail", "warn"].includes(check.status)) {
+        const explanation = findingPresentation.explain(check);
+        lines.push(`  - Tests: ${explanation.whatItTests}`);
+        lines.push(`  - Why: ${explanation.why}`);
+        lines.push(`  - Action or evidence needed: ${explanation.action}`);
+        lines.push(`  - Source: ${explanation.source}`);
+        lines.push(`  - Implementation: ${implementationLabel(explanation.implementationStatus)}`);
+        if (explanation.implementationNote) lines.push(`  - Note: ${explanation.implementationNote}`);
+      }
+    }
+    lines.push("");
   }
-  lines.push("");
+}
+
+function implementationLabel(status: "implemented" | "not_implemented" | "unknown"): string {
+  if (status === "not_implemented") return "Rule not implemented by the Inspector";
+  if (status === "implemented") return "Rule implemented";
+  return "Implementation status not asserted";
 }
 
 function renderMetadata(lines: string[], result: TrustedListAuditResult): void {

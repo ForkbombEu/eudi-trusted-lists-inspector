@@ -24,7 +24,7 @@ The source tree is organized around:
 - `src/eudi/` for EUDI roles, Access CA/RPAC chains, and fixture readiness;
 - `src/fcaf/` for FCAF `trusted_authorities` fixture readiness;
 - `src/profiles/` for WE BUILD and TS 119 612 reference profiles;
-- `src/report/` for JSON and Markdown rendering; and
+- `src/report/` for JSON and Markdown rendering, including `findingPresentation.ts`, the single status-label, definition, filter and explanation model embedded in the browser script and reused by Markdown; and
 - `src/api/` for the Fastify server, routes, schemas, OpenAPI, docs UI, and API assets.
 
 The canonical output is an assessment result comprising a machine-readable JSON report, a human-readable Markdown report, optional fetched evidence artifacts, and optional API/OpenAPI responses.

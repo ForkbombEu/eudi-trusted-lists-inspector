@@ -1,0 +1,225 @@
+import { describe, expect, it } from "vitest";
+import { auditUiScript } from "../src/api/auditUi.js";
+import type { CheckResult } from "../src/types.js";
+import {
+  AuditHarness,
+  byStatus,
+  elementText,
+  fakeShikiImport,
+  findAll,
+  findByClass,
+  type TestNode,
+} from "./auditUiHarness.js";
+import {
+  artifactWithChecks,
+  exampleCheckSet,
+  exampleStatusReport,
+  reportWithGroups,
+  unknownStatusCheck,
+  unsupportedCheck,
+} from "./findingStatusFixture.js";
+
+function summaryFilter(harness: AuditHarness, status: string): TestNode {
+  const button = findAll(harness.el("summary"), (node) => node.getAttribute("data-status") === status)[0];
+  if (!button) throw new Error(`no summary filter for ${status}`);
+  return button;
+}
+
+function metric(button: TestNode): string {
+  return findByClass(button, "metric-value")[0]?.textContent ?? "";
+}
+
+function rowFor(harness: AuditHarness, id: string): TestNode {
+  const row = findAll(
+    harness.el("findings-result"),
+    (node) =>
+      node.tagName === "TR" &&
+      findAll(node, (child) => child.className.split(" ").includes("check-id") && child.textContent.startsWith(id + ":")).length > 0,
+  )[0];
+  if (!row) throw new Error(`no row for ${id}`);
+  return row;
+}
+
+function rowsWithStatus(harness: AuditHarness, status: string): TestNode[] {
+  return findAll(harness.el("findings-result"), (node) => node.tagName === "TR" && node.getAttribute("data-status") === status);
+}
+
+function groups(harness: AuditHarness): TestNode[] {
+  return findAll(harness.el("findings-result"), (node) => node.className.split(" ").includes("result-group"));
+}
+
+describe("audit UI status model", () => {
+  it("shows separate status counts with the exact 87/19/13 split and 32 unresolved", async () => {
+    const harness = new AuditHarness(auditUiScript, { fakeImport: fakeShikiImport });
+    await harness.audit(exampleStatusReport());
+
+    expect(metric(summaryFilter(harness, "fail"))).toBe("57");
+    expect(metric(summaryFilter(harness, "warn"))).toBe("3");
+    expect(metric(summaryFilter(harness, "pass"))).toBe("378");
+    expect(metric(summaryFilter(harness, "not_applicable"))).toBe("87");
+    expect(metric(summaryFilter(harness, "not_checked"))).toBe("19");
+    expect(metric(summaryFilter(harness, "inconclusive"))).toBe("13");
+    expect(findAll(harness.el("summary"), (node) => node.getAttribute("data-status") === "unsupported")).toHaveLength(0);
+    expect(summaryFilter(harness, "__unresolved")).toBeDefined();
+    expect(metric(summaryFilter(harness, "__unresolved"))).toBe("32");
+
+    const summaryText = elementText(harness.el("summary"));
+    expect(summaryText).toContain("Unresolved = Not checked + Inconclusive + Unsupported");
+    expect(summaryText).toContain("excludes Not applicable");
+    expect(summaryText).not.toContain("not final");
+
+    const chips = findByClass(harness.el("findings-result"), "outcome-chip").map((chip) => chip.textContent);
+    expect(chips).toContain("87 not applicable");
+    expect(chips).toContain("19 not checked");
+    expect(chips).toContain("13 inconclusive");
+    expect(chips.some((chip) => chip.includes("unsupported"))).toBe(false);
+  });
+
+  it("filters collapsed groups, expands matches and restores the previous view", async () => {
+    const groupA: CheckResult[] = [
+      { id: "a.pass.1", category: "profile", status: "pass", severity: "info", message: "pass a1" },
+      { id: "a.pass.2", category: "profile", status: "pass", severity: "info", message: "pass a2" },
+      { id: "a.fail.1", category: "structure", status: "fail", severity: "error", message: "fail a1" },
+      { id: "a.not_checked.1", category: "signature", status: "not_checked", severity: "info", message: "missing a1" },
+    ];
+    const groupB: CheckResult[] = [
+      { id: "b.not_checked.1", category: "signature", status: "not_checked", severity: "info", message: "missing b1" },
+      { id: "b.not_applicable.1", category: "profile", status: "not_applicable", severity: "info", message: "optional b1" },
+      { id: "b.pass.1", category: "profile", status: "pass", severity: "info", message: "pass b1" },
+    ];
+    const harness = new AuditHarness(auditUiScript, { fakeImport: fakeShikiImport });
+    await harness.audit(reportWithGroups([{ checks: groupA }, { checks: groupB }]));
+
+    const sections = groups(harness);
+    expect(sections).toHaveLength(2);
+    for (const section of sections) expect(findByClass(section, "result-group-body")[0].hidden).toBe(true);
+
+    const notChecked = summaryFilter(harness, "not_checked");
+    await notChecked.click();
+    expect(notChecked.getAttribute("aria-pressed")).toBe("true");
+    for (const section of sections) {
+      expect(section.hidden).toBe(false);
+      expect(findByClass(section, "result-group-body")[0].hidden).toBe(false);
+    }
+    expect(rowsWithStatus(harness, "not_checked").every((row) => row.hidden === false)).toBe(true);
+    expect(rowsWithStatus(harness, "pass").every((row) => row.hidden === true)).toBe(true);
+    expect(elementText(harness.el("filter-status"))).toContain("Filtering 2 not checked check record(s) across 2 group(s)");
+
+    const clear = findAll(harness.el("filter-status"), (node) => node.tagName === "BUTTON")[0];
+    await clear.click();
+    expect(notChecked.getAttribute("aria-pressed")).toBe("false");
+    for (const section of sections) expect(findByClass(section, "result-group-body")[0].hidden).toBe(true);
+    expect(rowsWithStatus(harness, "pass").every((row) => row.hidden === false)).toBe(true);
+
+    const groupFailChip = findAll(sections[0], (node) => node.className.includes("outcome-chip") && node.getAttribute("data-status") === "fail")[0];
+    await groupFailChip.click();
+    expect(findByClass(sections[0], "result-group-body")[0].hidden).toBe(false);
+    expect(rowsWithStatus(harness, "fail").every((row) => row.hidden === false)).toBe(true);
+    expect(rowsWithStatus(harness, "pass").every((row) => row.hidden === true)).toBe(true);
+    expect(groupFailChip.getAttribute("aria-pressed")).toBe("true");
+    await groupFailChip.click();
+    expect(rowsWithStatus(harness, "pass").every((row) => row.hidden === false)).toBe(true);
+  });
+
+  it("explains non-final results in the rows, including overlap, coverage and unimplemented rules", async () => {
+    const harness = new AuditHarness(auditUiScript, { fakeImport: fakeShikiImport });
+    await harness.audit(exampleStatusReport());
+
+    for (const id of [
+      "ts119612.service.1.1.history.structure",
+      "ts119612.service.1.1.certificate_role",
+      "ts119612.signature.algorithm_policy",
+      "ts119612.signature.certificate_path",
+      "ts119612.signature.revocation",
+      "signature.signer_trust",
+      "ts119612.signature.signer_trust",
+      "ts119612.coverage.complete",
+      "ts119612.scheme.distribution_points",
+    ]) {
+      const text = elementText(rowFor(harness, id));
+      expect(text).toContain("What the rule tests");
+      expect(text).toContain("Why this result");
+      expect(text).toContain("Action or evidence needed");
+      expect(text).toContain("Source");
+      expect(text).toContain("Implementation");
+    }
+
+    expect(elementText(rowFor(harness, "ts119612.service.1.1.history.structure"))).toContain("Adding an empty ServiceHistory does not resolve this");
+    expect(elementText(rowFor(harness, "ts119612.service.1.1.certificate_role"))).toContain("Rule not implemented by the Inspector");
+    expect(elementText(rowFor(harness, "ts119612.signature.algorithm_policy"))).toContain("Rule not implemented by the Inspector");
+    expect(elementText(rowFor(harness, "signature.signer_trust"))).toContain("It overlaps the TS 119 612-specific");
+    expect(elementText(rowFor(harness, "ts119612.signature.signer_trust"))).toContain("This check overlaps generic signature.signer_trust");
+    expect(elementText(rowFor(harness, "ts119612.coverage.complete"))).toContain("Family counts are not additional check records");
+    expect(elementText(rowFor(harness, "ts119612.coverage.complete"))).toContain("45 partial");
+    expect(elementText(rowFor(harness, "ts119612.scheme.distribution_points"))).toContain("Optional data need not be added");
+    expect(elementText(rowFor(harness, "ts119612.signature.revocation"))).toContain("not the same as 'not revoked'");
+
+    expect(elementText(rowFor(harness, "signature.signer_trust"))).toContain('"signer":"embedded-only"');
+  });
+
+  it("keeps unknown future statuses visible and machine statuses intact", async () => {
+    const harness = new AuditHarness(auditUiScript, { fakeImport: fakeShikiImport });
+    const report = artifactWithChecks([...exampleCheckSet(), unsupportedCheck, unknownStatusCheck]);
+    await harness.audit(report);
+
+    expect(metric(summaryFilter(harness, "unsupported"))).toBe("1");
+    expect(metric(summaryFilter(harness, "superseded"))).toBe("1");
+    expect(metric(summaryFilter(harness, "__unresolved"))).toBe("34");
+    expect(elementText(harness.el("summary"))).toContain("Unrecognised statuses: Superseded.");
+
+    const unknownRow = rowFor(harness, "future.status");
+    expect(unknownRow.getAttribute("data-status")).toBe("superseded");
+    expect(findByClass(unknownRow, "check-status")[0].textContent).toBe("superseded");
+    expect(elementText(unknownRow)).toContain("does not recognise this status");
+    expect(elementText(rowFor(harness, "future.feature"))).toContain("Rule not implemented by the Inspector");
+
+    const machine = JSON.parse(harness.el("json-result").textContent) as { ts119612: { checks: CheckResult[] } };
+    expect(machine.ts119612.checks.map((check) => check.status)).toContain("superseded");
+    expect(machine.ts119612.checks.find((check) => check.id === "future.feature")?.status).toBe("unsupported");
+  });
+
+  it("renders zero findings and a failed fetch without inventing passes", async () => {
+    const empty = new AuditHarness(auditUiScript, { fakeImport: fakeShikiImport });
+    await empty.audit(reportWithGroups([{ checks: [] }]));
+    expect(elementText(empty.el("summary"))).toContain("0");
+    expect(empty.el("findings-result").textContent).toBe("The response did not contain individual findings.");
+    expect(elementText(empty.el("filter-status"))).toContain("Showing all 0 check records");
+
+    const failed = new AuditHarness(auditUiScript, { fakeImport: fakeShikiImport });
+    const failingFetch = artifactWithChecks([], {
+      fetch: { attempted: true, ok: false, finalUrl: "https://example.test/unreachable.xml", error: "connection refused" },
+    });
+    await failed.audit({ results: [failingFetch] });
+    expect(metric(summaryFilter(failed, "fail"))).toBe("1");
+    const fetchRow = rowFor(failed, "fetch.url");
+    expect(elementText(fetchRow)).toContain("Fetch failed");
+    expect(rowsWithStatus(failed, "pass")).toHaveLength(0);
+  });
+
+  it("counts mixed-standard checks from one group and filters all of them", async () => {
+    const harness = new AuditHarness(auditUiScript, { fakeImport: fakeShikiImport });
+    const report = {
+      results: [
+        artifactWithChecks(
+          [{ id: "ts119612.fail.1", category: "structure", status: "fail", severity: "error", message: "xml fail" }],
+          {
+            ts119602Checks: [{ id: "ts119602.fail.1", category: "schema", status: "fail", severity: "error", message: "json fail" }],
+            eudiRiChecks: [{ id: "eudi_ri.not_checked.1", category: "profile", status: "not_checked", severity: "info", message: "profile missing" }],
+            weBuildChecks: [{ id: "we_build.not_applicable.1", category: "profile", status: "not_applicable", severity: "info", message: "not an index" }],
+          },
+        ),
+      ],
+    };
+    await harness.audit(report);
+
+    expect(metric(summaryFilter(harness, "fail"))).toBe("2");
+    expect(metric(summaryFilter(harness, "not_checked"))).toBe("1");
+    expect(metric(summaryFilter(harness, "not_applicable"))).toBe("1");
+    expect(metric(summaryFilter(harness, "__unresolved"))).toBe("1");
+    expect(findByClass(harness.el("findings-result"), "result-group")).toHaveLength(1);
+
+    await summaryFilter(harness, "fail").click();
+    expect(rowsWithStatus(harness, "fail").every((row) => row.hidden === false)).toBe(true);
+    expect(rowsWithStatus(harness, "not_checked").every((row) => row.hidden === true)).toBe(true);
+  });
+});
