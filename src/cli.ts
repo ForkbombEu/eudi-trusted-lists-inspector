@@ -26,6 +26,7 @@ const program = new Command()
   .option("--prior-lote <path>", "Optional prior TL or LoTE artifact for sequence/history evidence.")
   .option("--trust-context <path>", "JSON file with scoped APTITUDE trust-source evidence (direct/index-child axes).")
   .option("--ts119615-evidence <path>", "JSON file with bounded ETSI TS 119 615 V1.4.1 consumption evidence.")
+  .option("--runtime-evidence <path>", "JSON file with caller-supplied Aptitude runtime freshness/rollback evidence.")
   .option("--generate-negative-fixtures", "Write negative fixture descriptors under artifacts/generated-fixtures/.", false)
   .option("--profile <id>", "Explicit named pilot profile (aptitude-pr135-1941b7f).")
   .option("--lote-type <uri>", "Requested LoTE type for the selected profile.")
@@ -49,6 +50,7 @@ const opts = program.opts<{
   generateNegativeFixtures: boolean;
   trustContext?: string;
   ts119615Evidence?: string;
+  runtimeEvidence?: string;
   profile?: string;
   loteType?: string;
   signerMaterial?: string;
@@ -75,6 +77,7 @@ try {
       profile,
       trustContext: opts.trustContext,
       ts119615Evidence: opts.ts119615Evidence,
+      runtimeEvidence: opts.runtimeEvidence,
     },
     build,
   );

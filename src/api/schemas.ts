@@ -521,6 +521,11 @@ const contextualEvidence = {
     ts119602: ts119602ContextualEvidence,
     aptitudeTrustContext: aptitudeTrustContextEvidence,
     ts119615: ts119615ConsumptionEvidence,
+    runtime: {
+      type: "object",
+      additionalProperties: true,
+      description: "Caller-supplied Aptitude runtime evidence: evaluation clock, prior accepted state, candidate digest/sequence, refresh outcome and state-commit outcome. Inspector never persists it across requests.",
+    },
     maxDereferences: { type: "integer", minimum: 1, maximum: 32, default: 16 },
     maxBytesPerArtifact: { type: "integer", minimum: 1, maximum: 20971520, default: 5242880 },
     concurrency: { type: "integer", minimum: 1, maximum: 32, default: 4 },

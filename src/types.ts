@@ -7,6 +7,10 @@ import type {
   Ts119615CoverageAssessment,
 } from "./standards/ts119615Coverage.js";
 import type {
+  AptitudeRuntimeAssessment,
+  AptitudeRuntimeEvidence,
+} from "./profiles/aptitudeRuntime.js";
+import type {
   AptitudeTrustContextAssessment,
   AptitudeTrustContextEvidence,
 } from "./profiles/aptitudeTrustContext.js";
@@ -204,6 +208,8 @@ export interface TrustListContextOptions {
   aptitudeTrustContext?: AptitudeTrustContextEvidence;
   /** Bounded TS 119 615 V1.4.1 consumption evidence; list-only inputs leave 4.12 not assessed. */
   ts119615?: Ts119615ConsumptionEvidence;
+  /** Caller-supplied runtime freshness/rollback trace for the named pilot profile. */
+  runtime?: AptitudeRuntimeEvidence;
   maxDereferences?: number;
   maxBytesPerArtifact?: number;
   concurrency?: number;
@@ -450,6 +456,8 @@ export interface TrustedListAuditResult {
   aptitudeTrustContext?: AptitudeTrustContextAssessment;
   /** Edition-pinned TS 119 615 consumption-coverage ledger and separate result axes. */
   ts119615Coverage?: Ts119615CoverageAssessment;
+  /** Separate deterministic runtime freshness/rollback acceptance result. */
+  aptitudeRuntime?: AptitudeRuntimeAssessment;
   referenceProfiles: ArtifactReferenceProfiles;
   ts119612: StandardAssessment;
   ts119602: StandardAssessment;
@@ -517,6 +525,8 @@ export interface CliOptions {
   trustContext?: string;
   /** JSON file carrying bounded TS 119 615 consumption evidence. */
   ts119615Evidence?: string;
+  /** JSON file carrying caller-supplied Aptitude runtime evidence. */
+  runtimeEvidence?: string;
 }
 
 export interface FixtureReadiness {

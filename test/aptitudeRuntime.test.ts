@@ -1,0 +1,394 @@
+import { readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import {
+  applyAptitudeRuntimeTransition,
+  assessAptitudeRuntimeTransition,
+  deriveXmlSignedContentDigest,
+  lotePayloadDigest,
+  runtimeScopeKey,
+  type AptitudeRuntimeAssessment,
+  type AptitudeRuntimeEvidence,
+  type RuntimeAcceptedState,
+  type RuntimeStateStore,
+} from "../src/profiles/aptitudeRuntime.js";
+import { assessArtifactContent } from "../src/audit.js";
+import {
+  createTestCertificate,
+  signCompactJws,
+} from "./helpers/aptitudeFixtures.js";
+
+const EVALUATION = "2026-12-02T12:00:00Z";
+const DIGEST = (seed: string) => ({ source: "jws_payload_octets" as const, algorithm: "sha256" as const, value: seed.repeat(64).slice(0, 64) });
+
+function identity(overrides: Record<string, unknown> = {}) {
+  return {
+    logicalListId: "aptitude-pid-it",
+    profileId: "aptitude-pr135-1941b7f" as const,
+    listType: "http://uri.etsi.org/19602/LoTEType/EUPIDProvidersList",
+    territory: "IT",
+    requestedType: "EAA/Q",
+    ...overrides,
+  };
+}
+
+function acceptedState(overrides: Partial<RuntimeAcceptedState> = {}): RuntimeAcceptedState {
+  return {
+    identity: identity(),
+    sequence: 5,
+    signedContentDigest: DIGEST("a"),
+    acceptedAt: "2026-12-01T00:00:00Z",
+    location: "https://lists.example.test/pid/it-v5",
+    nextUpdate: "2027-01-01T00:00:00Z",
+    ...overrides,
+  };
+}
+
+function evidence(overrides: Partial<AptitudeRuntimeEvidence> = {}): AptitudeRuntimeEvidence {
+  return {
+    evaluationTime: EVALUATION,
+    lastSuccessfulRetrieval: "2026-12-02T00:00:00Z",
+    accepted: acceptedState(),
+    candidate: {
+      artifactLocation: "https://lists.example.test/pid/it-v6",
+      artifactSha256: "f".repeat(64),
+      identity: identity(),
+      role: "current_lote",
+      sequence: 6,
+      signedContentDigest: DIGEST("b"),
+      listIssueDateTime: "2026-12-01T00:00:00Z",
+      nextUpdate: "2027-01-01T00:00:00Z",
+      authenticationOutcome: "PROCESS_PASSED",
+      provenance: { source: "test", origin: "local fixture", observedBy: "caller_supplied", observedAt: EVALUATION },
+    },
+    refresh: { attempted: true, outcome: "success", completedAt: EVALUATION },
+    stateCommit: { attempted: true, outcome: "committed", acceptedState: acceptedState({ sequence: 6, signedContentDigest: DIGEST("b") }) },
+    provenance: { source: "test", origin: "local fixture", observedBy: "caller_supplied", observedAt: EVALUATION },
+    ...overrides,
+  };
+}
+
+function status(result: AptitudeRuntimeAssessment, id: string) {
+  return result.checks.find((entry) => entry.id === id)?.status;
+}
+
+describe("APTITUDE runtime refresh and freshness", () => {
+  it("requires a refresh when no accepted cache exists and refuses without a successful refresh", () => {
+    const result = assessAptitudeRuntimeTransition(evidence({
+      accepted: undefined,
+      refresh: { attempted: false, outcome: "not_attempted" },
+      stateCommit: undefined,
+    }));
+    expect(result.refresh).toMatchObject({ required: true, reasons: ["no_accepted_cache"] });
+    expect(result.status).toBe("refused");
+    expect(result.subStatus).toBe("REQUIRED_REFRESH_NOT_ATTEMPTED");
+  });
+
+  it("applies exact 24-hour and NextUpdate boundaries, whichever comes first", () => {
+    const exactly24h = assessAptitudeRuntimeTransition(evidence({
+      lastSuccessfulRetrieval: "2026-12-01T12:00:00.000Z",
+    }));
+    expect(exactly24h.refresh).toMatchObject({ required: true, reasons: ["24h_elapsed"] });
+
+    const before24h = assessAptitudeRuntimeTransition(evidence({
+      lastSuccessfulRetrieval: "2026-12-01T12:00:00.001Z",
+    }));
+    expect(before24h.refresh.required).toBe(false);
+
+    const exactNextUpdate = assessAptitudeRuntimeTransition(evidence({
+      accepted: acceptedState({ nextUpdate: "2026-12-02T12:00:00Z" }),
+      lastSuccessfulRetrieval: "2026-12-02T11:00:00Z",
+    }));
+    expect(exactNextUpdate.refresh).toMatchObject({ required: true, reasons: ["next_update_reached"] });
+
+    const beforeNextUpdate = assessAptitudeRuntimeTransition(evidence({
+      accepted: acceptedState({ nextUpdate: "2026-12-02T12:00:00.001Z" }),
+      lastSuccessfulRetrieval: "2026-12-02T11:00:00Z",
+    }));
+    expect(beforeNextUpdate.refresh.required).toBe(false);
+  });
+
+  it("refuses runtime after a failed required refresh while preserving authentication output", () => {
+    const result = assessAptitudeRuntimeTransition(evidence({
+      lastSuccessfulRetrieval: "2026-12-01T00:00:00Z",
+      refresh: { attempted: true, outcome: "failure", detail: "network unavailable" },
+    }));
+    expect(result.status).toBe("refused");
+    expect(result.subStatus).toBe("REQUIRED_REFRESH_FAILED");
+    expect(result.authentication).toMatchObject({ preservedOutcome: "PROCESS_PASSED", source: "caller_supplied", independent: false });
+    expect(result.rollback.outcome).not.toBe("new_sequence");
+  });
+
+  it("rejects overdue and not-yet-valid current lists while preserving authentication", () => {
+    const overdue = assessAptitudeRuntimeTransition(evidence({
+      candidate: evidence().candidate && { ...evidence().candidate, nextUpdate: "2026-12-02T11:59:59Z" },
+    }));
+    expect(overdue.status).toBe("refused");
+    expect(overdue.subStatus).toBe("LIST_OVERDUE");
+    expect(overdue.authentication.preservedOutcome).toBe("PROCESS_PASSED");
+
+    const notYetValid = assessAptitudeRuntimeTransition(evidence({
+      candidate: { ...evidence().candidate, listIssueDateTime: "2026-12-02T12:00:01Z" },
+    }));
+    expect(notYetValid.status).toBe("refused");
+    expect(notYetValid.subStatus).toBe("LOTE_PROFILE_VIOLATION");
+    expect(notYetValid.freshness.notYetValid).toBe(true);
+    expect(notYetValid.ambiguities).toEqual([
+      expect.objectContaining({
+        code: "LOTE_PROFILE_VIOLATION_VS_LOTE_NOT_YET_VALID",
+        detail: expect.stringContaining("LOTE_NOT_YET_VALID"),
+      }),
+    ]);
+    expect(status(notYetValid, "aptitude.runtime.substatus_precedence")).toBe("inconclusive");
+
+    const exactNextUpdate = assessAptitudeRuntimeTransition(evidence({
+      candidate: { ...evidence().candidate, nextUpdate: EVALUATION },
+    }));
+    expect(exactNextUpdate.freshness.overdue).toBe(false);
+    expect(exactNextUpdate.status).toBe("accepted");
+  });
+});
+
+describe("APTITUDE runtime rollback and content digests", () => {
+  it("rejects a lower sequence and same-sequence different content, and accepts unchanged content", () => {
+    const lower = assessAptitudeRuntimeTransition(evidence({
+      candidate: { ...evidence().candidate, sequence: 4 },
+    }));
+    expect(lower.rollback.outcome).toBe("rejected_lower_sequence");
+    expect(lower.status).toBe("refused");
+    expect(lower.stateCommit.acceptedStateUpdated).toBe(false);
+
+    const conflict = assessAptitudeRuntimeTransition(evidence({
+      candidate: { ...evidence().candidate, sequence: 5, signedContentDigest: DIGEST("b") },
+    }));
+    expect(conflict.rollback.outcome).toBe("rejected_same_sequence_different_content");
+    expect(conflict.status).toBe("refused");
+
+    const unchanged = assessAptitudeRuntimeTransition(evidence({
+      candidate: { ...evidence().candidate, sequence: 5, signedContentDigest: DIGEST("a") },
+      stateCommit: undefined,
+    }));
+    expect(unchanged.rollback.outcome).toBe("unchanged_same_sequence");
+    expect(unchanged.status).toBe("accepted");
+    expect(unchanged.stateCommit.outcome).toBe("not_required");
+  });
+
+  it("refuses same-sequence acceptance when neither digest is comparable", () => {
+    const result = assessAptitudeRuntimeTransition(evidence({
+      accepted: acceptedState({ signedContentDigest: { source: "unsupported", algorithm: "sha256", limitation: "XML unsupported" } }),
+      candidate: { ...evidence().candidate, sequence: 5 },
+    }));
+    expect(result.rollback.outcome).toBe("comparison_unsupported");
+    expect(result.status).toBe("refused");
+    expect(result.subStatus).toBe("CONTENT_COMPARISON_UNSUPPORTED");
+  });
+
+  it("hashes exact JWS payload octets and treats a re-signature of the same payload as equal", () => {
+    const first = createTestCertificate({ commonName: "First Signer" });
+    const second = createTestCertificate({ commonName: "Second Signer" });
+    const payload = { LoTE: { ListAndSchemeInformation: { LoTESequenceNumber: 1 } } };
+    const tokenA = signCompactJws({ alg: "ES256", iat: 1 }, payload, first);
+    const tokenB = signCompactJws({ alg: "ES256", iat: 2 }, payload, second);
+    const payloadBytes = Buffer.from(JSON.stringify(payload));
+    const expected = createHash("sha256").update(payloadBytes).digest("hex");
+    expect(lotePayloadDigest(tokenA)).toMatchObject({ source: "jws_payload_octets", algorithm: "sha256", value: expected });
+    expect(lotePayloadDigest(tokenB).value).toBe(expected);
+    expect(lotePayloadDigest(tokenA).value).not.toBe(createHash("sha256").update(tokenA).digest("hex"));
+    expect(lotePayloadDigest(signCompactJws({ alg: "ES256", iat: 1 }, { LoTE: { ListAndSchemeInformation: { LoTESequenceNumber: 2 } } }, first)).value).not.toBe(expected);
+  });
+
+  it("derives an XML signed-content digest only from a validated supported reference", async () => {
+    const xml = await readFile("test/fixtures/ts119602-pub-eaa-signed.xml", "utf8");
+    const declared = "nfU7VLfLN+l2KUUQhg51QcdjTqpFGQEwrvB0c7ry8A0=";
+    const supported = deriveXmlSignedContentDigest(xml, { referenceCryptographicallyValidated: true });
+    expect(supported).toMatchObject({
+      source: "validated_xml_reference",
+      algorithm: "sha256",
+      value: Buffer.from(declared, "base64").toString("hex"),
+      reference: {
+        transforms: ["http://www.w3.org/2000/09/xmldsig#enveloped-signature", "http://www.w3.org/2001/10/xml-exc-c14n#"],
+        cryptographicallyValidated: true,
+      },
+    });
+    const unvalidated = deriveXmlSignedContentDigest(xml, { referenceCryptographicallyValidated: false });
+    expect(unvalidated.source).toBe("unsupported");
+    expect(unvalidated.limitation).toContain("not cryptographically validated");
+
+    const wrongTransform = xml.replaceAll(
+      "http://www.w3.org/2001/10/xml-exc-c14n#",
+      "http://www.w3.org/TR/2001/REC-xml-c14n-20010315",
+    );
+    const unsupported = deriveXmlSignedContentDigest(wrongTransform, { referenceCryptographicallyValidated: true });
+    expect(unsupported.source).toBe("unsupported");
+    expect(unsupported.limitation).toContain("no substitute digest was invented");
+  });
+});
+
+describe("APTITUDE runtime persistence boundaries", () => {
+  it("does not update accepted state after a failed reported commit", () => {
+    const result = assessAptitudeRuntimeTransition(evidence({
+      stateCommit: { attempted: true, outcome: "failed", detail: "disk full" },
+    }));
+    expect(result.status).toBe("refused");
+    expect(result.subStatus).toBe("STATE_COMMIT_FAILED");
+    expect(result.stateCommit.acceptedStateUpdated).toBe(false);
+  });
+
+  it("keeps Inspector state stateless across unrelated requests", () => {
+    const withState = assessAptitudeRuntimeTransition(evidence());
+    expect(withState.status).toBe("accepted");
+    const withoutState = assessAptitudeRuntimeTransition(evidence({ accepted: undefined, stateCommit: undefined }));
+    expect(withoutState.rollback.outcome).toBe("no_prior_state");
+    expect(withoutState.status).toBe("refused");
+    expect(withoutState.scopeKey).toBe(runtimeScopeKey(identity()));
+  });
+
+  it("separates scopes by territory and preserves logical identity across authenticated locations", async () => {
+    const store = new MemoryStore();
+    const first = await applyAptitudeRuntimeTransition({ evidence: evidence({ accepted: undefined }), store });
+    expect(first.status).toBe("accepted");
+    const stateIt = store.snapshot(runtimeScopeKey(identity()));
+
+    const otherTerritory = await applyAptitudeRuntimeTransition({
+      evidence: evidence({
+        accepted: undefined,
+        candidate: {
+          ...evidence().candidate,
+          identity: identity({ territory: "DE" }),
+          sequence: 1,
+        },
+      }),
+      store,
+    });
+    expect(otherTerritory.status).toBe("accepted");
+    expect(otherTerritory.scopeKey).not.toBe(first.scopeKey);
+    expect(store.snapshot(runtimeScopeKey(identity()))).toEqual(stateIt);
+
+    const relocated = assessAptitudeRuntimeTransition(evidence({
+      candidate: {
+        ...evidence().candidate,
+        sequence: 5,
+        signedContentDigest: DIGEST("a"),
+        artifactLocation: "https://mirror.example.test/pid/it-v5",
+      },
+    }));
+    expect(relocated.rollback.outcome).toBe("unchanged_same_sequence");
+    expect(relocated.status).toBe("accepted");
+    expect(relocated.scopeKey).toBe(runtimeScopeKey(identity()));
+  });
+
+  it("keeps archived LOTL pivots outside current freshness and high-water checks", () => {
+    const result = assessAptitudeRuntimeTransition(evidence({
+      candidate: {
+        ...evidence().candidate,
+        role: "archived_lotl_pivot",
+        sequence: 1,
+      },
+    }));
+    expect(result.status).toBe("not_applicable");
+    expect(result.operational).toBe(false);
+    expect(result.rollback.outcome).toBe("no_prior_state");
+    expect(result.checks).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "aptitude.runtime.archived_pivot", status: "pass", evidence: expect.objectContaining({ archivedCanSubstituteCurrent: false }) }),
+    ]));
+  });
+
+  it("separates removal/withdrawal from authenticated historical evidence", () => {
+    const withdrawn = assessAptitudeRuntimeTransition(evidence({
+      candidate: { ...evidence().candidate, membership: "withdrawn" },
+    }));
+    expect(withdrawn.status).toBe("refused");
+    expect(withdrawn.subStatus).toBe("LIST_WITHDRAWN");
+    expect(withdrawn.membership.historicalEligibility).toBe(false);
+
+    const historical = assessAptitudeRuntimeTransition(evidence({
+      candidate: {
+        ...evidence().candidate,
+        membership: "removed",
+        historyEntitlement: { authenticated: true, establishesEligibility: true, source: "authenticated prior TL" },
+      },
+    }));
+    expect(historical.status).toBe("refused");
+    expect(historical.subStatus).toBe("HISTORICAL_ENTITLEMENT_ONLY");
+    expect(historical.membership.historicalEligibility).toBe(true);
+  });
+
+  it("injects failed persistence, restart restoration and concurrent acceptance races", async () => {
+    const failing = new MemoryStore({ failCommit: true });
+    const failed = await applyAptitudeRuntimeTransition({ evidence: evidence({ accepted: undefined }), store: failing });
+    expect(failed.status).toBe("refused");
+    expect(failed.subStatus).toBe("STATE_COMMIT_FAILED");
+    expect(failing.snapshot(runtimeScopeKey(identity()))).toBeUndefined();
+
+    const store = new MemoryStore();
+    const first = await applyAptitudeRuntimeTransition({ evidence: evidence({ accepted: undefined }), store });
+    expect(first.status).toBe("accepted");
+    const restored = await applyAptitudeRuntimeTransition({
+      evidence: evidence({ accepted: undefined, candidate: { ...evidence().candidate, sequence: 1 } }),
+      store,
+    });
+    expect(restored.status).toBe("refused");
+    expect(restored.rollback.outcome).toBe("rejected_lower_sequence");
+
+    const raceStore = new MemoryStore();
+    const [left, right] = await Promise.all([
+      applyAptitudeRuntimeTransition({ evidence: evidence({ accepted: undefined, candidate: { ...evidence().candidate, sequence: 6, signedContentDigest: DIGEST("b") } }), store: raceStore }),
+      applyAptitudeRuntimeTransition({ evidence: evidence({ accepted: undefined, candidate: { ...evidence().candidate, sequence: 7, signedContentDigest: DIGEST("c") } }), store: raceStore }),
+    ]);
+    const statuses = [left.status, right.status].sort();
+    expect(statuses).toEqual(["accepted", "refused"]);
+    const refused = left.status === "refused" ? left : right;
+    expect(refused.subStatus).toBe("STATE_COMMIT_CONFLICT");
+    expect(raceStore.snapshot(runtimeScopeKey(identity()))?.accepted?.sequence).toBeTypeOf("number");
+  });
+});
+
+describe("APTITUDE runtime result integration", () => {
+  it("attaches the deterministic runtime result to an audit without changing strict findings", async () => {
+    const content = await readFile("test/fixtures/json-lote.json", "utf8");
+    const base = {
+      content,
+      source: "local-json-lote",
+      contentType: "application/json",
+      strict: false,
+      includeJsonLoteChecks: true,
+    } as const;
+    const withoutRuntime = await assessArtifactContent({ ...base, context: {} });
+    const withRuntime = await assessArtifactContent({
+      ...base,
+      profile: { id: "aptitude-pr135-1941b7f", requestedLoteType: "http://uri.etsi.org/19602/LoTEType/EUPIDProvidersList" },
+      context: { runtime: evidence() },
+    });
+    expect(withRuntime.aptitudeRuntime).toMatchObject({ status: "accepted", scopeKey: runtimeScopeKey(identity()) });
+    expect(withoutRuntime.aptitudeRuntime).toBeUndefined();
+    expect(withRuntime.ts119602.checks.map((entry) => [entry.id, entry.status])).toEqual(
+      withoutRuntime.ts119602.checks.map((entry) => [entry.id, entry.status]),
+    );
+  });
+});
+
+class MemoryStore implements RuntimeStateStore {
+  private readonly states = new Map<string, { accepted?: RuntimeAcceptedState; version: number }>();
+  private readonly failCommit: boolean;
+
+  constructor(options: { failCommit?: boolean } = {}) {
+    this.failCommit = options.failCommit ?? false;
+  }
+
+  async read(scopeKey: string) {
+    return this.states.get(scopeKey) ?? { version: 0 };
+  }
+
+  async commit(scopeKey: string, next: RuntimeAcceptedState, expectedVersion: number) {
+    if (this.failCommit) return { outcome: "failed" as const, detail: "injected persistence failure" };
+    const current = this.states.get(scopeKey) ?? { version: 0 };
+    if (current.version !== expectedVersion) return { outcome: "conflict" as const, detail: "version changed" };
+    const version = expectedVersion + 1;
+    this.states.set(scopeKey, { accepted: { ...next, stateVersion: version }, version });
+    return { outcome: "committed" as const, version };
+  }
+
+  snapshot(scopeKey: string) {
+    return this.states.get(scopeKey);
+  }
+}

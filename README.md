@@ -74,6 +74,13 @@ Source-defined LOTL/TL Status and Sub-Status are preserved verbatim. Authenticat
 
 Supply the optional evidence with `--ts119615-evidence <json>` (CLI) or `context.ts119615` (API).
 
+### Aptitude runtime freshness and rollback evidence
+
+A one-shot Inspector audit does not become a trust cache. The optional `aptitudeRuntime` result evaluates a caller-supplied transition trace deterministically: evaluation time, last successful retrieval, prior accepted list identity/profile/type/territory, accepted sequence and signed-content digest, candidate artifact/hash, refresh outcome and state-commit outcome. The Inspector keeps no accepted state across requests. A required refresh is due when no cache exists, 24 hours have elapsed or the accepted list's NextUpdate is reached, whichever comes first; exact-equality boundaries are tested. Runtime use is refused after a failed required refresh, for an overdue or not-yet-valid current list, for a lower sequence, for the same sequence with different signed content, and when persistence did not succeed. A LoTE digest is the SHA-256 of the exact JWS payload octets, so a re-signature with an identical payload is not a conflict. An XML digest is taken only from a validated reference with the supported enveloped + exclusive-c14n transforms; otherwise the result reports an explicit unsupported limitation instead of inventing a comparable digest.
+
+Archived LOTL pivots stay outside current freshness/high-water checks and never substitute for a current operational list. Removal/withdrawal is separate from authenticated historical evidence. The draft's `LOTE_PROFILE_VIOLATION` versus `LOTE_NOT_YET_VALID` precedence ambiguity is recorded in `ambiguities` with the underlying future-issue cause preserved. Supply local evidence with `--runtime-evidence <json>` (CLI) or `context.runtime` (API); the checked-in example is `test/fixtures/aptitude-runtime-evidence.json`. The optional persistence seam is documented in `src/profiles/aptitudeRuntime.ts` (`RuntimeStateStore`); any store is caller-owned and must provide atomic compare-and-commit semantics.
+
+
 The GUI exposes the same selection and signer-material input under **Advanced options → Named profile**. The CLI accepts `--profile`, `--lote-type` and `--signer-material <json>`; the API accepts the same `profile` object on the audit and artifact request bodies.
 
 ## WP4 IDunion technical report
@@ -106,6 +113,7 @@ Raw XML/JAdES bytes, headers and per-artifact results stay under ignored `artifa
 | Assess an explicit Aptitude pilot LoTE | `node dist/cli.js --input ./lote.jwt --profile aptitude-pr135-1941b7f --lote-type http://uri.etsi.org/19602/LoTEType/EUPIDProvidersList --signer-material ./signers.json --out-dir ./audit-output` |
 | Supply local pilot trust-context evidence | `node dist/cli.js --input ./lote.jwt --profile aptitude-pr135-1941b7f --lote-type http://uri.etsi.org/19602/LoTEType/EUPIDProvidersList --signer-material ./signers.json --trust-context ./test/fixtures/aptitude-trust-context.json --out-dir ./audit-output` |
 | Supply TS 119 615 consumption evidence | `node dist/cli.js --input ./lote.jwt --profile aptitude-pr135-1941b7f --lote-type http://uri.etsi.org/19602/LoTEType/EUPIDProvidersList --signer-material ./signers.json --ts119615-evidence ./test/fixtures/ts119615-credential-boundary.json --out-dir ./audit-output` |
+| Supply Aptitude runtime evidence | `node dist/cli.js --input ./lote.jwt --profile aptitude-pr135-1941b7f --lote-type http://uri.etsi.org/19602/LoTEType/EUPIDProvidersList --signer-material ./signers.json --runtime-evidence ./test/fixtures/aptitude-runtime-evidence.json --out-dir ./audit-output` |
 
 ## API Examples
 
@@ -119,6 +127,7 @@ Raw XML/JAdES bytes, headers and per-artifact results stay under ignored `artifa
 | Assess an explicit Aptitude pilot LoTE | `curl -X POST http://127.0.0.1:3000/api/audit/artifact -H 'content-type: application/json' -d '{"content":"<compact-jwt>","contentType":"application/jwt","profile":{"id":"aptitude-pr135-1941b7f","requestedLoteType":"http://uri.etsi.org/19602/LoTEType/EUPIDProvidersList","signerMaterial":{"profileId":"aptitude-pr135-1941b7f","requestedLoteType":"http://uri.etsi.org/19602/LoTEType/EUPIDProvidersList","source":"https://oja.example/publications/pid-providers","origin":"local OJA capture","independentlyAuthenticated":false,"certificates":["<base64 DER>"]}}}'` |
 | Supply local pilot trust-context evidence | `curl -X POST http://127.0.0.1:3000/api/audit/artifact -H 'content-type: application/json' -d '{"content":"<compact-jwt>","contentType":"application/jwt","context":{"aptitudeTrustContext":<payload from test/fixtures/aptitude-trust-context.json>}}'` |
 | Supply TS 119 615 consumption evidence | `curl -X POST http://127.0.0.1:3000/api/audit/artifact -H 'content-type: application/json' -d '{"content":"<trusted-list-xml>","contentType":"application/xml","context":{"ts119615":<payload from test/fixtures/ts119615-credential-boundary.json>}}'` |
+| Supply Aptitude runtime evidence | `curl -X POST http://127.0.0.1:3000/api/audit/artifact -H 'content-type: application/json' -d '{"content":"<compact-jwt>","contentType":"application/jwt","profile":{"id":"aptitude-pr135-1941b7f","requestedLoteType":"http://uri.etsi.org/19602/LoTEType/EUPIDProvidersList"},"context":{"runtime":<payload from test/fixtures/aptitude-runtime-evidence.json>}}'` |
 
 For canonical TS 119 612 V2.4.1 TLs and LoTLs, the root must carry the unqualified `TSLTag="http://uri.etsi.org/19612/TSLTag"`; schema validation and the exact registered-value check are reported independently. Detached compact JWS LoTL input is rejected because its payload is unavailable.
 

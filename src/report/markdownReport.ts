@@ -133,6 +133,7 @@ function renderResult(lines: string[], result: TrustedListAuditResult, heading?:
   renderAptitudeProfile(lines, result.aptitudeProfile);
   renderAptitudeTrustContext(lines, result.aptitudeTrustContext);
   renderTs119615Coverage(lines, result.ts119615Coverage);
+  renderAptitudeRuntime(lines, result.aptitudeRuntime);
   renderMetadata(lines, result);
   renderCertificateEvidence(lines, result);
 }
@@ -208,6 +209,28 @@ function renderTs119615Coverage(
   }
   lines.push("");
   lines.push(`External credential verifier boundary fixture: ${assessment.externalCredentialVerifierContract.boundaryFixture}`);
+  for (const limitation of assessment.limitations) lines.push(`- Limitation: ${limitation}`);
+  renderFindingSections(lines, assessment.checks);
+}
+
+function renderAptitudeRuntime(
+  lines: string[],
+  assessment: TrustedListAuditResult["aptitudeRuntime"],
+): void {
+  if (!assessment) return;
+  lines.push("");
+  lines.push("### APTITUDE runtime freshness and rollback (caller-supplied evidence)");
+  lines.push("");
+  lines.push(`- Scope: ${assessment.scope.logicalListId} (profile=${value(assessment.scope.profileId)}; type=${assessment.scope.listType}; territory=${value(assessment.scope.territory)}; requested=${value(assessment.scope.requestedType)})`);
+  lines.push(`- Result: ${assessment.status}${assessment.subStatus ? ` (${assessment.subStatus})` : ""}; operational=${assessment.operational ? "yes" : "no"}`);
+  lines.push(`- Refresh: required=${assessment.refresh.required}; reasons=${assessment.refresh.reasons.join(", ") || "none"}; attempted=${assessment.refresh.attempted}; outcome=${assessment.refresh.outcome}; nextDue=${value(assessment.refresh.nextDueAt)}`);
+  lines.push(`- Freshness: evaluation=${assessment.freshness.evaluationTime}; overdue=${assessment.freshness.overdue}; notYetValid=${assessment.freshness.notYetValid}; currentAtEvaluation=${assessment.freshness.candidateCurrentAtEvaluation}`);
+  lines.push(`- Rollback: ${assessment.rollback.outcome}; acceptedSequence=${value(assessment.rollback.acceptedSequence)}; candidateSequence=${assessment.rollback.candidateSequence}; ${assessment.rollback.detail}`);
+  lines.push(`- State commit: ${assessment.stateCommit.outcome}; acceptedStateUpdated=${assessment.stateCommit.acceptedStateUpdated}; ${assessment.stateCommit.detail}`);
+  lines.push(`- Membership: ${assessment.membership.state}; historicalEligibility=${assessment.membership.historicalEligibility}; ${assessment.membership.detail}`);
+  lines.push(`- Authentication preserved: ${value(assessment.authentication.preservedOutcome)} (caller-supplied evidence; not independently observed)`);
+  lines.push(`- Evidence provenance: ${assessment.evidenceProvenance.observedBy}; source=${assessment.evidenceProvenance.source}; origin=${assessment.evidenceProvenance.origin}`);
+  for (const ambiguity of assessment.ambiguities) lines.push(`- Specification ambiguity: ${ambiguity.code}; ${ambiguity.detail}`);
   for (const limitation of assessment.limitations) lines.push(`- Limitation: ${limitation}`);
   renderFindingSections(lines, assessment.checks);
 }

@@ -1,0 +1,86 @@
+{
+  "evaluationTime": "2026-12-02T12:00:00Z",
+  "lastSuccessfulRetrieval": "2026-12-02T00:00:00Z",
+  "accepted": {
+    "identity": {
+      "logicalListId": "aptitude-pid-it",
+      "profileId": "aptitude-pr135-1941b7f",
+      "listType": "http://uri.etsi.org/19602/LoTEType/EUPIDProvidersList",
+      "territory": "IT",
+      "requestedType": "EAA/Q"
+    },
+    "sequence": 5,
+    "signedContentDigest": {
+      "source": "jws_payload_octets",
+      "algorithm": "sha256",
+      "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "acceptedAt": "2026-12-01T00:00:00Z",
+    "location": "https://lists.example.test/pid/it-v5",
+    "nextUpdate": "2027-01-01T00:00:00Z"
+  },
+  "candidate": {
+    "artifactLocation": "https://lists.example.test/pid/it-v6",
+    "artifactSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "identity": {
+      "logicalListId": "aptitude-pid-it",
+      "profileId": "aptitude-pr135-1941b7f",
+      "listType": "http://uri.etsi.org/19602/LoTEType/EUPIDProvidersList",
+      "territory": "IT",
+      "requestedType": "EAA/Q"
+    },
+    "role": "current_lote",
+    "sequence": 6,
+    "signedContentDigest": {
+      "source": "jws_payload_octets",
+      "algorithm": "sha256",
+      "value": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "listIssueDateTime": "2026-12-01T00:00:00Z",
+    "nextUpdate": "2027-01-01T00:00:00Z",
+    "authenticationOutcome": "PROCESS_PASSED",
+    "provenance": {
+      "source": "local fixture",
+      "origin": "caller-supplied transition trace",
+      "observedBy": "caller_supplied",
+      "observedAt": "2026-12-02T12:00:00Z"
+    }
+  },
+  "refresh": {
+    "attempted": true,
+    "outcome": "success",
+    "completedAt": "2026-12-02T12:00:00Z"
+  },
+  "stateCommit": {
+    "attempted": true,
+    "outcome": "committed",
+    "acceptedState": {
+      "identity": {
+        "logicalListId": "aptitude-pid-it",
+        "profileId": "aptitude-pr135-1941b7f",
+        "listType": "http://uri.etsi.org/19602/LoTEType/EUPIDProvidersList",
+        "territory": "IT",
+        "requestedType": "EAA/Q"
+      },
+      "sequence": 6,
+      "signedContentDigest": {
+        "source": "jws_payload_octets",
+        "algorithm": "sha256",
+        "value": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "acceptedAt": "2026-12-02T12:00:00Z",
+      "location": "https://lists.example.test/pid/it-v6",
+      "nextUpdate": "2027-01-01T00:00:00Z"
+    }
+  },
+  "provenance": {
+    "source": "local fixture",
+    "origin": "caller-supplied transition trace",
+    "observedBy": "caller_supplied",
+    "observedAt": "2026-12-02T12:00:00Z"
+  },
+  "pivotPolicy": {
+    "lotePivots": "disabled",
+    "lotlArchivedPivots": "enabled"
+  }
+}

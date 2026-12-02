@@ -8,6 +8,7 @@ import { assessJsonLote } from "./json/loteChecks.js";
 import { assessAptitudeProfile } from "./profiles/aptitudePr135Assessment.js";
 import { assessAptitudeTrustContext } from "./profiles/aptitudeTrustContext.js";
 import { assessTs119615Consumption } from "./standards/ts119615Coverage.js";
+import { assessAptitudeRuntimeTransition } from "./profiles/aptitudeRuntime.js";
 import { emptyPointerEvidence, parseLotl, parseLotlJson } from "./lotl.js";
 import type { LotlFormat } from "./lotl.js";
 import { assessWeBuildProfile } from "./profiles/weBuild.js";
@@ -104,6 +105,9 @@ export async function runAudit(options: CliOptions, tool: string | BuildInfo): P
   const ts119615 = options.ts119615Evidence
     ? JSON.parse(await readFile(options.ts119615Evidence, "utf8")) as TrustListContextOptions["ts119615"]
     : undefined;
+  const runtime = options.runtimeEvidence
+    ? JSON.parse(await readFile(options.runtimeEvidence, "utf8")) as TrustListContextOptions["runtime"]
+    : undefined;
   const result = await runAuditInMemory(
     {
       source: options.input,
@@ -117,11 +121,12 @@ export async function runAudit(options: CliOptions, tool: string | BuildInfo): P
       includeJsonLoteChecks: options.includeJsonLoteChecks,
       fetch: options.fetch,
       rpacChain,
-      context: options.contextual || priorArtifact || trustContext || ts119615 ? {
+      context: options.contextual || priorArtifact || trustContext || ts119615 || runtime ? {
         dereference: options.contextual,
         priorArtifacts: priorArtifact ? [priorArtifact] : undefined,
         aptitudeTrustContext: trustContext,
         ts119615,
+        runtime,
       } : undefined,
       profile: options.profile,
     },
@@ -511,6 +516,8 @@ function attachPilotResultAxes(
   if (ts119615 || options.profile) {
     result.ts119615Coverage = assessTs119615Consumption(ts119615 ?? { listOnly: true });
   }
+  const runtime = options.context?.runtime;
+  if (runtime && options.profile) result.aptitudeRuntime = assessAptitudeRuntimeTransition(runtime);
   return result;
 }
 
