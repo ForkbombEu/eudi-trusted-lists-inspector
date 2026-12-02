@@ -312,6 +312,7 @@ export interface Ts119615CoverageAssessment {
     qeaaDetermination: Ts119615Axis<string> & {
       pilotOnly: true;
       historicalEntitlement: boolean;
+      reason?: string;
     };
     credentialValidity: Ts119615Axis<string>;
     pilotAuthority: "not_established";
@@ -331,6 +332,9 @@ const REQUIREMENT_EXTRA_CHECK_IDS: Record<string, readonly string[]> = {
 };
 
 const EAA_SERVICE = "http://uri.etsi.org/TrstSvc/Svctype/EAA";
+const ALLOWED_CURRENT_SERVICE_STATUS = /(?:^|\/)(?:granted|notified)$/i;
+const STATUS_PASSED = /(?:passed|granted|notified)/i;
+const STATUS_FAILED = /(?:failed|failure|withdrawn|revoked|expired|invalid|terminated)/i;
 const EAA_Q_SERVICE = "http://uri.etsi.org/TrstSvc/Svctype/EAA/Q";
 const WITHDRAWN = /withdraw|revok|expired|invalid|terminated/i;
 
@@ -372,28 +376,28 @@ export function assessTs119615Consumption(input: Ts119615ConsumptionEvidence = {
   const lotl = authentication.lotl ?? {};
   const tl = authentication.tl ?? {};
   const warnings = [...(lotl.warnings ?? []), ...(tl.warnings ?? [])];
-  const authenticationOutcome: Ts119615AxisOutcome = authentication.lotl?.status || authentication.tl?.status || authentication.tl?.subStatus
-    ? "pass"
-    : "not_checked";
+  const lotlOutcome = classifySourceStatus(authentication.lotl);
+  const tlOutcome = classifySourceStatus(authentication.tl);
+  const authenticationOutcome = combineAuthenticationStatus(lotlOutcome, tlOutcome);
   add(
     "ts119615.authentication.lotl",
-    authentication.lotl?.subStatus ? "pass" : authentication.lotl?.status ? "pass" : "not_checked",
-    "info",
+    lotlOutcome,
+    lotlOutcome === "fail" ? "error" : "info",
     authentication.lotl?.subStatus
       ? `Source-defined LOTL Sub-Status is preserved: ${authentication.lotl.subStatus}.`
       : authentication.lotl?.status
         ? `Source-defined LOTL Status is preserved: ${authentication.lotl.status}.`
         : "No source-defined LOTL status evidence was supplied.",
-    { lotl },
+    { lotl, classifiedOutcome: lotlOutcome },
   );
   add(
     "ts119615.authentication.tl",
-    authentication.tl?.subStatus || authentication.tl?.status ? "pass" : "not_checked",
-    "info",
+    tlOutcome,
+    tlOutcome === "fail" ? "error" : "info",
     authentication.tl?.subStatus || authentication.tl?.status
       ? `Source-defined TL status is preserved: ${authentication.tl.subStatus ?? authentication.tl.status}; warnings: ${warnings.join(", ") || "none"}.`
       : "No source-defined TL status evidence was supplied.",
-    { tl, warnings },
+    { tl, warnings, classifiedOutcome: tlOutcome },
   );
   const callerPath: Ts119615Axis<string> = authentication.callerPath
     ? {
@@ -468,6 +472,7 @@ export function assessTs119615Consumption(input: Ts119615ConsumptionEvidence = {
     eligibility: eligibility.outcome,
     matching,
     authenticationOutcome,
+    runtimeAcceptance,
   });
   add("ts119615.qeaa.service_type", qeaa.serviceTypeOutcome, qeaa.serviceTypeOutcome === "fail" ? "error" : "info", qeaa.serviceTypeDetail, {
     serviceTypeIdentifier: primary?.serviceTypeIdentifier,
@@ -538,6 +543,7 @@ export function assessTs119615Consumption(input: Ts119615ConsumptionEvidence = {
       serviceEligibility: eligibility,
       qeaaDetermination: {
         outcome: qeaa.outcome,
+        reason: qeaa.reason,
         detail: qeaa.detail,
         source: "caller_supplied",
         value: qeaa.reason ?? qeaa.outcome,
@@ -614,6 +620,23 @@ function assessMatching(service: Ts119615ServiceEvidence | undefined): Ts119615C
   };
 }
 
+function classifySourceStatus(source: Ts119615SourceStatus | undefined): Ts119615AxisOutcome {
+  if (!source) return "not_checked";
+  const values = [source.status, source.subStatus].filter((value): value is string => Boolean(value && value.trim()));
+  if (values.length === 0) return "not_checked";
+  if (values.some((value) => STATUS_FAILED.test(value))) return "fail";
+  if (values.some((value) => STATUS_PASSED.test(value))) return "pass";
+  return "inconclusive";
+}
+
+function combineAuthenticationStatus(lotl: Ts119615AxisOutcome, tl: Ts119615AxisOutcome): Ts119615AxisOutcome {
+  const outcomes = [lotl, tl].filter((outcome) => outcome !== "not_checked");
+  if (outcomes.length === 0) return "not_checked";
+  if (outcomes.includes("fail")) return "fail";
+  if (outcomes.includes("inconclusive")) return "inconclusive";
+  return "pass";
+}
+
 function assessServiceEligibility(
   service: Ts119615ServiceEvidence | undefined,
   evaluationTime: string | undefined,
@@ -621,10 +644,27 @@ function assessServiceEligibility(
   if (!service) {
     return { outcome: "not_checked", detail: "No service evidence was supplied.", source: "not_available" };
   }
-  if (service.serviceStatus && WITHDRAWN.test(service.serviceStatus)) {
+  const evaluation = evaluationTime ? Date.parse(evaluationTime) : Number.NaN;
+  if (!Number.isFinite(evaluation)) {
+    return {
+      outcome: "not_checked",
+      detail: "A valid evaluation time is required before service status, StatusStartingTime or withdrawal can be evaluated.",
+      source: "not_available",
+      value: "missing_evaluation_time",
+    };
+  }
+  if (service.serviceStatus === undefined) {
+    return {
+      outcome: "not_checked",
+      detail: "The service status is absent; current eligibility is not assumed.",
+      source: "caller_supplied",
+      value: "missing_service_status",
+    };
+  }
+  if (!ALLOWED_CURRENT_SERVICE_STATUS.test(service.serviceStatus.trim())) {
     return {
       outcome: "fail",
-      detail: `The service status is withdrawn/invalid at evaluation time (${service.serviceStatus}).`,
+      detail: `The service status is not an allowed current status at evaluation time (${service.serviceStatus}).`,
       source: "caller_supplied",
       value: service.serviceStatus,
     };
@@ -637,7 +677,33 @@ function assessServiceEligibility(
       value: "not_current",
     };
   }
-  if (evaluationTime && service.withdrawnAt && evaluationTime >= service.withdrawnAt) {
+  const starting = service.statusStartingTime ? Date.parse(service.statusStartingTime) : undefined;
+  if (service.statusStartingTime !== undefined && (!starting || Number.isNaN(starting))) {
+    return {
+      outcome: "fail",
+      detail: `The service StatusStartingTime is unparseable (${service.statusStartingTime}).`,
+      source: "caller_supplied",
+      value: "invalid_status_starting_time",
+    };
+  }
+  if (starting !== undefined && starting > evaluation) {
+    return {
+      outcome: "fail",
+      detail: `The service status starts at ${service.statusStartingTime}, after the evaluation time ${evaluationTime}.`,
+      source: "source_defined",
+      value: "not_yet_valid",
+    };
+  }
+  const withdrawn = service.withdrawnAt ? Date.parse(service.withdrawnAt) : undefined;
+  if (service.withdrawnAt !== undefined && (!withdrawn || Number.isNaN(withdrawn))) {
+    return {
+      outcome: "fail",
+      detail: `The service withdrawal time is unparseable (${service.withdrawnAt}).`,
+      source: "caller_supplied",
+      value: "invalid_withdrawn_at",
+    };
+  }
+  if (withdrawn !== undefined && evaluation >= withdrawn) {
     return {
       outcome: "fail",
       detail: `The service was withdrawn at ${service.withdrawnAt}, at or before the evaluation time ${evaluationTime}.`,
@@ -660,6 +726,7 @@ function assessQeaa(args: {
   eligibility: Ts119615AxisOutcome;
   matching: Ts119615CoverageAssessment["axes"]["serviceMatching"];
   authenticationOutcome: Ts119615AxisOutcome;
+  runtimeAcceptance: Ts119615CoverageAssessment["axes"]["runtimeAcceptance"];
 }): {
   outcome: Ts119615AxisOutcome;
   reason?: string;
@@ -735,6 +802,42 @@ function assessQeaa(args: {
       historicalEntitlement,
     };
   }
+  if (args.authenticationOutcome === "fail") {
+    return {
+      outcome: "fail",
+      reason: "authentication_failed",
+      detail: "The source-defined LOTL/TL authentication result is a failure, so no technical Qualified result is asserted.",
+      serviceTypeOutcome,
+      serviceTypeDetail,
+      attestationOutcome,
+      attestationDetail,
+      historicalEntitlement,
+    };
+  }
+  if (args.authenticationOutcome !== "pass") {
+    return {
+      outcome: "not_checked",
+      reason: "authentication_not_established",
+      detail: "LOTL/TL authentication is absent or inconclusive, so no technical Qualified result is asserted.",
+      serviceTypeOutcome,
+      serviceTypeDetail,
+      attestationOutcome,
+      attestationDetail,
+      historicalEntitlement,
+    };
+  }
+  if (args.runtimeAcceptance.outcome !== "pass" || !args.runtimeAcceptance.usableTrustContext) {
+    return {
+      outcome: "fail",
+      reason: "runtime_not_accepted",
+      detail: "Pilot runtime acceptance is unavailable or refused; authentication success alone does not authorise runtime use.",
+      serviceTypeOutcome,
+      serviceTypeDetail,
+      attestationOutcome,
+      attestationDetail,
+      historicalEntitlement,
+    };
+  }
   if (args.matching.outcome === "inconclusive" || args.matching.outcome === "warn") {
     return {
       outcome: "inconclusive",
@@ -771,13 +874,25 @@ function assessQeaa(args: {
       historicalEntitlement,
     };
   }
-  if (args.eligibility === "fail") {
+  if (args.eligibility !== "pass") {
     return {
-      outcome: "fail",
-      reason: "service_not_current",
+      outcome: args.eligibility === "fail" ? "fail" : "not_checked",
+      reason: "service_eligibility_not_established",
       detail: historicalEntitlement
         ? "The current service is withdrawn, but authenticated history establishes an earlier entitlement; current QEAA status is still not asserted."
         : "The service is withdrawn or not current at the evaluation time, and no authenticated historical entitlement was established.",
+      serviceTypeOutcome,
+      serviceTypeDetail,
+      attestationOutcome,
+      attestationDetail,
+      historicalEntitlement,
+    };
+  }
+  if (attestationOutcome !== "pass" && attestationOutcome !== "not_applicable") {
+    return {
+      outcome: "not_checked",
+      reason: "attestation_4_12_not_assessed",
+      detail: attestationDetail,
       serviceTypeOutcome,
       serviceTypeDetail,
       attestationOutcome,

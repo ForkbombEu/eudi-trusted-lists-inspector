@@ -163,12 +163,14 @@ describe("ETSI TS 119 615 V1.4.1 consumption coverage", () => {
       tlSubStatus: "EUTL_VERIFICATION_PASSED",
       warnings: ["WARNING_EUTL_NEXTUPDATE_PASSED"],
     });
+    expect(result.axes.qeaaDetermination).toMatchObject({ outcome: "fail", reason: "runtime_not_accepted" });
   });
 
   it("reports missing source authorisation, a stale list and a not-yet-valid list without inventing passes", () => {
     const missingAuth = assessTs119615Consumption(base({ authentication: {} }));
     expect(missingAuth.axes.authentication.outcome).toBe("not_checked");
     expect(missingAuth.axes.runtimeAcceptance.outcome).toBe("not_checked");
+    expect(missingAuth.axes.qeaaDetermination.outcome).not.toBe("pass");
 
     const stale = assessTs119615Consumption(base({
       authentication: {
@@ -178,6 +180,7 @@ describe("ETSI TS 119 615 V1.4.1 consumption coverage", () => {
     }));
     expect(stale.axes.runtimeAcceptance.usableTrustContext).toBe(false);
     expect(stale.axes.authentication.outcome).toBe("pass");
+    expect(stale.axes.qeaaDetermination.outcome).not.toBe("pass");
 
     const notYetValid = assessTs119615Consumption(base({
       authentication: {
@@ -224,6 +227,112 @@ describe("ETSI TS 119 615 V1.4.1 consumption coverage", () => {
     const incomplete = assessTs119615Consumption(base({ attestation: undefined }));
     expect(incomplete.axes.qeaaDetermination.outcome).toBe("not_checked");
     expect(incomplete.ledger.missingInput).toBeGreaterThan(0);
+  });
+
+  it("does not pass QEAA when the 4.12 attestation content was not assessed", () => {
+    const result = assessTs119615Consumption(base({
+      attestation: {
+        assessed: false,
+        credential: { source: "caller_supplied", outcome: "valid" },
+      },
+    }));
+    expect(result.checks.find((entry) => entry.id === "ts119615.qeaa.attestation_content")).toMatchObject({ status: "not_checked" });
+    expect(result.axes.qeaaDetermination.outcome).not.toBe("pass");
+  });
+
+  it("does not let any TL status string count as authentication success", () => {
+    const result = assessTs119615Consumption(base({
+      authentication: {
+        lotl: { status: "granted", subStatus: "EUTL_VERIFICATION_PASSED" },
+        tl: { status: "INDETERMINATE", subStatus: "EUTL_VERIFICATION_FAILED" },
+        runtime: { outcome: "accepted", currentAtEvaluation: true },
+      },
+    }));
+    expect(result.checks.find((entry) => entry.id === "ts119615.authentication.tl")).toMatchObject({ status: "fail" });
+    expect(result.axes.authentication.outcome).toBe("fail");
+    expect(result.axes.qeaaDetermination.outcome).toBe("fail");
+  });
+
+  it("does not pass QEAA with missing authentication or matching evidence", () => {
+    const result = assessTs119615Consumption({
+      evaluationTime: "2026-12-02T12:00:00Z",
+      requestedServiceType: "EAA/Q",
+      services: [{
+        serviceTypeIdentifier: EAA_Q,
+        serviceStatus: GRANTED,
+        currentAtEvaluation: true,
+      }],
+      attestation: {
+        assessed: false,
+        credential: { source: "caller_supplied", outcome: "valid" },
+      },
+    });
+    expect(result.axes.authentication.outcome).toBe("not_checked");
+    expect(result.axes.serviceMatching.outcome).toBe("not_checked");
+    expect(result.axes.qeaaDetermination.outcome).not.toBe("pass");
+  });
+
+  it("requires an allowed current service status and an evaluation time", () => {
+    const missingStatus = assessTs119615Consumption(base({
+      services: [{
+        serviceTypeIdentifier: EAA_Q,
+        currentAtEvaluation: true,
+        matching: { outcome: "matched", mode: "direct_identity" },
+      }],
+    }));
+    expect(missingStatus.checks.find((entry) => entry.id === "ts119615.service.type_status")).toMatchObject({ status: "not_checked" });
+    expect(missingStatus.axes.qeaaDetermination.outcome).not.toBe("pass");
+
+    const deprecated = assessTs119615Consumption(base({
+      services: [{
+        serviceTypeIdentifier: EAA_Q,
+        serviceStatus: "http://uri.etsi.org/TrstSvc/TrustedList/Svcstatus/deprecatedatnationallevel",
+        currentAtEvaluation: true,
+        matching: { outcome: "matched", mode: "direct_identity" },
+      }],
+    }));
+    expect(deprecated.checks.find((entry) => entry.id === "ts119615.service.type_status")).toMatchObject({ status: "fail" });
+    expect(deprecated.axes.qeaaDetermination.outcome).not.toBe("pass");
+
+    const noEvaluationTime = assessTs119615Consumption(base({
+      evaluationTime: undefined,
+      services: [{
+        serviceTypeIdentifier: EAA_Q,
+        serviceStatus: GRANTED,
+        withdrawnAt: "2026-12-02T12:00:00Z",
+        matching: { outcome: "matched", mode: "direct_identity" },
+      }],
+    }));
+    expect(noEvaluationTime.checks.find((entry) => entry.id === "ts119615.service.type_status")).toMatchObject({ status: "not_checked" });
+    expect(noEvaluationTime.axes.qeaaDetermination.outcome).not.toBe("pass");
+  });
+
+  it("compares date-times numerically and honours StatusStartingTime", () => {
+    const timezoneWithdrawal = assessTs119615Consumption(base({
+      evaluationTime: "2026-12-02T12:00:00Z",
+      services: [{
+        serviceTypeIdentifier: EAA_Q,
+        serviceStatus: GRANTED,
+        currentAtEvaluation: true,
+        withdrawnAt: "2026-12-02T13:00:00+02:00",
+        matching: { outcome: "matched", mode: "direct_identity" },
+      }],
+    }));
+    expect(timezoneWithdrawal.checks.find((entry) => entry.id === "ts119615.service.type_status")).toMatchObject({ status: "fail" });
+    expect(timezoneWithdrawal.axes.qeaaDetermination.outcome).not.toBe("pass");
+
+    const notYetEffective = assessTs119615Consumption(base({
+      evaluationTime: "2026-12-02T12:00:00Z",
+      services: [{
+        serviceTypeIdentifier: EAA_Q,
+        serviceStatus: GRANTED,
+        currentAtEvaluation: true,
+        statusStartingTime: "2026-12-02T13:00:00Z",
+        matching: { outcome: "matched", mode: "direct_identity" },
+      }],
+    }));
+    expect(notYetEffective.checks.find((entry) => entry.id === "ts119615.service.type_status")).toMatchObject({ status: "fail" });
+    expect(notYetEffective.axes.qeaaDetermination.outcome).not.toBe("pass");
   });
 
   it("attaches the edition-pinned ledger to an audit and renders it in Markdown", async () => {
