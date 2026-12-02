@@ -194,8 +194,9 @@ const ts119602ContextualEvidence = {
   },
 } as const;
 
-const contextualEvidence = {
+const trustSignerIdentity = {
   type: "object",
+  required: ["role", "subject"],
   additionalProperties: false,
   properties: {
     role: { type: "string", enum: ["root_signer", "list_signer", "service_identity", "pointer_parent", "archived_pivot"] },
