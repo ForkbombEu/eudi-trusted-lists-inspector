@@ -3,6 +3,10 @@ import type { AuditProvenance } from "./provenance.js";
 import type { Ts119602CoverageAudit } from "./standards/ts119602Coverage.js";
 import type { Ts119612CoverageAudit } from "./standards/ts119612Coverage.js";
 import type {
+  Ts119615ConsumptionEvidence,
+  Ts119615CoverageAssessment,
+} from "./standards/ts119615Coverage.js";
+import type {
   AptitudeTrustContextAssessment,
   AptitudeTrustContextEvidence,
 } from "./profiles/aptitudeTrustContext.js";
@@ -198,6 +202,8 @@ export interface TrustListContextOptions {
   ts119602?: Ts119602ContextualEvidence;
   /** Scoped trust-source evidence for the explicitly selected APTITUDE pilot profile. */
   aptitudeTrustContext?: AptitudeTrustContextEvidence;
+  /** Bounded TS 119 615 V1.4.1 consumption evidence; list-only inputs leave 4.12 not assessed. */
+  ts119615?: Ts119615ConsumptionEvidence;
   maxDereferences?: number;
   maxBytesPerArtifact?: number;
   concurrency?: number;
@@ -442,6 +448,8 @@ export interface TrustedListAuditResult {
   aptitudeProfile?: AptitudeProfileAssessment;
   /** Separate signature/authorisation/pointer/runtime/service/authority axes for the pilot. */
   aptitudeTrustContext?: AptitudeTrustContextAssessment;
+  /** Edition-pinned TS 119 615 consumption-coverage ledger and separate result axes. */
+  ts119615Coverage?: Ts119615CoverageAssessment;
   referenceProfiles: ArtifactReferenceProfiles;
   ts119612: StandardAssessment;
   ts119602: StandardAssessment;
@@ -507,6 +515,8 @@ export interface CliOptions {
   profile?: AptitudeProfileSelection;
   /** JSON file carrying scoped APTITUDE trust-source evidence. */
   trustContext?: string;
+  /** JSON file carrying bounded TS 119 615 consumption evidence. */
+  ts119615Evidence?: string;
 }
 
 export interface FixtureReadiness {

@@ -721,6 +721,10 @@ components:
           type: object
           additionalProperties: true
           description: Scoped APTITUDE trust-source evidence. The Inspector reports signature integrity, signer authorisation, pointer consistency, runtime acceptance, service eligibility and institutional authority as separate axes; the unsigned OJA input is never reported as independently authenticated.
+        ts119615:
+          type: object
+          additionalProperties: true
+          description: Bounded ETSI TS 119 615 V1.4.1 consumption evidence for LOTL/TL authentication, certificate-to-service matching, service type/status at evaluation time, the 4.12 attestation-content gate and caller-supplied credential validation. A list-only input reports 4.12 as not assessed.
         maxDereferences: { type: integer, minimum: 1, maximum: 32, default: 16 }
         maxBytesPerArtifact: { type: integer, minimum: 1, maximum: 20971520, default: 5242880 }
         concurrency: { type: integer, minimum: 1, maximum: 32, default: 4 }
@@ -1175,6 +1179,10 @@ components:
           type: object
           additionalProperties: true
           description: Separate pilot trust axes for a direct artifact or each index child. PROCESS_PASSED, certificate-path result, credential validity and pilot/institutional authority are independent fields.
+        ts119615Coverage:
+          type: object
+          additionalProperties: true
+          description: Edition-pinned ETSI TS 119 615 V1.4.1 consumption-coverage ledger and separate authentication, runtime, service-matching, eligibility, QEAA, credential and pilot-authority axes.
         referenceProfiles:
           type: object
           required: [eudiRiTs119612, weBuildTs119612]

@@ -132,6 +132,7 @@ function renderResult(lines: string[], result: TrustedListAuditResult, heading?:
   renderTs119602Coverage(lines, result.ts119602Coverage);
   renderAptitudeProfile(lines, result.aptitudeProfile);
   renderAptitudeTrustContext(lines, result.aptitudeTrustContext);
+  renderTs119615Coverage(lines, result.ts119615Coverage);
   renderMetadata(lines, result);
   renderCertificateEvidence(lines, result);
 }
@@ -177,6 +178,36 @@ function renderAptitudeTrustContext(
   lines.push(`- Credential validity: ${assessment.credentialValidity.outcome} (${assessment.credentialValidity.source}); ${assessment.credentialValidity.detail}`);
   lines.push(`- Pilot/institutional authority: ${assessment.pilotAuthority}`);
   lines.push(`- Roles: root=${value(assessment.roles.rootSigner?.subject)}; list=${value(assessment.roles.listSigner?.subject)}; service=${value(assessment.roles.serviceIdentity?.subject)}`);
+  for (const limitation of assessment.limitations) lines.push(`- Limitation: ${limitation}`);
+  renderFindingSections(lines, assessment.checks);
+}
+
+function renderTs119615Coverage(
+  lines: string[],
+  assessment: TrustedListAuditResult["ts119615Coverage"],
+): void {
+  if (!assessment) return;
+  lines.push("");
+  lines.push("### ETSI TS 119 615 V1.4.1 consumption coverage (separate from strict ETSI findings)");
+  lines.push("");
+  lines.push(`- Selected edition: ${assessment.editionPins.selectedEdition}; WE BUILD contract: ${assessment.editionPins.weBuildContract.version} (separate; substitution=${assessment.editionPins.substitution})`);
+  lines.push(`- Input: listOnly=${assessment.input.listOnly}; services=${assessment.input.serviceCount}; caller credential evidence=${assessment.input.callerCredentialEvidence}; attestation present=${assessment.input.attestationPresent}`);
+  lines.push(`- Ledger: total=${assessment.ledger.total}; implemented=${assessment.ledger.implemented}; partial=${assessment.ledger.partial}; missing input=${assessment.ledger.missingInput}; not implemented=${assessment.ledger.notImplemented}`);
+  lines.push(`- Authentication: outcome=${assessment.axes.authentication.outcome}; LOTL Status/Sub-Status=${value(assessment.axes.authentication.lotl.status)}/${value(assessment.axes.authentication.lotl.subStatus)}; TL Status/Sub-Status=${value(assessment.axes.authentication.tl.status)}/${value(assessment.axes.authentication.tl.subStatus)}; warnings=${assessment.axes.authentication.warnings.join(", ") || "none"}`);
+  lines.push(`- Runtime acceptance: ${assessment.axes.runtimeAcceptance.outcome}; usable trust context=${assessment.axes.runtimeAcceptance.usableTrustContext ? "yes" : "no"}; ${assessment.axes.runtimeAcceptance.detail}`);
+  lines.push(`- Service matching: ${assessment.axes.serviceMatching.outcome} (mode=${assessment.axes.serviceMatching.mode}); direct identity is separate from a CA path`);
+  lines.push(`- Service eligibility: ${assessment.axes.serviceEligibility.outcome}; ${assessment.axes.serviceEligibility.detail}`);
+  lines.push(`- QEAA determination: ${assessment.axes.qeaaDetermination.outcome} (pilotOnly=${assessment.axes.qeaaDetermination.pilotOnly}; historicalEntitlement=${assessment.axes.qeaaDetermination.historicalEntitlement}); ${assessment.axes.qeaaDetermination.detail}`);
+  lines.push(`- Credential validity: ${assessment.axes.credentialValidity.outcome} (${assessment.axes.credentialValidity.source ?? "not available"}); ${assessment.axes.credentialValidity.detail}`);
+  lines.push(`- Pilot/institutional authority: ${assessment.axes.pilotAuthority}`);
+  lines.push("");
+  lines.push("| Requirement | Clause/procedure | Status | Evidence scope | Test pointers |");
+  lines.push("|---|---|---|---|---|");
+  for (const requirement of assessment.requirements) {
+    lines.push(`| ${requirement.requirementId} | ${requirement.clause} / ${escapeCell(requirement.procedure)} | ${requirement.status} | ${requirement.evidenceScope} | ${escapeCell(requirement.testPointers.join("; "))} |`);
+  }
+  lines.push("");
+  lines.push(`External credential verifier boundary fixture: ${assessment.externalCredentialVerifierContract.boundaryFixture}`);
   for (const limitation of assessment.limitations) lines.push(`- Limitation: ${limitation}`);
   renderFindingSections(lines, assessment.checks);
 }

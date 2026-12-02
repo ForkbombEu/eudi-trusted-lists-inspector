@@ -66,6 +66,14 @@ QEAA dispatch follows the source shape: the APTITUDE route selects an XML LOTL/T
 
 Pass local trust-context evidence with `--trust-context <json>` (CLI) or `context.aptitudeTrustContext` (API). The checked-in example is `test/fixtures/aptitude-trust-context.json`; it contains no production OJA endpoint, private key or certificate. Actor identity matching uses only exact subject-DN or public-key equality for the same actor role; a relying-party leaf is not silently matched to an access-CA provider or list operator, and multiple anchors are equivalent only when their roles, subjects and keys agree.
 
+### ETSI TS 119 615 V1.4.1 consumption coverage
+
+The Inspector publishes a separate `ts119615Coverage` result for the bounded TS 119 615 V1.4.1 procedures it actually consumes: LOTL/TL authentication, certificate-to-service matching, service type/status at the supplied evaluation time, QEAA determination and the 4.12 attestation-content gate. The result contains a machine-readable requirements ledger with clause/procedure IDs, real test pointers and one of `implemented`, `partial`, `missing_input` or `not_implemented`. The WE BUILD V1.3.1 contract is retained as a separate edition identity; it is never substituted for the ETSI edition.
+
+Source-defined LOTL/TL Status and Sub-Status are preserved verbatim. Authentication and pilot runtime acceptance are separate axes: `EUTL_VERIFICATION_PASSED` plus `WARNING_EUTL_NEXTUPDATE_PASSED` can coexist with a pilot runtime refusal for an overdue current TL, and the refusal does not rewrite the authentication outcome. A list-only input reports the 4.12 attestation-content gate as not assessed and cannot yield a QEAA pass. A caller-supplied credential-validation assertion is labelled as supplied evidence, not Inspector-verified cryptography. The external credential-verifier input/output contract and the boundary fixture are documented in `src/standards/ts119615Coverage.ts` and `test/fixtures/ts119615-credential-boundary.json`.
+
+Supply the optional evidence with `--ts119615-evidence <json>` (CLI) or `context.ts119615` (API).
+
 The GUI exposes the same selection and signer-material input under **Advanced options → Named profile**. The CLI accepts `--profile`, `--lote-type` and `--signer-material <json>`; the API accepts the same `profile` object on the audit and artifact request bodies.
 
 ## WP4 IDunion technical report
@@ -97,6 +105,7 @@ Raw XML/JAdES bytes, headers and per-artifact results stay under ignored `artifa
 | Use a named reference source | `node dist/cli.js --reference-source we-build-lotl-json --out-dir ./audit-output`                                                   |
 | Assess an explicit Aptitude pilot LoTE | `node dist/cli.js --input ./lote.jwt --profile aptitude-pr135-1941b7f --lote-type http://uri.etsi.org/19602/LoTEType/EUPIDProvidersList --signer-material ./signers.json --out-dir ./audit-output` |
 | Supply local pilot trust-context evidence | `node dist/cli.js --input ./lote.jwt --profile aptitude-pr135-1941b7f --lote-type http://uri.etsi.org/19602/LoTEType/EUPIDProvidersList --signer-material ./signers.json --trust-context ./test/fixtures/aptitude-trust-context.json --out-dir ./audit-output` |
+| Supply TS 119 615 consumption evidence | `node dist/cli.js --input ./lote.jwt --profile aptitude-pr135-1941b7f --lote-type http://uri.etsi.org/19602/LoTEType/EUPIDProvidersList --signer-material ./signers.json --ts119615-evidence ./test/fixtures/ts119615-credential-boundary.json --out-dir ./audit-output` |
 
 ## API Examples
 
@@ -109,6 +118,7 @@ Raw XML/JAdES bytes, headers and per-artifact results stay under ignored `artifa
 | Parse a LoTL             | `curl -X POST http://127.0.0.1:3000/api/v1/lotl/parse -H 'content-type: application/json' -d '{"lotl":{"LoTE":{"ListAndSchemeInformation":{"LoTEType":"http://uri.etsi.org/19602/LoTLType/EUListOfTrustedLists","PointersToOtherLoTE":[{"LoTELocation":"https://example.test/tl.xml"}]}}}}'` |
 | Assess an explicit Aptitude pilot LoTE | `curl -X POST http://127.0.0.1:3000/api/audit/artifact -H 'content-type: application/json' -d '{"content":"<compact-jwt>","contentType":"application/jwt","profile":{"id":"aptitude-pr135-1941b7f","requestedLoteType":"http://uri.etsi.org/19602/LoTEType/EUPIDProvidersList","signerMaterial":{"profileId":"aptitude-pr135-1941b7f","requestedLoteType":"http://uri.etsi.org/19602/LoTEType/EUPIDProvidersList","source":"https://oja.example/publications/pid-providers","origin":"local OJA capture","independentlyAuthenticated":false,"certificates":["<base64 DER>"]}}}'` |
 | Supply local pilot trust-context evidence | `curl -X POST http://127.0.0.1:3000/api/audit/artifact -H 'content-type: application/json' -d '{"content":"<compact-jwt>","contentType":"application/jwt","context":{"aptitudeTrustContext":<payload from test/fixtures/aptitude-trust-context.json>}}'` |
+| Supply TS 119 615 consumption evidence | `curl -X POST http://127.0.0.1:3000/api/audit/artifact -H 'content-type: application/json' -d '{"content":"<trusted-list-xml>","contentType":"application/xml","context":{"ts119615":<payload from test/fixtures/ts119615-credential-boundary.json>}}'` |
 
 For canonical TS 119 612 V2.4.1 TLs and LoTLs, the root must carry the unqualified `TSLTag="http://uri.etsi.org/19612/TSLTag"`; schema validation and the exact registered-value check are reported independently. Detached compact JWS LoTL input is rejected because its payload is unavailable.
 

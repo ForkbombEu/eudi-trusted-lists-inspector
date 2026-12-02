@@ -25,6 +25,7 @@ const program = new Command()
   .option("--contextual", "Opt in to bounded TL/LoTE pointer, distribution, archive, and supply-point dereferencing.", false)
   .option("--prior-lote <path>", "Optional prior TL or LoTE artifact for sequence/history evidence.")
   .option("--trust-context <path>", "JSON file with scoped APTITUDE trust-source evidence (direct/index-child axes).")
+  .option("--ts119615-evidence <path>", "JSON file with bounded ETSI TS 119 615 V1.4.1 consumption evidence.")
   .option("--generate-negative-fixtures", "Write negative fixture descriptors under artifacts/generated-fixtures/.", false)
   .option("--profile <id>", "Explicit named pilot profile (aptitude-pr135-1941b7f).")
   .option("--lote-type <uri>", "Requested LoTE type for the selected profile.")
@@ -47,6 +48,7 @@ const opts = program.opts<{
   priorLote?: string;
   generateNegativeFixtures: boolean;
   trustContext?: string;
+  ts119615Evidence?: string;
   profile?: string;
   loteType?: string;
   signerMaterial?: string;
@@ -72,6 +74,7 @@ try {
       generateNegativeFixtures: opts.generateNegativeFixtures,
       profile,
       trustContext: opts.trustContext,
+      ts119615Evidence: opts.ts119615Evidence,
     },
     build,
   );

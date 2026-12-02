@@ -361,6 +361,154 @@ const aptitudeTrustContextEvidence = {
   },
 } as const;
 
+const ts119615SourceStatus = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    status: { type: "string" },
+    subStatus: { type: "string" },
+    nextUpdate: { type: "string", format: "date-time" },
+    warnings: { type: "array", maxItems: 64, items: { type: "string" } },
+  },
+} as const;
+
+const ts119615ServiceEvidence = {
+  type: "object",
+  required: ["serviceTypeIdentifier"],
+  additionalProperties: false,
+  properties: {
+    serviceTypeIdentifier: { type: "string", format: "uri" },
+    serviceStatus: { type: "string" },
+    statusStartingTime: { type: "string", format: "date-time" },
+    evaluationTime: { type: "string", format: "date-time" },
+    currentAtEvaluation: { type: "boolean" },
+    withdrawnAt: { type: "string", format: "date-time" },
+    matching: {
+      type: "object",
+      required: ["outcome", "mode"],
+      additionalProperties: false,
+      properties: {
+        outcome: { type: "string", enum: ["matched", "unmatched", "ambiguous", "not_checked"] },
+        mode: { type: "string", enum: ["direct_identity", "issuing_ca_path", "none"] },
+        subjectMatched: { type: "boolean" },
+        keyMatched: { type: "boolean" },
+        conflictingEntries: { type: "integer", minimum: 0 },
+        detail: { type: "string" },
+      },
+    },
+    issuingCaPath: {
+      type: "object",
+      required: ["outcome", "source"],
+      additionalProperties: false,
+      properties: {
+        outcome: { type: "string", enum: ["valid", "invalid", "not_checked"] },
+        source: { type: "string", const: "caller_supplied" },
+        detail: { type: "string" },
+      },
+    },
+    history: {
+      type: "object",
+      required: ["authenticated", "statuses"],
+      additionalProperties: false,
+      properties: {
+        authenticated: { type: "boolean" },
+        statuses: { type: "array", maxItems: 64, items: { type: "string" } },
+        source: { type: "string" },
+      },
+    },
+  },
+} as const;
+
+const ts119615CredentialAssertion = {
+  type: "object",
+  required: ["source", "outcome"],
+  additionalProperties: false,
+  properties: {
+    source: { type: "string", const: "caller_supplied" },
+    outcome: { type: "string", enum: ["valid", "invalid", "not_checked"] },
+    signatureValid: { type: "boolean" },
+    pathValid: { type: "boolean" },
+    qualifiedTypeIndication: { type: "boolean" },
+    detail: { type: "string" },
+  },
+} as const;
+
+const ts119615ConsumptionEvidence = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    listOnly: { type: "boolean" },
+    evaluationTime: { type: "string", format: "date-time" },
+    requestedServiceType: { type: "string", enum: ["EAA", "EAA/Q"] },
+    authentication: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        lotl: ts119615SourceStatus,
+        tl: ts119615SourceStatus,
+        runtime: {
+          type: "object",
+          required: ["outcome"],
+          additionalProperties: false,
+          properties: {
+            outcome: { type: "string", enum: ["accepted", "refused", "not_checked"] },
+            reason: { type: "string" },
+            currentAtEvaluation: { type: "boolean" },
+            notYetValid: { type: "boolean" },
+            overdue: { type: "boolean" },
+          },
+        },
+        callerPath: {
+          type: "object",
+          required: ["outcome", "source"],
+          additionalProperties: false,
+          properties: {
+            outcome: { type: "string", enum: ["valid", "invalid", "not_checked"] },
+            source: { type: "string", const: "caller_supplied" },
+            detail: { type: "string" },
+          },
+        },
+      },
+    },
+    services: { type: "array", maxItems: 64, items: ts119615ServiceEvidence },
+    history: {
+      type: "object",
+      required: ["required", "supplied", "authenticated"],
+      additionalProperties: false,
+      properties: {
+        required: { type: "boolean" },
+        supplied: { type: "boolean" },
+        authenticated: { type: "boolean" },
+        establishesWithdrawalEntitlement: { type: "boolean" },
+        source: { type: "string" },
+      },
+    },
+    attestation: {
+      type: "object",
+      required: ["assessed"],
+      additionalProperties: false,
+      properties: {
+        assessed: { type: "boolean" },
+        typeIndication: { type: "string" },
+        requiredQualifiedTypeIndication: { type: "boolean" },
+        hasRequiredQualifiedTypeIndication: { type: "boolean" },
+        credential: ts119615CredentialAssertion,
+        source: { type: "string" },
+      },
+    },
+    serviceAuthorisation: {
+      type: "object",
+      required: ["present", "source"],
+      additionalProperties: false,
+      properties: {
+        present: { type: "boolean" },
+        source: { type: "string" },
+        detail: { type: "string" },
+      },
+    },
+  },
+} as const;
+
 const contextualEvidence = {
   type: "object",
   additionalProperties: false,
@@ -372,6 +520,7 @@ const contextualEvidence = {
     pointerSigners: { type: "array", items: pointerSignerEvidence, maxItems: 32 },
     ts119602: ts119602ContextualEvidence,
     aptitudeTrustContext: aptitudeTrustContextEvidence,
+    ts119615: ts119615ConsumptionEvidence,
     maxDereferences: { type: "integer", minimum: 1, maximum: 32, default: 16 },
     maxBytesPerArtifact: { type: "integer", minimum: 1, maximum: 20971520, default: 5242880 },
     concurrency: { type: "integer", minimum: 1, maximum: 32, default: 4 },

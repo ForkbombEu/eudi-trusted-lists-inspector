@@ -7,6 +7,7 @@ import { isUrl, loadInput } from "./input.js";
 import { assessJsonLote } from "./json/loteChecks.js";
 import { assessAptitudeProfile } from "./profiles/aptitudePr135Assessment.js";
 import { assessAptitudeTrustContext } from "./profiles/aptitudeTrustContext.js";
+import { assessTs119615Consumption } from "./standards/ts119615Coverage.js";
 import { emptyPointerEvidence, parseLotl, parseLotlJson } from "./lotl.js";
 import type { LotlFormat } from "./lotl.js";
 import { assessWeBuildProfile } from "./profiles/weBuild.js";
@@ -100,6 +101,9 @@ export async function runAudit(options: CliOptions, tool: string | BuildInfo): P
   const trustContext = options.trustContext
     ? JSON.parse(await readFile(options.trustContext, "utf8")) as TrustListContextOptions["aptitudeTrustContext"]
     : undefined;
+  const ts119615 = options.ts119615Evidence
+    ? JSON.parse(await readFile(options.ts119615Evidence, "utf8")) as TrustListContextOptions["ts119615"]
+    : undefined;
   const result = await runAuditInMemory(
     {
       source: options.input,
@@ -113,10 +117,11 @@ export async function runAudit(options: CliOptions, tool: string | BuildInfo): P
       includeJsonLoteChecks: options.includeJsonLoteChecks,
       fetch: options.fetch,
       rpacChain,
-      context: options.contextual || priorArtifact || trustContext ? {
+      context: options.contextual || priorArtifact || trustContext || ts119615 ? {
         dereference: options.contextual,
         priorArtifacts: priorArtifact ? [priorArtifact] : undefined,
         aptitudeTrustContext: trustContext,
+        ts119615,
       } : undefined,
       profile: options.profile,
     },
@@ -502,6 +507,10 @@ function attachPilotResultAxes(
 ): TrustedListAuditResult {
   const evidence = options.context?.aptitudeTrustContext;
   if (evidence) result.aptitudeTrustContext = assessAptitudeTrustContext(evidence);
+  const ts119615 = options.context?.ts119615;
+  if (ts119615 || options.profile) {
+    result.ts119615Coverage = assessTs119615Consumption(ts119615 ?? { listOnly: true });
+  }
   return result;
 }
 
