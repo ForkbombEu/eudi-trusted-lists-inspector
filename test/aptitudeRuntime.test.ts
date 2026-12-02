@@ -7,6 +7,7 @@ import {
   deriveXmlSignedContentDigest,
   lotePayloadDigest,
   runtimeScopeKey,
+  validateAptitudeRuntimeEvidence,
   type AptitudeRuntimeAssessment,
   type AptitudeRuntimeEvidence,
   type RuntimeAcceptedState,
@@ -144,10 +145,27 @@ describe("APTITUDE runtime refresh and freshness", () => {
     const exactNextUpdate = assessAptitudeRuntimeTransition(evidence({
       candidate: { ...evidence().candidate, nextUpdate: EVALUATION },
     }));
-    expect(exactNextUpdate.freshness.overdue).toBe(false);
-    expect(exactNextUpdate.status).toBe("accepted");
+    expect(exactNextUpdate.freshness.overdue).toBe(true);
+    expect(exactNextUpdate.status).toBe("refused");
+    expect(exactNextUpdate.subStatus).toBe("LIST_OVERDUE");
   });
 });
+
+  it("refuses missing or unparseable candidate dates instead of passing freshness", () => {
+    const missingNextUpdate = assessAptitudeRuntimeTransition(evidence({
+      candidate: { ...evidence().candidate, nextUpdate: undefined },
+    }));
+    expect(missingNextUpdate.freshness.candidateCurrentAtEvaluation).toBe(false);
+    expect(missingNextUpdate.status).toBe("refused");
+    expect(missingNextUpdate.subStatus).toBe("LIST_DATETIME_MISSING_OR_INVALID");
+
+    const garbageIssue = assessAptitudeRuntimeTransition(evidence({
+      candidate: { ...evidence().candidate, listIssueDateTime: "not-a-date" },
+    }));
+    expect(garbageIssue.status).toBe("refused");
+    expect(garbageIssue.subStatus).toBe("LIST_DATETIME_MISSING_OR_INVALID");
+    expect(status(garbageIssue, "aptitude.runtime.freshness")).toBe("not_checked");
+  });
 
 describe("APTITUDE runtime rollback and content digests", () => {
   it("rejects a lower sequence and same-sequence different content, and accepts unchanged content", () => {
@@ -311,6 +329,45 @@ describe("APTITUDE runtime persistence boundaries", () => {
     expect(historical.status).toBe("refused");
     expect(historical.subStatus).toBe("HISTORICAL_ENTITLEMENT_ONLY");
     expect(historical.membership.historicalEligibility).toBe(true);
+  });
+
+  it("persists through the store even when caller evidence has no stateCommit", async () => {
+    const store = new MemoryStore();
+    const result = await applyAptitudeRuntimeTransition({
+      evidence: evidence({ accepted: undefined, stateCommit: undefined }),
+      store,
+    });
+    expect(result.status).toBe("accepted");
+    expect(result.stateCommit).toMatchObject({ outcome: "committed", acceptedStateUpdated: true });
+    expect(store.snapshot(runtimeScopeKey(identity()))?.accepted?.sequence).toBe(6);
+  });
+
+  it("refuses accepted state from another scope and mismatched committed state", () => {
+    const scopeMismatch = assessAptitudeRuntimeTransition(evidence({
+      accepted: acceptedState({ identity: identity({ territory: "DE" }), sequence: 50 }),
+    }));
+    expect(scopeMismatch.status).toBe("refused");
+    expect(scopeMismatch.subStatus).toBe("ACCEPTED_STATE_SCOPE_MISMATCH");
+
+    const mismatchedCommit = assessAptitudeRuntimeTransition(evidence({
+      stateCommit: {
+        attempted: true,
+        outcome: "committed",
+        acceptedState: acceptedState({ sequence: 7, signedContentDigest: DIGEST("c") }),
+      },
+    }));
+    expect(mismatchedCommit.status).toBe("refused");
+    expect(mismatchedCommit.stateCommit.outcome).toBe("failed");
+  });
+
+  it("validates caller runtime evidence for the CLI seam", () => {
+    const errors = validateAptitudeRuntimeEvidence({ evaluationTime: EVALUATION });
+    expect(errors).toEqual(expect.arrayContaining([
+      "candidate must be an object",
+      "refresh requires attempted and outcome",
+    ]));
+    expect(errors.some((entry) => entry.startsWith("provenance requires"))).toBe(true);
+    expect(validateAptitudeRuntimeEvidence(evidence())).toEqual([]);
   });
 
   it("injects failed persistence, restart restoration and concurrent acceptance races", async () => {

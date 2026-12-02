@@ -509,6 +509,141 @@ const ts119615ConsumptionEvidence = {
   },
 } as const;
 
+const runtimeDigest = {
+  type: "object",
+  required: ["source", "algorithm"],
+  additionalProperties: false,
+  properties: {
+    source: { type: "string", enum: ["jws_payload_octets", "validated_xml_reference", "unsupported"] },
+    algorithm: { type: "string", const: "sha256" },
+    value: { type: "string", pattern: "^[A-Fa-f0-9]{64}$" },
+    limitation: { type: "string", maxLength: 2000 },
+    reference: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        uri: { type: "string", maxLength: 2000 },
+        transforms: { type: "array", maxItems: 16, items: { type: "string", maxLength: 500 } },
+        canonicalization: { type: "string", maxLength: 500 },
+        digestAlgorithm: { type: "string", maxLength: 500 },
+        cryptographicallyValidated: { type: "boolean" },
+      },
+    },
+  },
+} as const;
+
+const runtimeIdentity = {
+  type: "object",
+  required: ["logicalListId", "listType"],
+  additionalProperties: false,
+  properties: {
+    logicalListId: { type: "string", minLength: 1, maxLength: 300 },
+    profileId: { type: "string", const: APTITUDE_PR135_PROFILE_ID },
+    listType: { type: "string", minLength: 1, maxLength: 500 },
+    territory: { type: "string", minLength: 2, maxLength: 8 },
+    requestedType: { type: "string", maxLength: 500 },
+  },
+} as const;
+
+const runtimeProvenance = {
+  type: "object",
+  required: ["source", "origin", "observedBy", "observedAt"],
+  additionalProperties: false,
+  properties: {
+    source: { type: "string", minLength: 1, maxLength: 1000 },
+    origin: { type: "string", minLength: 1, maxLength: 1000 },
+    observedBy: { type: "string", enum: ["caller_supplied", "integration_harness"] },
+    observedAt: { type: "string", format: "date-time" },
+  },
+} as const;
+
+const runtimeAcceptedState = {
+  type: "object",
+  required: ["identity", "sequence", "signedContentDigest", "acceptedAt", "location"],
+  additionalProperties: false,
+  properties: {
+    identity: runtimeIdentity,
+    sequence: { type: "integer", minimum: 0, maximum: 1_000_000_000 },
+    signedContentDigest: runtimeDigest,
+    acceptedAt: { type: "string", format: "date-time" },
+    location: { type: "string", minLength: 1, maxLength: 2000 },
+    nextUpdate: { type: "string", format: "date-time" },
+    stateVersion: { type: "integer", minimum: 0, maximum: 1_000_000_000 },
+  },
+} as const;
+
+const runtimeCandidate = {
+  type: "object",
+  required: ["artifactLocation", "identity", "role", "sequence", "provenance"],
+  additionalProperties: false,
+  properties: {
+    artifactLocation: { type: "string", minLength: 1, maxLength: 2000 },
+    artifactSha256: { type: "string", pattern: "^[A-Fa-f0-9]{64}$" },
+    identity: runtimeIdentity,
+    role: { type: "string", enum: ["current_lote", "current_lotl", "current_tl", "archived_lotl_pivot"] },
+    sequence: { type: "integer", minimum: 0, maximum: 1_000_000_000 },
+    signedContentDigest: runtimeDigest,
+    listIssueDateTime: { type: "string", format: "date-time" },
+    nextUpdate: { type: "string", format: "date-time" },
+    authenticationOutcome: { type: "string", maxLength: 500 },
+    membership: { type: "string", enum: ["current", "removed", "withdrawn"] },
+    historyEntitlement: {
+      type: "object",
+      required: ["authenticated", "establishesEligibility"],
+      additionalProperties: false,
+      properties: {
+        authenticated: { type: "boolean" },
+        establishesEligibility: { type: "boolean" },
+        source: { type: "string", maxLength: 1000 },
+      },
+    },
+    provenance: runtimeProvenance,
+  },
+} as const;
+
+const aptitudeRuntimeEvidence = {
+  type: "object",
+  required: ["evaluationTime", "candidate", "refresh", "provenance"],
+  additionalProperties: false,
+  properties: {
+    evaluationTime: { type: "string", format: "date-time" },
+    lastSuccessfulRetrieval: { type: "string", format: "date-time" },
+    accepted: runtimeAcceptedState,
+    candidate: runtimeCandidate,
+    refresh: {
+      type: "object",
+      required: ["attempted", "outcome"],
+      additionalProperties: false,
+      properties: {
+        attempted: { type: "boolean" },
+        outcome: { type: "string", enum: ["success", "failure", "not_attempted"] },
+        completedAt: { type: "string", format: "date-time" },
+        detail: { type: "string", maxLength: 2000 },
+      },
+    },
+    stateCommit: {
+      type: "object",
+      required: ["attempted", "outcome"],
+      additionalProperties: false,
+      properties: {
+        attempted: { type: "boolean" },
+        outcome: { type: "string", enum: ["committed", "failed", "not_attempted"] },
+        detail: { type: "string", maxLength: 2000 },
+        acceptedState: runtimeAcceptedState,
+      },
+    },
+    provenance: runtimeProvenance,
+    pivotPolicy: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        lotePivots: { type: "string", const: "disabled" },
+        lotlArchivedPivots: { type: "string", const: "enabled" },
+      },
+    },
+  },
+} as const;
+
 const contextualEvidence = {
   type: "object",
   additionalProperties: false,
@@ -521,11 +656,7 @@ const contextualEvidence = {
     ts119602: ts119602ContextualEvidence,
     aptitudeTrustContext: aptitudeTrustContextEvidence,
     ts119615: ts119615ConsumptionEvidence,
-    runtime: {
-      type: "object",
-      additionalProperties: true,
-      description: "Caller-supplied Aptitude runtime evidence: evaluation clock, prior accepted state, candidate digest/sequence, refresh outcome and state-commit outcome. Inspector never persists it across requests.",
-    },
+    runtime: aptitudeRuntimeEvidence,
     maxDereferences: { type: "integer", minimum: 1, maximum: 32, default: 16 },
     maxBytesPerArtifact: { type: "integer", minimum: 1, maximum: 20971520, default: 5242880 },
     concurrency: { type: "integer", minimum: 1, maximum: 32, default: 4 },

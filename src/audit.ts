@@ -8,7 +8,7 @@ import { assessJsonLote } from "./json/loteChecks.js";
 import { assessAptitudeProfile } from "./profiles/aptitudePr135Assessment.js";
 import { assessAptitudeTrustContext } from "./profiles/aptitudeTrustContext.js";
 import { assessTs119615Consumption } from "./standards/ts119615Coverage.js";
-import { assessAptitudeRuntimeTransition } from "./profiles/aptitudeRuntime.js";
+import { assessAptitudeRuntimeTransition, validateAptitudeRuntimeEvidence } from "./profiles/aptitudeRuntime.js";
 import { emptyPointerEvidence, parseLotl, parseLotlJson } from "./lotl.js";
 import type { LotlFormat } from "./lotl.js";
 import { assessWeBuildProfile } from "./profiles/weBuild.js";
@@ -106,8 +106,15 @@ export async function runAudit(options: CliOptions, tool: string | BuildInfo): P
     ? JSON.parse(await readFile(options.ts119615Evidence, "utf8")) as TrustListContextOptions["ts119615"]
     : undefined;
   const runtime = options.runtimeEvidence
-    ? JSON.parse(await readFile(options.runtimeEvidence, "utf8")) as TrustListContextOptions["runtime"]
+    ? JSON.parse(await readFile(options.runtimeEvidence, "utf8")) as unknown
     : undefined;
+  if (runtime !== undefined) {
+    const runtimeErrors = validateAptitudeRuntimeEvidence(runtime);
+    if (runtimeErrors.length > 0) {
+      throw new Error(`Invalid runtime evidence: ${runtimeErrors.join("; ")}`);
+    }
+  }
+  const runtimeEvidence = runtime as TrustListContextOptions["runtime"];
   const result = await runAuditInMemory(
     {
       source: options.input,
@@ -126,7 +133,7 @@ export async function runAudit(options: CliOptions, tool: string | BuildInfo): P
         priorArtifacts: priorArtifact ? [priorArtifact] : undefined,
         aptitudeTrustContext: trustContext,
         ts119615,
-        runtime,
+        runtime: runtimeEvidence,
       } : undefined,
       profile: options.profile,
     },

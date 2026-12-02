@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import { buildServer } from "../src/api/server.js";
 import { createBuildInfo } from "../src/provenance.js";
@@ -16,6 +17,28 @@ describe("runtime evidence API schema", () => {
     });
     expect(response.statusCode).toBe(400);
     expect(response.json()).toMatchObject({ error: { code: "invalid_request" } });
+    await app.close();
+  });
+
+  it("accepts a bounded runtime fixture and attaches the result", async () => {
+    const app = await buildServer({ build: createBuildInfo({ version: "0.0.0-test" }) });
+    const content = await readFile("test/fixtures/json-lote.json", "utf8");
+    const runtime = JSON.parse(await readFile("test/fixtures/aptitude-runtime-evidence.json", "utf8"));
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/audit/artifact",
+      payload: {
+        content,
+        contentType: "application/json",
+        profile: {
+          id: "aptitude-pr135-1941b7f",
+          requestedLoteType: "http://uri.etsi.org/19602/LoTEType/EUPIDProvidersList",
+        },
+        context: { runtime },
+      },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().result.aptitudeRuntime).toMatchObject({ status: "accepted" });
     await app.close();
   });
 });

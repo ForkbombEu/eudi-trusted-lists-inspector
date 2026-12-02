@@ -110,6 +110,7 @@ export type RollbackOutcome =
   | "unchanged_same_sequence"
   | "rejected_lower_sequence"
   | "rejected_same_sequence_different_content"
+  | "rejected_scope_mismatch"
   | "comparison_unsupported";
 
 export interface AptitudeRuntimeAssessment {
@@ -302,6 +303,7 @@ export function deriveXmlSignedContentDigest(
 export function assessAptitudeRuntimeTransition(
   evidence: AptitudeRuntimeEvidence,
   now: Date = new Date(evidence.evaluationTime),
+  options: { deferStateCommit?: boolean } = {},
 ): AptitudeRuntimeAssessment {
   const checks: CheckResult[] = [];
   const add = (id: string, status: CheckResult["status"], severity: CheckResult["severity"], message: string, detail?: unknown) => {
@@ -363,13 +365,14 @@ export function assessAptitudeRuntimeTransition(
     return result;
   }
 
-  const issue = evidence.candidate.listIssueDateTime ? new Date(evidence.candidate.listIssueDateTime) : undefined;
-  const nextUpdate = evidence.candidate.nextUpdate ? new Date(evidence.candidate.nextUpdate) : undefined;
+  const issue = parseRuntimeDate(evidence.candidate.listIssueDateTime);
+  const nextUpdate = parseRuntimeDate(evidence.candidate.nextUpdate);
+  const missingOrInvalidDates = issue === undefined || nextUpdate === undefined;
   const notYetValid = Boolean(issue && issue.getTime() > evaluation.getTime());
-  const overdue = Boolean(nextUpdate && nextUpdate.getTime() < evaluation.getTime());
+  const overdue = Boolean(nextUpdate && nextUpdate.getTime() <= evaluation.getTime());
   result.freshness = {
     evaluationTime: evaluationIso,
-    candidateCurrentAtEvaluation: !notYetValid && !overdue,
+    candidateCurrentAtEvaluation: !missingOrInvalidDates && !notYetValid && !overdue,
     overdue,
     notYetValid,
     listIssueDateTime: evidence.candidate.listIssueDateTime,
@@ -377,15 +380,21 @@ export function assessAptitudeRuntimeTransition(
   };
   add(
     "aptitude.runtime.freshness",
-    notYetValid ? "fail" : overdue ? "fail" : "pass",
-    notYetValid || overdue ? "error" : "info",
-    notYetValid
-      ? "The candidate list issue time is in the future relative to the evaluation time; the pilot rejects runtime use."
-      : overdue
-        ? "The candidate list is overdue relative to its NextUpdate; the pilot rejects runtime use."
-        : "The candidate list is current at the evaluation time.",
-    { evaluationTime: evaluationIso, listIssueDateTime: evidence.candidate.listIssueDateTime, nextUpdate: evidence.candidate.nextUpdate, notYetValid, overdue },
+    missingOrInvalidDates ? "not_checked" : notYetValid ? "fail" : overdue ? "fail" : "pass",
+    missingOrInvalidDates || notYetValid || overdue ? "error" : "info",
+    missingOrInvalidDates
+      ? "The candidate ListIssueDateTime or NextUpdate is missing or unparseable, so freshness cannot be established and runtime use is refused."
+      : notYetValid
+        ? "The candidate list issue time is in the future relative to the evaluation time; the pilot rejects runtime use."
+        : overdue
+          ? "The candidate list is overdue relative to its NextUpdate; the pilot rejects runtime use."
+          : "The candidate list is current at the evaluation time.",
+    { evaluationTime: evaluationIso, listIssueDateTime: evidence.candidate.listIssueDateTime, nextUpdate: evidence.candidate.nextUpdate, notYetValid, overdue, missingOrInvalidDates },
   );
+  if (missingOrInvalidDates) {
+    result.subStatus = "LIST_DATETIME_MISSING_OR_INVALID";
+    return result;
+  }
   if (notYetValid) {
     result.subStatus = "LOTE_PROFILE_VIOLATION";
     result.ambiguities.push({
@@ -441,6 +450,10 @@ export function assessAptitudeRuntimeTransition(
     rollback.detail,
     { acceptedSequence: rollback.acceptedSequence, candidateSequence: rollback.candidateSequence, candidateDigest: rollback.candidateDigest, acceptedDigest: rollback.acceptedDigest },
   );
+  if (rollback.outcome === "rejected_scope_mismatch") {
+    result.subStatus = "ACCEPTED_STATE_SCOPE_MISMATCH";
+    return result;
+  }
   if (rollback.outcome === "rejected_lower_sequence") {
     result.subStatus = "SEQUENCE_ROLLBACK";
     return result;
@@ -454,7 +467,17 @@ export function assessAptitudeRuntimeTransition(
     return result;
   }
 
-  const commit = assessStateCommit(evidence.stateCommit, rollback.outcome);
+  if (options.deferStateCommit) {
+    result.stateCommit = {
+      outcome: "not_attempted",
+      acceptedStateUpdated: false,
+      detail: "Persistence is deferred to the caller-owned store and is committed before runtime success.",
+    };
+    result.status = "accepted";
+    result.subStatus = rollback.outcome === "unchanged_same_sequence" ? "UNCHANGED_SAME_SEQUENCE" : "ACCEPTED";
+    return result;
+  }
+  const commit = assessStateCommit(evidence.stateCommit, rollback.outcome, evidence.candidate);
   result.stateCommit = commit;
   add(
     "aptitude.runtime.state_commit",
@@ -498,13 +521,22 @@ export async function applyAptitudeRuntimeTransition(input: {
     };
     return result;
   }
+  const accepted = stored.accepted ?? input.evidence.accepted;
   const result = assessAptitudeRuntimeTransition(
-    { ...input.evidence, accepted: stored.accepted ?? input.evidence.accepted },
+    { ...input.evidence, accepted, stateCommit: undefined },
     input.now,
+    { deferStateCommit: true },
   );
-  if (result.status !== "accepted" || result.rollback.outcome === "unchanged_same_sequence") return result;
+  if (result.status !== "accepted") return result;
+  if (result.rollback.outcome === "unchanged_same_sequence") {
+    result.stateCommit = {
+      outcome: "not_required",
+      acceptedStateUpdated: false,
+      detail: "The accepted high-water state is unchanged; no new state is required before runtime success.",
+    };
+    return result;
+  }
 
-  const accepted = input.evidence.accepted ?? stored.accepted;
   const next: RuntimeAcceptedState = {
     identity: input.evidence.candidate.identity,
     sequence: input.evidence.candidate.sequence,
@@ -512,7 +544,7 @@ export async function applyAptitudeRuntimeTransition(input: {
     acceptedAt: (input.now ?? new Date(input.evidence.evaluationTime)).toISOString(),
     location: input.evidence.candidate.artifactLocation,
     nextUpdate: input.evidence.candidate.nextUpdate,
-    stateVersion: (accepted?.stateVersion ?? stored.version) + 1,
+    stateVersion: stored.version + 1,
   };
   const committed = await input.store.commit(scopeKey, next, stored.version);
   result.stateCommit = {
@@ -644,6 +676,16 @@ function assessRollback(
       candidateDigest: candidateDigest?.value,
     };
   }
+  if (runtimeScopeKey(candidate.identity) !== runtimeScopeKey(accepted.identity)) {
+    return {
+      outcome: "rejected_scope_mismatch",
+      detail: `The accepted state belongs to a different runtime scope (${runtimeScopeKey(accepted.identity)}) than the candidate (${runtimeScopeKey(candidate.identity)}).`,
+      acceptedSequence: accepted.sequence,
+      candidateSequence: candidate.sequence,
+      candidateDigest: candidateDigest?.value,
+      acceptedDigest: accepted.signedContentDigest.value,
+    };
+  }
   if (candidate.sequence < accepted.sequence) {
     return {
       outcome: "rejected_lower_sequence",
@@ -708,6 +750,7 @@ function assessRollback(
 function assessStateCommit(
   evidence: RuntimeStateCommitEvidence | undefined,
   rollback: RollbackOutcome,
+  candidate: AptitudeRuntimeCandidate,
 ): AptitudeRuntimeAssessment["stateCommit"] {
   if (rollback === "unchanged_same_sequence") {
     if (evidence?.outcome === "failed") {
@@ -730,6 +773,17 @@ function assessStateCommit(
       detail: "State persistence was not reported. Acceptance is not asserted because state must be persisted before runtime success.",
     };
   }
+  if (evidence.outcome === "committed" && evidence.acceptedState
+    && (evidence.acceptedState.sequence !== candidate.sequence
+      || evidence.acceptedState.signedContentDigest.value !== candidate.signedContentDigest?.value)) {
+    return {
+      outcome: "failed",
+      acceptedStateUpdated: false,
+      detail: "The reported committed state does not equal the candidate sequence and signed-content digest.",
+      acceptedSequence: evidence.acceptedState.sequence,
+      acceptedDigest: evidence.acceptedState.signedContentDigest.value,
+    };
+  }
   if (evidence.outcome !== "committed") {
     return {
       outcome: evidence.outcome === "failed" ? "failed" : "not_attempted",
@@ -748,6 +802,62 @@ function assessStateCommit(
     acceptedSequence: evidence.acceptedState?.sequence,
     acceptedDigest: evidence.acceptedState?.signedContentDigest.value,
   };
+}
+
+function parseRuntimeDate(value: string | undefined): Date | undefined {
+  if (!value) return undefined;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? undefined : parsed;
+}
+
+/** Bounded CLI input validation for caller-supplied runtime evidence. */
+export function validateAptitudeRuntimeEvidence(value: unknown): string[] {
+  const errors: string[] = [];
+  if (!isRecord(value)) return ["runtime evidence must be a JSON object"];
+  if (typeof value.evaluationTime !== "string" || !Number.isFinite(Date.parse(value.evaluationTime))) {
+    errors.push("evaluationTime must be a valid date-time");
+  }
+  const candidate = value.candidate;
+  if (!isRecord(candidate)) {
+    errors.push("candidate must be an object");
+  } else {
+    if (typeof candidate.artifactLocation !== "string" || candidate.artifactLocation.length === 0) errors.push("candidate.artifactLocation is required");
+    if (!isRecord(candidate.identity) || typeof candidate.identity.logicalListId !== "string" || typeof candidate.identity.listType !== "string") {
+      errors.push("candidate.identity requires logicalListId and listType");
+    }
+    if (!["current_lote", "current_lotl", "current_tl", "archived_lotl_pivot"].includes(String(candidate.role))) errors.push("candidate.role is invalid");
+    if (!Number.isInteger(candidate.sequence) || Number(candidate.sequence) < 0) errors.push("candidate.sequence must be a non-negative integer");
+    for (const field of ["listIssueDateTime", "nextUpdate"] as const) {
+      if (candidate[field] !== undefined && (typeof candidate[field] !== "string" || !Number.isFinite(Date.parse(candidate[field] as string)))) {
+        errors.push(`candidate.${field} must be a valid date-time`);
+      }
+    }
+    if (!isRecord(candidate.provenance)) errors.push("candidate.provenance is required");
+  }
+  const refresh = value.refresh;
+  if (!isRecord(refresh) || typeof refresh.attempted !== "boolean" || !["success", "failure", "not_attempted"].includes(String(refresh.outcome))) {
+    errors.push("refresh requires attempted and outcome");
+  }
+  if (!isRecord(value.provenance)
+    || typeof value.provenance.source !== "string"
+    || typeof value.provenance.origin !== "string"
+    || !["caller_supplied", "integration_harness"].includes(String(value.provenance.observedBy))
+    || typeof value.provenance.observedAt !== "string"
+    || !Number.isFinite(Date.parse(value.provenance.observedAt))) {
+    errors.push("provenance requires source, origin, observedBy and observedAt");
+  }
+  if (value.accepted !== undefined) {
+    if (!isRecord(value.accepted) || !isRecord(value.accepted.identity) || typeof value.accepted.identity.logicalListId !== "string") {
+      errors.push("accepted.identity is invalid");
+    } else if (!Number.isInteger(value.accepted.sequence) || !isRecord(value.accepted.signedContentDigest)) {
+      errors.push("accepted.sequence and accepted.signedContentDigest are required");
+    }
+  }
+  return errors;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function directChild(parent: Element, localName: string): Element | undefined {
