@@ -665,7 +665,7 @@ components:
           properties:
             outcome:
               type: string
-              enum: [resolved, missing_material, wrong_scope, invalid_material, invalid_reference_encoding, non_authorised_signer, ambiguous_signer, expired_signer, key_mismatch, invalid_signature]
+              enum: [resolved, missing_material, wrong_scope, invalid_material, invalid_header, invalid_reference_encoding, non_authorised_signer, ambiguous_signer, expired_signer, key_mismatch, invalid_signature]
             detail: { type: string }
             matchedBy: { type: string, enum: ['x5t#S256_exact_der'] }
             signerFingerprintSha256: { type: string }

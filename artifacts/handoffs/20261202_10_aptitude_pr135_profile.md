@@ -60,7 +60,7 @@ Pending in the prompt-10 commit
 
 - `npm run lint` — passed.
 - `npm run format` and `npm run format:check` — passed.
-- `npx vitest run test/aptitudePr135.test.ts` — **18/18 passed**.
+- `npx vitest run test/aptitudePr135.test.ts` — **18/18 passed** at implementation, **21/21 passed** after review follow-up.
 - Focused regression: `npx vitest run test/jades.test.ts
   test/loteChecks.test.ts test/audit.test.ts` — **29/29 passed**.
 - API/report regression: `npx vitest run test/api.test.ts test/report.test.ts`
@@ -113,6 +113,18 @@ work should consume these fields rather than re-parsing the artifact.
 Registry exports for later prompts: `APTITUDE_PR135_PROFILE`,
 `APTITUDE_PR135_LOTE_TYPES`, `APTITUDE_PR135_STANDARDS`,
 `aptitudeLoteTypeProfileFor`, `aptitudeServiceTypeAllowed`.
+
+## Review Follow-up
+
+A reviewer reproduced pilot trust being derived from an invalid protected header:
+signer resolution and ES256 verification ran even when parsing failed, so
+`payload.verified` could be true for `alg:none`, unsupported `crit`, or duplicate
+`LoTE` claims. The fix gates resolution and verification on a valid protected
+header, requires `parsed.valid && headerValid && signatureVerified` before
+marking the payload verified, and adds signed regression tests for those cases.
+The pinned topic's TS 119 602 Clause 6.8.0 signer subject rule is now implemented
+as pilot-policy checks: signer `countryName` must be `EU`, and a signer
+`organizationName` must match a verified `SchemeOperatorName`.
 
 ## Known Caveats
 

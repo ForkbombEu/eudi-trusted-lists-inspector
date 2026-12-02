@@ -34,6 +34,7 @@ interface ResultInput {
   selection: AptitudeProfileSelection;
   parsed: AptitudeJwsParseResult;
   signatureVerified: boolean;
+  payloadVerified: boolean;
 }
 
 /**
@@ -73,7 +74,7 @@ export function assessAptitudeProfile(input: AssessAptitudeProfileInput): Aptitu
       "The requested LoTE type is not one of the seven types declared by the pinned pilot profile.",
       { requestedLoteType: selection.requestedLoteType, supported: APTITUDE_PR135_PROFILE.loteTypes.map((profile) => profile.loteType) },
     );
-    return makeResult({ checks, resolution: emptyResolution, selection, parsed, signatureVerified: false });
+    return makeResult({ checks, resolution: emptyResolution, selection, parsed, signatureVerified: false, payloadVerified: false });
   }
   add(
     "aptitude.pr135.profile.requested_type",
@@ -111,16 +112,24 @@ export function assessAptitudeProfile(input: AssessAptitudeProfileInput): Aptitu
 
   checkMediaType(add, input.contentType);
 
-  const materialResolution = resolveAptitudeSignerMaterial(selection, parsed.thumbprintSha256, assessmentDate);
-  const resolution = materialResolution;
-  const materialResolved = resolution.outcome === "resolved" && resolution.signer !== undefined;
+  const resolution: SignerMaterialResolution = headerValid
+    ? resolveAptitudeSignerMaterial(selection, parsed.thumbprintSha256, assessmentDate)
+    : {
+      outcome: headerFailureOutcome(headerErrors),
+      detail: "Signer resolution was not attempted because the protected header failed the pilot validation rules.",
+      candidateCount: 0,
+      candidates: [],
+    };
+  const materialResolved = headerValid && resolution.outcome === "resolved" && resolution.signer !== undefined;
   add(
     "aptitude.pr135.signature.signer_material",
-    materialResolved ? "pass" : "fail",
-    materialResolved ? "info" : "critical",
-    materialResolved
-      ? "The external signer material is scoped to this profile, requested type and source, and resolves the declared x5t#S256 digest unambiguously."
-      : resolution.detail,
+    !headerValid ? "not_checked" : materialResolved ? "pass" : "fail",
+    !headerValid ? "warning" : materialResolved ? "info" : "critical",
+    !headerValid
+      ? "External signer material was not resolved because the protected header is invalid."
+      : materialResolved
+        ? "The external signer material is scoped to this profile, requested type and source, and resolves the declared x5t#S256 digest unambiguously."
+        : resolution.detail,
     {
       outcome: resolution.outcome,
       candidateCount: resolution.candidateCount,
@@ -193,7 +202,8 @@ export function assessAptitudeProfile(input: AssessAptitudeProfileInput): Aptitu
   }
 
   const claimsValid = isRecord(parsed.claims) && isRecord(parsed.loTE);
-  if (signatureVerified && claimsValid && parsed.loTE) {
+  const payloadVerified = parsed.valid && headerValid && signatureVerified && claimsValid && parsed.loTE !== undefined;
+  if (payloadVerified && parsed.loTE) {
     add(
       "aptitude.pr135.payload.verified",
       "pass",
@@ -220,7 +230,71 @@ export function assessAptitudeProfile(input: AssessAptitudeProfileInput): Aptitu
     );
   }
 
-  return makeResult({ checks, resolution, signerFingerprint, selection, parsed, signatureVerified });
+  checkSignerSchemeMetadata(add, resolution, parsed, payloadVerified);
+  return makeResult({ checks, resolution, signerFingerprint, selection, parsed, signatureVerified, payloadVerified });
+}
+
+function headerFailureOutcome(errors: { code: string }[]): "invalid_header" | "invalid_reference_encoding" {
+  return errors.some((error) => error.code === "invalid_reference_encoding")
+    ? "invalid_reference_encoding"
+    : "invalid_header";
+}
+
+function checkSignerSchemeMetadata(
+  add: (id: string, status: CheckResult["status"], severity: CheckResult["severity"], message: string, evidence?: unknown) => void,
+  resolution: SignerMaterialResolution,
+  parsed: AptitudeJwsParseResult,
+  payloadVerified: boolean,
+): void {
+  const signer = resolution.signer;
+  if (!signer) {
+    add("aptitude.pr135.signature.signer_subject.country", "not_checked", "info", "Signer countryName was not checked because no scoped signer certificate was resolved.");
+    add("aptitude.pr135.signature.signer_subject.organization", "not_checked", "info", "Signer organizationName was not matched because no scoped signer certificate was resolved.");
+    return;
+  }
+  const countries = distinguishedNameValues(signer.summary.subject ?? "", "C");
+  const countryMatches = countries.some((country) => country.toUpperCase() === "EU");
+  add(
+    "aptitude.pr135.signature.signer_subject.country",
+    countryMatches ? "pass" : "fail",
+    countryMatches ? "info" : "error",
+    countryMatches
+      ? "Pilot policy: the signer subject countryName is EU, matching the pinned SchemeTerritory value."
+      : "Pilot policy: the signer subject countryName is not EU, so it does not match the pinned SchemeTerritory value.",
+    { observed: countries, expected: "EU", source: "Pinned APTITUDE list topic, [ETSI TS 119 602 V1.1.1, Clause 6.8.0]" },
+  );
+  if (!payloadVerified || !parsed.loTE || !isRecord(parsed.loTE.ListAndSchemeInformation)) {
+    add("aptitude.pr135.signature.signer_subject.organization", "not_checked", "warning", "Signer organizationName was not matched because the LoTE claim is not verified.");
+    return;
+  }
+  const names = multilingualValues(parsed.loTE.ListAndSchemeInformation.SchemeOperatorName);
+  const organizations = distinguishedNameValues(signer.summary.subject ?? "", "O");
+  const organizationMatches = names.length > 0 && organizations.some((organization) => names.includes(organization));
+  add(
+    "aptitude.pr135.signature.signer_subject.organization",
+    organizationMatches ? "pass" : "fail",
+    organizationMatches ? "info" : "error",
+    organizationMatches
+      ? "Pilot policy: the signer subject organizationName matches a verified SchemeOperatorName value."
+      : "Pilot policy: the signer subject organizationName does not match any verified SchemeOperatorName value.",
+    { observed: organizations, expected: names, source: "Pinned APTITUDE list topic, [ETSI TS 119 602 V1.1.1, Clause 6.8.0]" },
+  );
+}
+
+function multilingualValues(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry) => {
+    if (!isRecord(entry)) return [];
+    const candidate = entry.value ?? entry.uriValue;
+    return typeof candidate === "string" && candidate.length > 0 ? [candidate] : [];
+  });
+}
+
+function distinguishedNameValues(subject: string, attribute: "C" | "O"): string[] {
+  const values: string[] = [];
+  const pattern = new RegExp(`(?:^|\\n|,\\s*)${attribute}=((?:\\\\.|[^\\n,])*)`, "g");
+  for (const match of subject.matchAll(pattern)) values.push(match[1].trim().replace(/\\\\([,=+<>#;"\\\\])/g, "$1"));
+  return values;
 }
 
 function makeResult(input: ResultInput): AptitudeProfileAssessment {
@@ -266,9 +340,9 @@ function makeResult(input: ResultInput): AptitudeProfileAssessment {
       independentlyAuthenticated: input.selection.signerMaterial?.independentlyAuthenticated,
     },
     payload: {
-      verified: input.signatureVerified,
-      sha256: input.parsed.payloadBytes && input.signatureVerified ? sha256Hex(input.parsed.payloadBytes) : undefined,
-      loTEType: input.signatureVerified && information && typeof information.LoTEType === "string" ? information.LoTEType : undefined,
+      verified: input.payloadVerified,
+      sha256: input.parsed.payloadBytes && input.payloadVerified ? sha256Hex(input.parsed.payloadBytes) : undefined,
+      loTEType: input.payloadVerified && information && typeof information.LoTEType === "string" ? information.LoTEType : undefined,
     },
     deviations: [...APTITUDE_PR135_DECLARED_DEVIATIONS],
     limitations: [...APTITUDE_PR135_LIMITATIONS],

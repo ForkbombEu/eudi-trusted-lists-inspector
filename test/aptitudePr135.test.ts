@@ -1,3 +1,4 @@
+import { sign } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { assessArtifactContent } from "../src/audit.js";
 import { buildServer } from "../src/api/server.js";
@@ -28,6 +29,16 @@ function compact(header: Record<string, unknown>, payload: unknown, certificate:
 
 function segment(value: unknown): string {
   return Buffer.from(typeof value === "string" ? value : JSON.stringify(value)).toString("base64url");
+}
+
+function rawCompact(headerText: string, payloadText: string, certificate: TestCertificate): string {
+  const headerSegment = Buffer.from(headerText).toString("base64url");
+  const payloadSegment = Buffer.from(payloadText).toString("base64url");
+  const signature = sign("sha256", Buffer.from(`${headerSegment}.${payloadSegment}`, "ascii"), {
+    key: certificate.privateKey,
+    dsaEncoding: "ieee-p1363",
+  });
+  return `${headerSegment}.${payloadSegment}.${signature.toString("base64url")}`;
 }
 
 function pilotResult(
@@ -96,6 +107,10 @@ describe("APTITUDE PR #135 pilot profile", () => {
       },
       payload: { verified: true },
     });
+    expect(result.aptitudeProfile?.checks).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "aptitude.pr135.signature.signer_subject.country", status: "pass" }),
+      expect.objectContaining({ id: "aptitude.pr135.signature.signer_subject.organization", status: "pass" }),
+    ]));
     expect(result.ts119602.checks).toContainEqual(expect.objectContaining({
       id: "json_lote.signature.jades_signing_certificate_reference",
       status: "unsupported",
@@ -217,6 +232,53 @@ describe("APTITUDE PR #135 pilot profile", () => {
     expect(result.status).toBe("PROCESS_FAILED");
     expect(statusOf(result, "aptitude.pr135.signature.signer_validity")).toBe("fail");
     expect(statusOf(result, "aptitude.pr135.signature.verification")).toBe("not_checked");
+  });
+
+  it("does not resolve or verify a signer when the protected header is invalid", () => {
+    const certificate = createTestCertificate();
+    for (const header of [{ alg: "none" }, { crit: ["exp"], exp: 1_796_205_600 }]) {
+      const result = pilotResult("pid", certificate, { header });
+      expect(result.status).toBe("PROCESS_FAILED");
+      expect(result.payload.verified).toBe(false);
+      expect(result.payload.loTEType).toBeUndefined();
+      expect(result.signerResolution.outcome).toBe("invalid_header");
+      expect(statusOf(result, "aptitude.pr135.signature.signer_material")).toBe("not_checked");
+      expect(statusOf(result, "aptitude.pr135.signature.verification")).toBe("not_checked");
+      expect(result.checks.some((check) => check.id.startsWith("aptitude.pr135.lote."))).toBe(false);
+    }
+  });
+
+  it("does not use duplicate header or claim members as verified payload data", () => {
+    const certificate = createTestCertificate();
+    const pid = aptitudeLoteTypeProfileById("pid");
+    const loTE = createPilotLoTE(pid, certificate);
+    const selection = createSelection(certificate, pid);
+    const payloadText = JSON.stringify({ LoTE: loTE });
+
+    const duplicateHeaderText = `{"alg":"ES256","iat":1796205600,"x5t#S256":"${certificate.x5tS256}","alg":"ES256"}`;
+    const duplicateHeader = assessAptitudeProfile({
+      compactJades: rawCompact(duplicateHeaderText, payloadText, certificate),
+      contentType: "application/jwt",
+      selection,
+      assessmentDate: ASSESSMENT_DATE,
+    });
+    expect(duplicateHeader.payload.verified).toBe(false);
+    expect(duplicateHeader.payload.loTEType).toBeUndefined();
+    expect(duplicateHeader.signerResolution.outcome).toBe("invalid_header");
+    expect(duplicateHeader.checks.some((check) => check.id.startsWith("aptitude.pr135.lote."))).toBe(false);
+
+    const duplicatePayloadText = `{"LoTE":${JSON.stringify(loTE)},"LoTE":${JSON.stringify(loTE)}}`;
+    const headerText = JSON.stringify({ alg: "ES256", iat: 1_796_205_600, "x5t#S256": certificate.x5tS256 });
+    const duplicatePayload = assessAptitudeProfile({
+      compactJades: rawCompact(headerText, duplicatePayloadText, certificate),
+      contentType: "application/jwt",
+      selection,
+      assessmentDate: ASSESSMENT_DATE,
+    });
+    expect(duplicatePayload.status).toBe("PROCESS_FAILED");
+    expect(duplicatePayload.payload.verified).toBe(false);
+    expect(duplicatePayload.payload.loTEType).toBeUndefined();
+    expect(duplicatePayload.checks.some((check) => check.id.startsWith("aptitude.pr135.lote."))).toBe(false);
   });
 
   it("rejects payload and header tampering over the original signing input", () => {
@@ -383,6 +445,25 @@ describe("APTITUDE PR #135 pilot profile", () => {
     const withdrawnResult = pilotResult("pub_eaa", certificate, { loTE: withdrawn });
     expect(statusOf(withdrawnResult, "aptitude.pr135.entity.0.service.0.current_operational_service")).toBe("not_applicable");
     expect(withdrawnResult.checks.find((check) => check.id === "aptitude.pr135.entity.0.service.0.current_operational_service")?.evidence).toMatchObject({ operational: false });
+  });
+
+  it("enforces the pinned signer countryName and SchemeOperatorName constraints", () => {
+    const pid = aptitudeLoteTypeProfileById("pid");
+    const wrongOrganization = createTestCertificate({ organization: "Different Operator" });
+    const organizationResult = pilotResult("pid", wrongOrganization, {
+      selection: createSelection(wrongOrganization, pid),
+    });
+    expect(organizationResult.status).toBe("PROCESS_FAILED");
+    expect(statusOf(organizationResult, "aptitude.pr135.signature.signer_subject.country")).toBe("pass");
+    expect(statusOf(organizationResult, "aptitude.pr135.signature.signer_subject.organization")).toBe("fail");
+
+    const wrongCountry = createTestCertificate({ country: "DE" });
+    const countryResult = pilotResult("pid", wrongCountry, {
+      selection: createSelection(wrongCountry, pid),
+    });
+    expect(countryResult.status).toBe("PROCESS_FAILED");
+    expect(statusOf(countryResult, "aptitude.pr135.signature.signer_subject.country")).toBe("fail");
+    expect(statusOf(countryResult, "aptitude.pr135.signature.signer_subject.organization")).toBe("pass");
   });
 
   it("reports an absent media type as not checked rather than passing the pilot", () => {

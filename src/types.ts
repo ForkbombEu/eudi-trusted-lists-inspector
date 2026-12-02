@@ -360,6 +360,7 @@ export type AptitudeSignerResolutionOutcome =
   | "missing_material"
   | "wrong_scope"
   | "invalid_material"
+  | "invalid_header"
   | "invalid_reference_encoding"
   | "non_authorised_signer"
   | "ambiguous_signer"
