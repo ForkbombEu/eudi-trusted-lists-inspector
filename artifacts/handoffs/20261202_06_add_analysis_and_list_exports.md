@@ -10,8 +10,9 @@ from the strict ETSI findings.
 
 ## Commit
 
-Pending in the prompt-06 commit (prompt-05 axis display is inseparable because
-the same axis mapping drives the GUI and every export format).
+`d40346a57c2eb609c74bf3a8d338621973c33342` — `feat(report): add scoped exports
+and separate result axes` (prompt-05 axis display is inseparable because the
+same axis mapping drives the GUI and every export format).
 
 ## Files Changed
 

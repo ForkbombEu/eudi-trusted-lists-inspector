@@ -7,6 +7,7 @@ import {
   extractTs119612StatusSnapshots,
   type Ts119612StatusSnapshot,
 } from "../src/xml/ts119612StatusChronology.js";
+import { inspectTs119612DigitalIdentity } from "../src/xml/ts119612ServiceSemantics.js";
 import { assessTs119612TspServices } from "../src/xml/ts119612TspServices.js";
 
 // The four Credimi fixtures are the saved sequence-2 and sequence-3 EAA/QEAA
@@ -48,6 +49,77 @@ describe("ETSI TS 119 612 clause 5.5.5 status-start chronology", () => {
         unchangedStatus: true,
         priorStatus: "http://uri.etsi.org/TrstSvc/TrustedList/Svcstatus/granted",
         priorStatusStart: "2026-09-18T14:12:07Z",
+      }),
+    });
+  });
+
+  it("matches an X509SKI-only successor against the predecessor certificate for the same identity (clause 5.5.3)", async () => {
+    const [prior, current] = await Promise.all([snapshot(EAA_PRIOR), readFile(EAA_CURRENT, "utf8")]);
+    const document = parseXml(current).document;
+    if (!document) throw new Error("Current fixture did not parse as XML.");
+    const namespace = document.documentElement.namespaceURI ?? "http://uri.etsi.org/02231/v2#";
+    const information = document.getElementsByTagNameNS(namespace, "ServiceInformation")[0];
+    const identity = inspectTs119612DigitalIdentity(
+      information?.getElementsByTagNameNS(namespace, "ServiceDigitalIdentity")[0],
+      namespace,
+    );
+    const ski = identity.certificates[0]?.subjectKeyIdentifier;
+    if (!ski) throw new Error("EAA fixture certificate has no SubjectKeyIdentifier.");
+    const successorSki = withServiceInformation(current, (service) => service.replace(
+      /<X509Certificate>[^<]+<\/X509Certificate>/,
+      `<X509SKI>${Buffer.from(ski, "hex").toString("base64")}</X509SKI>`,
+    ));
+    const finding = await statusStart(successorSki, [prior]);
+
+    expect(finding).toMatchObject({
+      status: "pass",
+      evidence: expect.objectContaining({
+        predecessorRelation: "immediate_predecessor",
+        unchangedStatus: true,
+      }),
+    });
+  });
+
+  it("reports the new-service fail without borrowing another same-type service's prior state", async () => {
+    const [prior, current, qeaa] = await Promise.all([
+      snapshot(EAA_PRIOR),
+      readFile(EAA_CURRENT, "utf8"),
+      readFile(QEAA_CURRENT, "utf8"),
+    ]);
+    const qeaaService = /<ServiceInformation>[\s\S]*?<\/ServiceInformation>/.exec(qeaa)?.[0];
+    const otherCertificate = qeaaService
+      ? /<X509Certificate>([^<]+)<\/X509Certificate>/.exec(qeaaService)?.[1]
+      : undefined;
+    if (!otherCertificate) throw new Error("QEAA fixture certificate is missing.");
+    const newIdentity = withServiceInformation(current, (service) => service.replace(
+      /<X509Certificate>[^<]+<\/X509Certificate>/,
+      `<X509Certificate>${otherCertificate}</X509Certificate>`,
+    ));
+    const finding = await statusStart(newIdentity, [prior]);
+
+    expect(finding).toMatchObject({
+      status: "fail",
+      evidence: expect.objectContaining({
+        newOrChangedStatus: true,
+        priorStatus: null,
+        priorStatusStart: null,
+      }),
+    });
+  });
+
+  it("reports inconclusive when the predecessor has no comparably identified service of the same type", async () => {
+    const [priorXml, current] = await Promise.all([readFile(EAA_PRIOR, "utf8"), readFile(EAA_CURRENT, "utf8")]);
+    const priorWithoutIdentity = withServiceInformation(priorXml, (service) => service.replace(
+      /<ServiceDigitalIdentity>[\s\S]*?<\/ServiceDigitalIdentity>/,
+      "<ServiceDigitalIdentity/>",
+    ));
+    const finding = await statusStart(current, [snapshotXml(priorWithoutIdentity, "prior-without-identity.xml")]);
+
+    expect(finding).toMatchObject({
+      status: "inconclusive",
+      severity: "warning",
+      evidence: expect.objectContaining({
+        missingInput: "comparable predecessor ServiceDigitalIdentity representation",
       }),
     });
   });
@@ -245,4 +317,11 @@ function snapshotXml(xml: string, source: string): Ts119612StatusSnapshot {
   const extracted = extractTs119612StatusSnapshot(xml, source);
   if (!extracted) throw new Error(`Could not extract a TS 119 612 status snapshot from ${source}.`);
   return extracted;
+}
+
+function withServiceInformation(xml: string, transform: (service: string) => string): string {
+  const start = xml.indexOf("<ServiceInformation>");
+  const end = xml.indexOf("</ServiceInformation>", start);
+  if (start < 0 || end < 0) throw new Error("ServiceInformation block is missing.");
+  return `${xml.slice(0, start)}${transform(xml.slice(start, end))}${xml.slice(end)}`;
 }

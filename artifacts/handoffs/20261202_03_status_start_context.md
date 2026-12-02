@@ -29,7 +29,7 @@ Pending in the prompt-03 commit (`fix(ts119612): judge status starting time by i
 - Aptitude PR #135 topic:291 source read at pinned `1941b7f7bae424ca99fb7365ab771ef8eff367f7`; recorded as supporting pilot evidence only.
 - `npm run format` and `npm run format:check` — passed.
 - `npm run lint` — passed.
-- `npx vitest run test/ts119612StatusChronology.test.ts test/ts119612TspServices.test.ts test/ts119612Coverage.test.ts test/ts119612Requirements.test.ts` — 29/29 passed.
+- `npx vitest run test/ts119612StatusChronology.test.ts test/ts119612TspServices.test.ts test/ts119612Coverage.test.ts test/ts119612Requirements.test.ts` — 32/32 passed after the review fix.
 - `npx vitest run` at 15:32 — 56 files, 428/428 passed.
 - A later full-suite rerun while concurrent UI edits were in flight reported 425/428; all three failures were in `test/api.test.ts` and `test/auditUi.test.ts` (the UiStatuses agent's area), not in these TS 119 612 tests.
 
@@ -38,8 +38,9 @@ Pending in the prompt-03 commit (`fix(ts119612): judge status starting time by i
 - Clause 5.5.5 forbids setting the date "associated to the new current status" before re-issuance. An unchanged status carried by a successor keeps its original effective date (Annex G.3 moves the previous current state to history only when the status changes), so the old unconditional comparator was overbroad.
 - The new evaluator:
   - fails only mandatory absence or malformed UTC syntax locally;
-  - passes dates equal to or after the current issue date; reports a future date as `inconclusive` because the clause does not explicitly resolve scheduled future effective dates;
-  - matches current and predecessor services by service type plus X.509 public-key hash, SKI, X.509 subject or non-PKI `Other` identifier;
+  - passes a date equal to the current issue date; reports a later future date as `inconclusive` because the clause does not explicitly resolve scheduled future effective dates;
+  - matches current and predecessor services by service type plus X.509 public-key hash, certificate-derived or explicit SKI, normalised X.509 subject DN or non-PKI `Other` identifier, so certificate, `X509SKI` and `X509SubjectName` forms of one identity are equivalent (clause 5.5.3);
+  - only reports a new-service `fail` when every same-type predecessor service has a comparable identity and none matches; a same-type predecessor without comparable identity evidence is `inconclusive`, and unmatched services never borrow another service's `priorStatus`/`priorStatusStart`;
   - passes a backdated date only when a comparable immediate predecessor (consecutive `TSLSequenceNumber`) carries the same status and effective date;
   - fails when that immediate predecessor shows a different status, a changed effective date or a newly appearing service;
   - returns `not_checked` with the missing input when no comparable predecessor exists, and `inconclusive` when sequence/immediate-predecessor evidence is insufficient or contradictory;

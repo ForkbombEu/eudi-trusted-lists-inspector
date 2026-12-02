@@ -50,7 +50,7 @@ export interface Ts119612StatusStartAssessment {
 /**
  * Extract the status states needed to decide whether a later publication
  * carries an unchanged status forward or introduces a new one (clause 5.5.5,
- * with service history from clauses 5.5.10/5.6.5 and Annex G.3).
+ * with the re-issuance transition in Annex G.3).
  */
 export function extractTs119612StatusSnapshot(
   xml: string,
@@ -112,13 +112,19 @@ export function extractServiceStatusSnapshot(
   const history = service && service.nodeType === 1
     ? child(service, "ServiceHistory", namespace)
     : undefined;
+  const certificateIdentityKeys = identity.certificates.flatMap((certificate) => [
+    `key:${certificate.publicKeySha256}`,
+    ...(certificate.subjectKeyIdentifier ? [`ski:${certificate.subjectKeyIdentifier}`] : []),
+    `subject:${normalizedDn(certificate.subject)}`,
+  ]);
   return {
     serviceType: value(child(information, "ServiceTypeIdentifier", namespace)),
     identityKeys: [...new Set([
+      ...certificateIdentityKeys,
       ...identity.keyHashes.map((hash) => `key:${hash}`),
       ...identity.skis.map((ski) => `ski:${ski}`),
       ...otherIdentifiers.map((identifier) => `other:${identifier}`),
-      ...identity.subjects.map((subject) => `subject:${subject}`),
+      ...identity.subjects.map((subject) => `subject:${normalizedDn(subject)}`),
     ])],
     current: {
       status: value(child(information, "ServiceStatus", namespace)),
@@ -217,10 +223,10 @@ export function assessTs119612StatusStart(input: {
     return {
       status: "not_checked",
       severity: "warning",
-      message: "StatusStartingTime predates ListIssueDateTime, but no comparable prior TS 119 612 TL or service-history evidence was supplied to establish whether this list introduced the status.",
+      message: "StatusStartingTime predates ListIssueDateTime, but no comparable prior TS 119 612 TL was supplied to establish whether this list introduced the status.",
       evidence: {
         ...chronologyEvidence,
-        missingInput: "comparable prior TS 119 612 TL artifact (same TSLType and SchemeTerritory) or documented service-history evidence",
+        missingInput: "comparable prior TS 119 612 TL artifact (same TSLType and SchemeTerritory)",
       },
     };
   }
@@ -353,11 +359,12 @@ function matchedState(
     && entry.identityKeys.some((key) => current.identityKeys.includes(key))
   ));
   if (!match) {
-    const state = sameType[0]?.current ?? {};
     return {
-      kind: sameType.some((entry) => entry.identityKeys.length === 0) ? "unmatched_identity" : "absent",
+      kind: sameType.length > 0 && sameType.every((entry) => entry.identityKeys.length > 0)
+        ? "absent"
+        : "unmatched_identity",
       snapshot,
-      state,
+      state: {},
     };
   }
   const unchanged = match.current.status === current.current.status
@@ -459,4 +466,17 @@ function directChildren(parent: Node): Element[] {
 function value(element: Element | undefined): string | undefined {
   const result = element?.textContent?.trim();
   return result || undefined;
+}
+
+function normalizedDn(dn: string): string {
+  return dn
+    .split(/\n|,(?=[A-Za-z][A-Za-z0-9.]*=)/)
+    .flatMap((part) => {
+      const match = /^\s*([^=]+)=(.*)\s*$/.exec(part);
+      return match
+        ? [`${match[1].trim().toUpperCase()}=${match[2].normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase("en")}`]
+        : [];
+    })
+    .sort()
+    .join(",");
 }
