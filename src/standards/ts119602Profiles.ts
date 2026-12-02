@@ -647,25 +647,8 @@ function certificatePurposeResult(
     : profile.profile === "pub_eaa_providers"
       ? "attestation_signature_or_issuing_ca_verification"
       : "service_output_signature_or_seal_verification";
-  const observations = certificates.map((certificate): CertificatePurposeObservation => {
-    const keyUsage = certificate.keyUsage;
-    const issuerCertificate = purpose === "certificate_issuer_signature_verification"
-      || (purpose === "attestation_signature_or_issuing_ca_verification" && certificate.ca === true);
-    const requiredUsages = issuerCertificate ? ["keyCertSign"] : ["digitalSignature", "nonRepudiation"];
-    const basicConstraintsValid = purpose !== "certificate_issuer_signature_verification" || certificate.ca === true;
-    const keyUsageValid = keyUsage.length === 0 || requiredUsages.some((usage) => keyUsage.includes(usage));
-    const valid = certificate.parsed && basicConstraintsValid && keyUsageValid;
-    return {
-      ...certificateRoleBase(certificate, requiredUsages, requiredUsages),
-      role: issuerCertificate ? "issuing_ca" : "direct_signing",
-      roleBasis: !certificate.parsed ? "unparseable" : certificate.keyUsagePresent ? "asserted_key_usage" : "absent_key_usage",
-      basicConstraintsValid,
-      keyUsageValid,
-      outcome: valid ? "compatible" : "incompatible",
-      reason: certificateRoleReason(certificate, requiredUsages, basicConstraintsValid, keyUsageValid),
-      valid,
-    };
-  });
+  const observations = certificates.map((certificate): CertificatePurposeObservation =>
+    genericCertificateObservation(certificate, purpose));
   const valid = observations.every((entry) => entry.valid);
   return {
     purpose,
@@ -675,6 +658,97 @@ function certificatePurposeResult(
     limits: CERTIFICATE_ROLE_LIMITS,
     valid,
   };
+}
+
+type GenericCertificatePurpose =
+  | "certificate_issuer_signature_verification"
+  | "attestation_signature_or_issuing_ca_verification"
+  | "service_output_signature_or_seal_verification";
+
+/**
+ * The Annex F-I role table is applied only after the same intrinsic RFC 5280
+ * extension checks as Annex D/E. A malformed extension or keyCertSign without
+ * CA=true is incompatible, regardless of which generic role would otherwise be
+ * selected.
+ */
+function genericCertificateObservation(
+  certificate: CertificateObservation,
+  purpose: GenericCertificatePurpose,
+): CertificatePurposeObservation {
+  const issuerCertificate = purpose === "certificate_issuer_signature_verification"
+    || (purpose === "attestation_signature_or_issuing_ca_verification" && certificate.ca === true);
+  const requiredUsages = issuerCertificate ? ["keyCertSign"] : ["digitalSignature", "nonRepudiation"];
+  const base = certificateRoleBase(certificate, requiredUsages, requiredUsages);
+  const roleBasis = !certificate.parsed ? "unparseable" : certificate.keyUsagePresent ? "asserted_key_usage" : "absent_key_usage";
+  const profileRule = genericRoleExpectation(purpose);
+  const incompatible = (
+    role: string,
+    violatedRule: string,
+    reason: string,
+    basicConstraintsValid: boolean,
+  ): CertificatePurposeObservation => ({
+    ...base,
+    role,
+    roleBasis,
+    basicConstraintsValid,
+    keyUsageValid: false,
+    violatedRule,
+    outcome: "incompatible",
+    reason,
+    valid: false,
+  });
+
+  if (certificate.parsed && certificate.basicConstraintsMalformed) {
+    return incompatible(
+      "other",
+      "RFC 5280 section 4.2: a certificate extension that cannot be processed must be rejected.",
+      `The certificate BasicConstraints extension is present but malformed, so its CA status cannot be established. Asserted KeyUsage: ${certificate.keyUsage.join(", ") || "none"}. ${profileRule}`,
+      false,
+    );
+  }
+  if (certificate.parsed && certificate.keyUsageMalformed) {
+    return incompatible(
+      "other",
+      "RFC 5280 section 4.2.1.3: a KeyUsage extension whose value cannot be decoded cannot establish any usage.",
+      `The certificate KeyUsage extension is present but malformed. Its asserted usages therefore cannot be established. ${profileRule}`,
+      purpose !== "certificate_issuer_signature_verification" || certificate.ca === true,
+    );
+  }
+  if (certificate.parsed && certificate.keyUsage.includes("keyCertSign") && certificate.ca !== true) {
+    const basicConstraints = certificate.basicConstraintsPresent
+      ? "BasicConstraints asserts CA=false"
+      : "BasicConstraints is absent";
+    return incompatible(
+      "inconsistent_extensions",
+      RFC5280_KEY_CERT_SIGN_RULE,
+      `The certificate KeyUsage (${certificate.keyUsage.join(", ")}) asserts keyCertSign but ${basicConstraints}, so it does not assert CA=true. ${RFC5280_KEY_CERT_SIGN_RULE} This contradiction is checked before any role: a digitalSignature or nonRepudiation bit does not make the certificate usable. ${profileRule}`,
+      false,
+    );
+  }
+
+  const basicConstraintsValid = purpose !== "certificate_issuer_signature_verification" || certificate.ca === true;
+  const keyUsageValid = certificate.keyUsage.length === 0 || requiredUsages.some((usage) => certificate.keyUsage.includes(usage));
+  const valid = certificate.parsed && basicConstraintsValid && keyUsageValid;
+  return {
+    ...base,
+    role: issuerCertificate ? "issuing_ca" : "direct_signing",
+    roleBasis,
+    basicConstraintsValid,
+    keyUsageValid,
+    outcome: valid ? "compatible" : "incompatible",
+    reason: certificateRoleReason(certificate, requiredUsages, basicConstraintsValid, keyUsageValid),
+    valid,
+  };
+}
+
+function genericRoleExpectation(purpose: GenericCertificatePurpose): string {
+  if (purpose === "certificate_issuer_signature_verification") {
+    return "Annex F/G service certificates must be certificate issuers with KeyUsage keyCertSign and BasicConstraints CA=true.";
+  }
+  if (purpose === "attestation_signature_or_issuing_ca_verification") {
+    return "Annex H accepts an attestation-signature certificate (digitalSignature or nonRepudiation) or an issuing CA with keyCertSign and BasicConstraints CA=true.";
+  }
+  return "Annex I accepts a direct service-output signing certificate (digitalSignature or nonRepudiation).";
 }
 
 function annexDeCertificatePurposeResult(
@@ -875,6 +949,8 @@ function certificateRoleReason(
   keyUsageValid: boolean,
 ): string {
   if (!certificate.parsed) return certificate.error ?? "The certificate could not be parsed.";
+  if (certificate.basicConstraintsMalformed) return "The certificate BasicConstraints extension is present but malformed, so its CA status cannot be established.";
+  if (certificate.keyUsageMalformed) return "The certificate KeyUsage extension is present but malformed, so its asserted usages cannot be established.";
   if (!basicConstraintsValid) return "The certificate does not assert BasicConstraints CA=true for the issuing-CA role.";
   if (!keyUsageValid) return `KeyUsage ${certificate.keyUsage.join(", ") || "is absent"} does not include ${requiredUsages.join(" or ")}.`;
   return `KeyUsage ${certificate.keyUsage.length === 0 ? "is absent; the profile rule accepts this without asserting the role" : `asserts ${certificate.keyUsage.join(", ")}`}.`;

@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { runAuditFromJson } from "../src/audit.js";
 import { parseCompactJades } from "../src/json/jades.js";
 import { assessJsonLote } from "../src/json/loteChecks.js";
 import type { CheckResult, Ts119602Profile } from "../src/types.js";
@@ -666,6 +667,114 @@ describe("ETSI TS 119 602 Annex D-I profile validation", () => {
 
     const registrarDirect = profileInput("registrars_and_registers");
     expect(find(buildTs119602ProfileFindings(registrarDirect), "ts119602.profile.registrars_and_registers.service")).toMatchObject({ status: "pass" });
+  });
+
+  it.each(["wrpac_providers", "wrprc_providers", "pub_eaa_providers", "registrars_and_registers"] as const)("applies intrinsic extension consistency before the %s generic role", (profile) => {
+    const malformedKeyUsage = profileInput(profile);
+    malformedKeyUsage.entities.entities[0].name = [{ language: "en", value: "Test" }];
+    malformedKeyUsage.entities.entities[0].services[0].identity.certificates[0].value = certificateConsistencyFixtures.malformedKeyUsage;
+    const malformedKeyUsageCheck = find(buildTs119602ProfileFindings(malformedKeyUsage), `ts119602.profile.${profile}.service`);
+    expect(malformedKeyUsageCheck).toMatchObject({ status: "fail", severity: "error" });
+    expect(certificatePurposeObservation(malformedKeyUsageCheck)).toMatchObject({
+      role: "other",
+      outcome: "incompatible",
+      keyUsagePresent: true,
+      keyUsageMalformed: true,
+      violatedRule: expect.stringContaining("RFC 5280 section 4.2.1.3"),
+      reason: expect.stringContaining("KeyUsage extension is present but malformed"),
+    });
+    expect(malformedKeyUsageCheck?.message).not.toContain("KeyUsage is absent");
+
+    const malformedBasicConstraints = profileInput(profile);
+    malformedBasicConstraints.entities.entities[0].name = [{ language: "en", value: "Test" }];
+    malformedBasicConstraints.entities.entities[0].services[0].identity.certificates[0].value = certificateConsistencyFixtures.malformedBasicConstraints;
+    const malformedBasicConstraintsCheck = find(buildTs119602ProfileFindings(malformedBasicConstraints), `ts119602.profile.${profile}.service`);
+    expect(malformedBasicConstraintsCheck).toMatchObject({ status: "fail", severity: "error" });
+    expect(certificatePurposeObservation(malformedBasicConstraintsCheck)).toMatchObject({
+      role: "other",
+      outcome: "incompatible",
+      basicConstraintsPresent: true,
+      basicConstraintsMalformed: true,
+      reason: expect.stringContaining("BasicConstraints extension is present but malformed"),
+    });
+
+    for (const [fixture, basicConstraintsPresent] of [
+      ["directKeyCertSignNotCa", true],
+      ["directKeyCertSignNoBasicConstraints", false],
+    ] as const) {
+      const inconsistent = profileInput(profile);
+      inconsistent.entities.entities[0].name = [{ language: "en", value: "Test" }];
+      inconsistent.entities.entities[0].services[0].identity.certificates[0].value = certificateConsistencyFixtures[fixture];
+      const inconsistentCheck = find(buildTs119602ProfileFindings(inconsistent), `ts119602.profile.${profile}.service`);
+      expect(inconsistentCheck).toMatchObject({
+        status: "fail",
+        severity: "error",
+        message: expect.stringContaining("RFC 5280 section 4.2.1.9"),
+      });
+      expect(certificatePurposeObservation(inconsistentCheck)).toMatchObject({
+        role: "inconsistent_extensions",
+        outcome: "incompatible",
+        ca: false,
+        basicConstraintsPresent,
+        violatedRule: expect.stringContaining("RFC 5280 section 4.2.1.9"),
+        reason: expect.stringContaining(basicConstraintsPresent ? "BasicConstraints asserts CA=false" : "BasicConstraints is absent"),
+      });
+    }
+
+    const wellFormed = profileInput(profile);
+    wellFormed.entities.entities[0].name = [{ language: "en", value: "Test" }];
+    wellFormed.entities.entities[0].services[0].identity.certificates[0].value = certificateConsistencyFixtures.directKeyCertSignCaTrue;
+    expect(find(buildTs119602ProfileFindings(wellFormed), `ts119602.profile.${profile}.service`)).toMatchObject({ status: "pass" });
+  });
+
+  it("renders the RFC 5280 contradiction in Markdown and the TS 119 602 verdict", async () => {
+    const wallet = JSON.parse(await readFile("test/fixtures/ts119602-wallet-profile.json", "utf8")) as {
+      LoTE: {
+        TrustedEntitiesList: Array<{
+          TrustedEntityInformation: { TEName: Array<{ language: string; value: string }> };
+          TrustedEntityServices: Array<{
+            ServiceInformation: { ServiceDigitalIdentity: { X509Certificates: Array<{ val: string }> } };
+          }>;
+        }>;
+      };
+    };
+    wallet.LoTE.TrustedEntitiesList[0].TrustedEntityInformation.TEName = [{ language: "en", value: "Test" }];
+    wallet.LoTE.TrustedEntitiesList[0].TrustedEntityServices[0].ServiceInformation.ServiceDigitalIdentity.X509Certificates[0].val = certificateConsistencyFixtures.directKeyCertSignNotCa;
+    const content = JSON.stringify(wallet);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(content, {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    })) as typeof fetch);
+    try {
+      const result = await runAuditFromJson({
+        LoTE: {
+          ListAndSchemeInformation: {
+            LoTEType: "http://uri.etsi.org/19602/LoTLType/EUListOfTrustedLists",
+            PointersToOtherLoTE: [{ LoTELocation: "https://example.test/wallet-providers.json" }],
+          },
+        },
+      }, {
+        concurrency: 1,
+        timeoutMs: 1_000,
+        strict: false,
+        includeJsonLoteChecks: true,
+        fetch: true,
+      }, "test");
+
+      const child = result.json.results[0];
+      expect(child.ts119602.conformanceLevel).toBe("non_conformant");
+      expect(child.ts119602.checks).toContainEqual(expect.objectContaining({
+        id: "ts119602.profile.wallet_providers.service",
+        status: "fail",
+        severity: "error",
+        message: expect.stringContaining("RFC 5280 section 4.2.1.9"),
+      }));
+      expect(result.markdown).toContain("**ts119602.profile.wallet_providers.service**");
+      expect(result.markdown).toContain("RFC 5280 section 4.2.1.9");
+      expect(result.markdown).toContain("Test digitalSignature keyCertSign CA false");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("keeps wallet certificate-role evidence separate from list-signing and signature checks", () => {

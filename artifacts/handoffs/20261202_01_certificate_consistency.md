@@ -66,3 +66,14 @@ before choosing a service role`).
 ## Follow-up Backlog
 
 - None for this prompt. Annex F/G/H/I certificate policy is unchanged.
+
+## Reviewer follow-up
+
+- The intrinsic RFC 5280 check now also runs before the generic Annex F–I
+  certificate-role logic. Malformed KeyUsage/BasicConstraints and
+  `keyCertSign` without `CA=true` are incompatible there too, with
+  `violatedRule`; well-formed F–I certificates keep their previous outcomes.
+- Added focused F–I tests for the parity fixtures and an end-to-end audit test
+  that asserts the Markdown diagnostic contains the RFC 5280 4.2.1.9 reason and
+  the certificate CN, and that the TS 119 602 conformance level is
+  `non_conformant`.
