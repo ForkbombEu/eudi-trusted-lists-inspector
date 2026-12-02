@@ -24,6 +24,7 @@ const program = new Command()
   .option("--rpac-chain <path>", "Optional PEM, base64, x5c JSON, or JSON certificate-array RPAC/WRPAC chain.")
   .option("--contextual", "Opt in to bounded TL/LoTE pointer, distribution, archive, and supply-point dereferencing.", false)
   .option("--prior-lote <path>", "Optional prior TL or LoTE artifact for sequence/history evidence.")
+  .option("--trust-context <path>", "JSON file with scoped APTITUDE trust-source evidence (direct/index-child axes).")
   .option("--generate-negative-fixtures", "Write negative fixture descriptors under artifacts/generated-fixtures/.", false)
   .option("--profile <id>", "Explicit named pilot profile (aptitude-pr135-1941b7f).")
   .option("--lote-type <uri>", "Requested LoTE type for the selected profile.")
@@ -45,6 +46,7 @@ const opts = program.opts<{
   contextual: boolean;
   priorLote?: string;
   generateNegativeFixtures: boolean;
+  trustContext?: string;
   profile?: string;
   loteType?: string;
   signerMaterial?: string;
@@ -69,6 +71,7 @@ try {
       priorLote: opts.priorLote,
       generateNegativeFixtures: opts.generateNegativeFixtures,
       profile,
+      trustContext: opts.trustContext,
     },
     build,
   );

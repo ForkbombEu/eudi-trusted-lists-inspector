@@ -2,6 +2,10 @@ import type { EudiTrustRole } from "./eudi/roles.js";
 import type { AuditProvenance } from "./provenance.js";
 import type { Ts119602CoverageAudit } from "./standards/ts119602Coverage.js";
 import type { Ts119612CoverageAudit } from "./standards/ts119612Coverage.js";
+import type {
+  AptitudeTrustContextAssessment,
+  AptitudeTrustContextEvidence,
+} from "./profiles/aptitudeTrustContext.js";
 
 export type ConformanceLevel =
   | "conformant"
@@ -192,6 +196,8 @@ export interface TrustListContextOptions {
   pointerSigners?: TrustListPointerSignerEvidence[];
   /** TS 119 602-only reviewed resource, authoritative-record, and status-policy evidence. */
   ts119602?: Ts119602ContextualEvidence;
+  /** Scoped trust-source evidence for the explicitly selected APTITUDE pilot profile. */
+  aptitudeTrustContext?: AptitudeTrustContextEvidence;
   maxDereferences?: number;
   maxBytesPerArtifact?: number;
   concurrency?: number;
@@ -434,6 +440,8 @@ export interface TrustedListAuditResult {
   ts119602Coverage?: Ts119602CoverageAudit;
   /** Explicit named pilot profile result, kept separate from strict ETSI findings. */
   aptitudeProfile?: AptitudeProfileAssessment;
+  /** Separate signature/authorisation/pointer/runtime/service/authority axes for the pilot. */
+  aptitudeTrustContext?: AptitudeTrustContextAssessment;
   referenceProfiles: ArtifactReferenceProfiles;
   ts119612: StandardAssessment;
   ts119602: StandardAssessment;
@@ -497,6 +505,8 @@ export interface CliOptions {
   generateNegativeFixtures?: boolean;
   /** Explicit named pilot-profile selection; never inferred from hostname or MIME type. */
   profile?: AptitudeProfileSelection;
+  /** JSON file carrying scoped APTITUDE trust-source evidence. */
+  trustContext?: string;
 }
 
 export interface FixtureReadiness {

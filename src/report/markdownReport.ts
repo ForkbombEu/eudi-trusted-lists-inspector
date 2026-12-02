@@ -131,6 +131,7 @@ function renderResult(lines: string[], result: TrustedListAuditResult, heading?:
   renderStandardAssessment(lines, "ETSI TS 119 602", result.ts119602);
   renderTs119602Coverage(lines, result.ts119602Coverage);
   renderAptitudeProfile(lines, result.aptitudeProfile);
+  renderAptitudeTrustContext(lines, result.aptitudeTrustContext);
   renderMetadata(lines, result);
   renderCertificateEvidence(lines, result);
 }
@@ -155,6 +156,28 @@ function renderAptitudeProfile(
   for (const standard of assessment.standards) {
     lines.push(`- ${standard.standard} ${standard.edition} (${standard.status}): ${standard.mapping}`);
   }
+  renderFindingSections(lines, assessment.checks);
+}
+
+function renderAptitudeTrustContext(
+  lines: string[],
+  assessment: TrustedListAuditResult["aptitudeTrustContext"],
+): void {
+  if (!assessment) return;
+  lines.push("");
+  lines.push("### APTITUDE scoped trust context (independent axes)");
+  lines.push("");
+  lines.push(`- Scope: profile=${assessment.profileId}; type=${assessment.target.requestedLoteType}; territory=${assessment.target.territory}; source=${assessment.target.source}; discovery=${assessment.discovery}`);
+  for (const [name, axis] of Object.entries(assessment.axes)) {
+    lines.push(`- ${name}: ${axis.outcome} (authority=${axis.authority}); ${axis.detail}`);
+  }
+  lines.push(`- OJA authenticated: ${assessment.bootstrap.ojaAuthenticated ? "yes" : "no"}; conclusion=${assessment.bootstrap.conclusion}; ${assessment.bootstrap.detail}`);
+  lines.push(`- PROCESS result: ${assessment.processResult.status}${assessment.processResult.subStatus ? ` (${assessment.processResult.subStatus})` : ""}`);
+  lines.push(`- Path result: ${assessment.pathResult.outcome} (${assessment.pathResult.source}); ${assessment.pathResult.detail}`);
+  lines.push(`- Credential validity: ${assessment.credentialValidity.outcome} (${assessment.credentialValidity.source}); ${assessment.credentialValidity.detail}`);
+  lines.push(`- Pilot/institutional authority: ${assessment.pilotAuthority}`);
+  lines.push(`- Roles: root=${value(assessment.roles.rootSigner?.subject)}; list=${value(assessment.roles.listSigner?.subject)}; service=${value(assessment.roles.serviceIdentity?.subject)}`);
+  for (const limitation of assessment.limitations) lines.push(`- Limitation: ${limitation}`);
   renderFindingSections(lines, assessment.checks);
 }
 

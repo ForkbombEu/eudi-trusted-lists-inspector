@@ -717,6 +717,10 @@ components:
           items: { $ref: '#/components/schemas/TrustListPointerSignerEvidence' }
         ts119602:
           $ref: '#/components/schemas/Ts119602ContextualEvidence'
+        aptitudeTrustContext:
+          type: object
+          additionalProperties: true
+          description: Scoped APTITUDE trust-source evidence. The Inspector reports signature integrity, signer authorisation, pointer consistency, runtime acceptance, service eligibility and institutional authority as separate axes; the unsigned OJA input is never reported as independently authenticated.
         maxDereferences: { type: integer, minimum: 1, maximum: 32, default: 16 }
         maxBytesPerArtifact: { type: integer, minimum: 1, maximum: 20971520, default: 5242880 }
         concurrency: { type: integer, minimum: 1, maximum: 32, default: 4 }
@@ -1167,6 +1171,10 @@ components:
           $ref: '#/components/schemas/Ts119602CoverageAudit'
         aptitudeProfile:
           $ref: '#/components/schemas/AptitudeProfileAssessment'
+        aptitudeTrustContext:
+          type: object
+          additionalProperties: true
+          description: Separate pilot trust axes for a direct artifact or each index child. PROCESS_PASSED, certificate-path result, credential validity and pilot/institutional authority are independent fields.
         referenceProfiles:
           type: object
           required: [eudiRiTs119612, weBuildTs119612]

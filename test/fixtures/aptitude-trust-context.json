@@ -1,0 +1,61 @@
+{
+  "target": {
+    "profileId": "aptitude-pr135-1941b7f",
+    "requestedLoteType": "http://uri.etsi.org/19602/LoTEType/EUPIDProvidersList",
+    "territory": "IT",
+    "source": "test/fixtures/lote-local.jwt"
+  },
+  "discovery": "direct",
+  "signature": {
+    "integrity": "valid",
+    "signer": {
+      "role": "list_signer",
+      "subject": "CN=APTITUDE Local PID Signer,O=Example,C=IT",
+      "certificateFingerprintSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "publicKeySha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "algorithm": "ES256",
+    "signedContentSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  },
+  "oja": {
+    "assumption": "unsigned_oja_discovery",
+    "source": "test/fixtures/oja-publication-local.json",
+    "origin": "local fixture supplied by the caller",
+    "independentlyAuthenticated": false
+  },
+  "authorisedSigners": [
+    {
+      "scope": {
+        "profileId": "aptitude-pr135-1941b7f",
+        "requestedLoteType": "http://uri.etsi.org/19602/LoTEType/EUPIDProvidersList",
+        "territory": "IT",
+        "source": "test/fixtures/lote-local.jwt"
+      },
+      "role": "list_signer",
+      "signers": [
+        {
+          "role": "list_signer",
+          "subject": "CN=APTITUDE Local PID Signer,O=Example,C=IT",
+          "certificateFingerprintSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKeySha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      ],
+      "materialSource": "test/fixtures/oja-publication-local.json",
+      "materialIndependentlyAuthenticated": false,
+      "origin": "local fixture supplied by the caller"
+    }
+  ],
+  "service": {
+    "serviceTypeIdentifier": "http://uri.etsi.org/TrstSvc/Svctype/EAA",
+    "serviceTypeRole": "eaa",
+    "status": "current",
+    "directIdentityMatched": true
+  },
+  "processResult": {
+    "status": "PROCESS_PASSED"
+  },
+  "pathValidation": {
+    "outcome": "not_checked",
+    "source": "caller_supplied"
+  }
+}

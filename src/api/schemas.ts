@@ -198,12 +198,180 @@ const contextualEvidence = {
   type: "object",
   additionalProperties: false,
   properties: {
+    role: { type: "string", enum: ["root_signer", "list_signer", "service_identity", "pointer_parent", "archived_pivot"] },
+    subject: { type: "string", minLength: 1 },
+    certificateFingerprintSha256: { type: "string", pattern: "^[A-Fa-f0-9]{64}$" },
+    publicKeySha256: { type: "string", pattern: "^[A-Fa-f0-9]{64}$" },
+  },
+} as const;
+
+const trustScope = {
+  type: "object",
+  required: ["profileId", "requestedLoteType", "territory", "source"],
+  additionalProperties: false,
+  properties: {
+    profileId: { type: "string", const: APTITUDE_PR135_PROFILE_ID },
+    requestedLoteType: { type: "string", enum: aptitudeLoteTypeUris },
+    territory: { type: "string", minLength: 2 },
+    source: { type: "string", minLength: 1 },
+  },
+} as const;
+
+const aptitudeTrustContextEvidence = {
+  type: "object",
+  required: ["target", "discovery", "signature", "oja", "authorisedSigners"],
+  additionalProperties: false,
+  properties: {
+    target: trustScope,
+    discovery: { type: "string", enum: ["direct", "index_child"] },
+    signature: {
+      type: "object",
+      required: ["integrity"],
+      additionalProperties: false,
+      properties: {
+        integrity: { type: "string", enum: ["valid", "invalid", "missing", "not_checked"] },
+        signer: trustSignerIdentity,
+        algorithm: { type: "string" },
+        signedContentSha256: { type: "string", pattern: "^[A-Fa-f0-9]{64}$" },
+      },
+    },
+    oja: {
+      type: "object",
+      required: ["assumption", "source", "origin", "independentlyAuthenticated"],
+      additionalProperties: false,
+      properties: {
+        assumption: { type: "string", const: "unsigned_oja_discovery" },
+        source: { type: "string", minLength: 1 },
+        origin: { type: "string", minLength: 1 },
+        independentlyAuthenticated: { type: "boolean", const: false },
+        publicationSha256: { type: "string", pattern: "^[A-Fa-f0-9]{64}$" },
+      },
+    },
+    authorisedSigners: {
+      type: "array",
+      maxItems: 32,
+      items: {
+        type: "object",
+        required: ["scope", "role", "signers", "materialSource", "materialIndependentlyAuthenticated", "origin"],
+        additionalProperties: false,
+        properties: {
+          scope: trustScope,
+          role: { type: "string", enum: ["list_signer", "pointer_parent"] },
+          signers: { type: "array", minItems: 1, maxItems: 64, items: trustSignerIdentity },
+          materialSource: { type: "string", minLength: 1 },
+          materialIndependentlyAuthenticated: { type: "boolean" },
+          origin: { type: "string", minLength: 1 },
+        },
+      },
+    },
+    pointer: {
+      type: "object",
+      required: ["discovery"],
+      additionalProperties: false,
+      properties: {
+        discovery: { type: "string", enum: ["direct", "index_child"] },
+        parentSource: { type: "string" },
+        parentSignature: {
+          type: "object",
+          required: ["integrity"],
+          additionalProperties: false,
+          properties: {
+            integrity: { type: "string", enum: ["valid", "invalid", "missing", "not_checked"] },
+            signer: trustSignerIdentity,
+          },
+        },
+        locationMatchesParent: { type: "boolean" },
+        parentTypeMatchesRequest: { type: "boolean" },
+        declaredScope: trustScope,
+      },
+    },
+    runtime: {
+      type: "object",
+      required: ["outcome"],
+      additionalProperties: false,
+      properties: {
+        outcome: { type: "string", enum: ["accepted", "refused", "not_checked"] },
+        reason: { type: "string" },
+        sourceStatus: {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            lotlStatus: { type: "string" },
+            lotlSubStatus: { type: "string" },
+            tlStatus: { type: "string" },
+            tlSubStatus: { type: "string" },
+            warnings: { type: "array", items: { type: "string" } },
+          },
+        },
+      },
+    },
+    service: {
+      type: "object",
+      required: ["serviceTypeIdentifier", "serviceTypeRole"],
+      additionalProperties: false,
+      properties: {
+        serviceTypeIdentifier: { type: "string", format: "uri" },
+        serviceTypeRole: { type: "string", enum: ["eaa", "eaa_q", "other"] },
+        status: { type: "string" },
+        evaluatedAt: { type: "string", format: "date-time" },
+        directIdentityMatched: { type: "boolean" },
+        certificatePathDomain: { type: "string", enum: ["issuing_ca", "direct_list_signer", "none"] },
+        sourceReference: { type: "string" },
+      },
+    },
+    pathValidation: {
+      type: "object",
+      required: ["outcome", "source"],
+      additionalProperties: false,
+      properties: {
+        outcome: { type: "string", enum: ["valid", "invalid", "not_checked"] },
+        source: { type: "string", const: "caller_supplied" },
+        detail: { type: "string" },
+      },
+    },
+    credentialValidation: {
+      type: "object",
+      required: ["outcome", "source"],
+      additionalProperties: false,
+      properties: {
+        outcome: { type: "string", enum: ["valid", "invalid", "not_checked"] },
+        source: { type: "string", const: "caller_supplied" },
+        detail: { type: "string" },
+      },
+    },
+    institutionalAuthority: {
+      type: "object",
+      required: ["outcome"],
+      additionalProperties: false,
+      properties: {
+        outcome: { type: "string", enum: ["not_established", "caller_supplied_reference"] },
+        source: { type: "string" },
+        detail: { type: "string" },
+      },
+    },
+    processResult: {
+      type: "object",
+      required: ["status"],
+      additionalProperties: false,
+      properties: {
+        status: { type: "string", enum: ["PROCESS_PASSED", "PROCESS_FAILED", "not_checked"] },
+        subStatus: { type: "string" },
+      },
+    },
+  },
+} as const;
+
+const contextualEvidence = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
     dereference: { type: "boolean", default: false },
     priorArtifacts: { type: "array", items: contextArtifact, maxItems: 32 },
     trustedSignerFingerprintsSha256: { type: "array", items: { type: "string", pattern: "^[A-Fa-f0-9]{64}$" }, maxItems: 64 },
     ts119612Signer: ts119612SignerEvidence,
     pointerSigners: { type: "array", items: pointerSignerEvidence, maxItems: 32 },
     ts119602: ts119602ContextualEvidence,
+    aptitudeTrustContext: aptitudeTrustContextEvidence,
     maxDereferences: { type: "integer", minimum: 1, maximum: 32, default: 16 },
     maxBytesPerArtifact: { type: "integer", minimum: 1, maximum: 20971520, default: 5242880 },
     concurrency: { type: "integer", minimum: 1, maximum: 32, default: 4 },

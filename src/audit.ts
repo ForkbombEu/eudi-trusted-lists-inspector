@@ -6,6 +6,7 @@ import { fetchArtifact, saveFetchedArtifact } from "./fetcher.js";
 import { isUrl, loadInput } from "./input.js";
 import { assessJsonLote } from "./json/loteChecks.js";
 import { assessAptitudeProfile } from "./profiles/aptitudePr135Assessment.js";
+import { assessAptitudeTrustContext } from "./profiles/aptitudeTrustContext.js";
 import { emptyPointerEvidence, parseLotl, parseLotlJson } from "./lotl.js";
 import type { LotlFormat } from "./lotl.js";
 import { assessWeBuildProfile } from "./profiles/weBuild.js";
@@ -96,6 +97,9 @@ export async function runAudit(options: CliOptions, tool: string | BuildInfo): P
     content: await readFile(options.priorLote, "utf8"),
     source: options.priorLote,
   } : undefined;
+  const trustContext = options.trustContext
+    ? JSON.parse(await readFile(options.trustContext, "utf8")) as TrustListContextOptions["aptitudeTrustContext"]
+    : undefined;
   const result = await runAuditInMemory(
     {
       source: options.input,
@@ -109,9 +113,10 @@ export async function runAudit(options: CliOptions, tool: string | BuildInfo): P
       includeJsonLoteChecks: options.includeJsonLoteChecks,
       fetch: options.fetch,
       rpacChain,
-      context: options.contextual || priorArtifact ? {
+      context: options.contextual || priorArtifact || trustContext ? {
         dereference: options.contextual,
         priorArtifacts: priorArtifact ? [priorArtifact] : undefined,
+        aptitudeTrustContext: trustContext,
       } : undefined,
       profile: options.profile,
     },
@@ -423,7 +428,7 @@ async function assessArtifactBytes(
         },
       };
     }
-    return finalizeTs119602Coverage(await applyTs119612Context(result, bytes, contentType, options));
+    return attachPilotResultAxes(finalizeTs119602Coverage(await applyTs119612Context(result, bytes, contentType, options)), options);
   }
 
   if (detected.artifactKind === "xml_lote") {
@@ -435,7 +440,7 @@ async function assessArtifactBytes(
       {},
       base.ts119602Classification.evidence.declaredProfile,
     ));
-    return applyContext(result, bytes, contentType, options);
+    return attachPilotResultAxes(await applyContext(result, bytes, contentType, options), options);
   }
 
   if (detected.artifactKind === "json_lote" || detected.artifactKind === "json_lotl") {
@@ -447,7 +452,7 @@ async function assessArtifactBytes(
       trustedSignerFingerprintsSha256: options.context?.trustedSignerFingerprintsSha256,
       profile: options.profile,
     });
-    return applyContext(mergeResult(base, assessed), bytes, contentType, options);
+    return attachPilotResultAxes(await applyContext(mergeResult(base, assessed), bytes, contentType, options), options);
   }
 
   const reason =
@@ -465,7 +470,7 @@ async function assessArtifactBytes(
     mandatoryFailures: [],
     warnings: [],
   };
-  return base;
+  return attachPilotResultAxes(base, options);
 }
 
 async function applyContext(
@@ -489,6 +494,15 @@ async function applyContext(
     ], { coverageComplete: false, nonConformanceWarningIds: TS119602_INTEROPERABILITY_WARNING_IDS });
   }
   return finalizeTs119602Coverage(result);
+}
+
+function attachPilotResultAxes(
+  result: TrustedListAuditResult,
+  options: Pick<AuditCoreOptions, "context" | "profile">,
+): TrustedListAuditResult {
+  const evidence = options.context?.aptitudeTrustContext;
+  if (evidence) result.aptitudeTrustContext = assessAptitudeTrustContext(evidence);
+  return result;
 }
 
 function finalizeTs119602Coverage(result: TrustedListAuditResult): TrustedListAuditResult {
