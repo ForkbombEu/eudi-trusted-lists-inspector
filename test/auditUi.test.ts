@@ -125,16 +125,15 @@ describe("audit UI status model", () => {
     const harness = new AuditHarness(auditUiScript, { fakeImport: fakeShikiImport });
     await harness.audit(exampleStatusReport());
 
+    await summaryFilter(harness, "not_checked").click();
     for (const id of [
       "ts119612.service.1.1.history.structure",
-      "ts119612.service.1.1.certificate_role",
       "ts119612.signature.algorithm_policy",
       "ts119612.signature.certificate_path",
       "ts119612.signature.revocation",
       "signature.signer_trust",
       "ts119612.signature.signer_trust",
       "ts119612.coverage.complete",
-      "ts119612.scheme.distribution_points",
     ]) {
       const text = elementText(rowFor(harness, id));
       expect(text).toContain("What the rule tests");
@@ -145,16 +144,18 @@ describe("audit UI status model", () => {
     }
 
     expect(elementText(rowFor(harness, "ts119612.service.1.1.history.structure"))).toContain("Adding an empty ServiceHistory does not resolve this");
-    expect(elementText(rowFor(harness, "ts119612.service.1.1.certificate_role"))).toContain("Rule not implemented by the Inspector");
     expect(elementText(rowFor(harness, "ts119612.signature.algorithm_policy"))).toContain("Rule not implemented by the Inspector");
     expect(elementText(rowFor(harness, "signature.signer_trust"))).toContain("It overlaps the TS 119 612-specific");
     expect(elementText(rowFor(harness, "ts119612.signature.signer_trust"))).toContain("This check overlaps generic signature.signer_trust");
     expect(elementText(rowFor(harness, "ts119612.coverage.complete"))).toContain("Family counts are not additional check records");
     expect(elementText(rowFor(harness, "ts119612.coverage.complete"))).toContain("45 partial");
-    expect(elementText(rowFor(harness, "ts119612.scheme.distribution_points"))).toContain("Optional data need not be added");
     expect(elementText(rowFor(harness, "ts119612.signature.revocation"))).toContain("not the same as 'not revoked'");
-
     expect(elementText(rowFor(harness, "signature.signer_trust"))).toContain('"signer":"embedded-only"');
+
+    await summaryFilter(harness, "inconclusive").click();
+    expect(elementText(rowFor(harness, "ts119612.service.1.1.certificate_role"))).toContain("Rule not implemented by the Inspector");
+    await summaryFilter(harness, "not_applicable").click();
+    expect(elementText(rowFor(harness, "ts119612.scheme.distribution_points"))).toContain("Optional data need not be added");
   });
 
   it("keeps unknown future statuses visible and machine statuses intact", async () => {
@@ -167,12 +168,16 @@ describe("audit UI status model", () => {
     expect(metric(summaryFilter(harness, "__unresolved"))).toBe("34");
     expect(elementText(harness.el("summary"))).toContain("Unrecognised statuses: Superseded.");
 
+    await summaryFilter(harness, "superseded").click();
     const unknownRow = rowFor(harness, "future.status");
     expect(unknownRow.getAttribute("data-status")).toBe("superseded");
     expect(findByClass(unknownRow, "check-status")[0].textContent).toBe("superseded");
     expect(elementText(unknownRow)).toContain("does not recognise this status");
+    await summaryFilter(harness, "unsupported").click();
     expect(elementText(rowFor(harness, "future.feature"))).toContain("Rule not implemented by the Inspector");
 
+    await harness.el("json-tab").click();
+    await harness.flush();
     const machine = JSON.parse(harness.el("json-result").textContent) as { ts119612: { checks: CheckResult[] } };
     expect(machine.ts119612.checks.map((check) => check.status)).toContain("superseded");
     expect(machine.ts119612.checks.find((check) => check.id === "future.feature")?.status).toBe("unsupported");

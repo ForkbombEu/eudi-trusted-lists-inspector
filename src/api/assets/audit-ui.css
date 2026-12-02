@@ -307,25 +307,55 @@ main {
   background: var(--info);
 }
 
-/* JSON output: an icon-only copy control (DESIGN.md §11 copy button) sits in
-   the top-right corner, outside the scrolling code so it stays in place. The
-   code surface itself is the brand's Catppuccin Frappé scroller (DESIGN.md §6). */
+/* JSON output: bounded preview plus complete download/copy actions. The code
+   surface itself is the brand's Catppuccin Frappé scroller (DESIGN.md §6). */
 .result-output {
   position: relative;
 }
 
-#json-result {
-  padding-right: var(--space-12);
-}
-
-.result-copy-button {
+.result-actions {
   position: absolute;
   top: var(--space-2);
   right: var(--space-5);
   z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.result-copy-button {
+  position: relative;
   aspect-ratio: 1;
   justify-content: center;
   padding: 0;
+}
+
+.result-view-status {
+  margin: 0 0 var(--space-2);
+  padding-right: var(--space-12);
+  color: var(--fg-subtle);
+  font-size: var(--fs-sm);
+}
+
+/* Pagination keeps a prepared group bounded while its total stays visible. */
+.check-table {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.check-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  color: var(--fg-subtle);
+  font-size: var(--fs-sm);
+}
+
+.check-pagination-count {
+  font-feature-settings: var(--font-data-features);
 }
 
 .result-copy-button svg {
@@ -471,6 +501,16 @@ main {
 }
 
 @media (max-width: 768px) {
+  .result-actions {
+    position: static;
+    justify-content: flex-start;
+    margin-bottom: var(--space-2);
+  }
+
+  .result-view-status {
+    padding-right: 0;
+  }
+
   .result-group-head {
     flex-direction: column;
     align-items: stretch;

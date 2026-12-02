@@ -140,9 +140,14 @@ export function renderAuditUiHtml(version: string): string {
           </div>
           <div id="findings-result" class="result-groups" role="tabpanel" aria-labelledby="findings-tab"></div>
           <div class="result-output" id="json-panel" role="tabpanel" aria-labelledby="json-tab" hidden>
-            <button class="btn btn-sm btn-copy result-copy-button" id="copy-json" type="button" aria-label="Copy to clipboard"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg></button>
+            <div class="result-actions">
+              <button class="btn btn-sm btn-outline" id="download-json" type="button">Download JSON</button>
+              <button class="btn btn-sm btn-copy result-copy-button" id="copy-json" type="button" aria-label="Copy to clipboard"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg></button>
+            </div>
+            <p class="result-view-status" id="json-view-status" role="status" aria-live="polite">Run an audit, then open this tab to prepare the JSON view. The complete JSON is always available with Download JSON.</p>
             <pre id="json-result" class="${codeDisplayClass}" tabindex="0"></pre>
           </div>
+          <p class="result-view-status" id="markdown-view-status" role="status" aria-live="polite" hidden></p>
           <pre id="markdown-result" class="${codeDisplayClass}" tabindex="0" role="tabpanel" aria-labelledby="markdown-tab" hidden></pre>
         </div>
       </section>
@@ -170,7 +175,10 @@ export const auditUiScript = `
   const $ = (id) => document.getElementById(id);
   const form = $("audit-form"), result = $("result"), alertBox = $("form-alert"), submit = $("submit");
   let activePanel = "lotl", latest = null, filterStatus = null;
-  let groupViews = [], filterControls = [], jsonCache = null, renderGeneration = 0;
+  let groupViews = [], filterControls = [], renderGeneration = 0;
+  let jsonCache = null, markdownCache = "", jsonViewGeneration = -1, markdownViewGeneration = -1, jsonPreparing = false;
+  const objectUrls = new Set();
+  const previewLimit = 300000, rowsPerPage = 100;
   ${findingPresentationRuntime}
   const fileName = (input, output) => input.addEventListener("change", () => { $(output).textContent = input.files[0] ? input.files[0].name : "No file selected"; });
   fileName($("lotl-file"), "lotl-file-name"); fileName($("artifact-file"), "artifact-file-name");
@@ -205,7 +213,10 @@ export const auditUiScript = `
     $("concurrency-field").hidden = activePanel !== "lotl";
     $("fetch-pointers-field").hidden = activePanel !== "lotl";
   });
-  setupTabs([$("findings-tab"), $("json-tab"), $("markdown-tab")], () => {});
+  setupTabs([$("findings-tab"), $("json-tab"), $("markdown-tab")], (tab) => {
+    if (tab === $("json-tab")) ensureJsonView();
+    else if (tab === $("markdown-tab")) ensureMarkdownView();
+  });
 
   function showError(text) { $("form-alert-body").textContent = text; alertBox.hidden = false; }
   $("form-alert-dismiss").addEventListener("click", () => { alertBox.hidden = true; });
@@ -221,7 +232,12 @@ export const auditUiScript = `
   function error(text) { throw new Error(text); }
   async function request(url, payload) { const response = await fetch(url, { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify(payload) }); const body = await response.json().catch(() => ({})); if (!response.ok) error(body.error?.message || "The audit request failed."); return body; }
 
-  function invalidatePendingWork() { renderGeneration += 1; jsonCache = null; }
+  function invalidatePendingWork() {
+    renderGeneration += 1; jsonCache = null; markdownCache = ""; jsonPreparing = false;
+    jsonViewGeneration = -1; markdownViewGeneration = -1;
+    objectUrls.forEach((url) => URL.revokeObjectURL(url));
+    objectUrls.clear();
+  }
   form.addEventListener("submit", async (event) => {
     event.preventDefault(); alertBox.hidden = true; submit.disabled = true; submit.textContent = "Running audit…"; invalidatePendingWork();
     try {
@@ -327,27 +343,46 @@ export const auditUiScript = `
   const statusRank = { fail:0, warn:1, inconclusive:2, unsupported:3, not_checked:4, not_applicable:5, pass:6 };
   const rank = (item) => statusRank[item.check.status] ?? 3;
   const sortOrders = [["none", "↕", "Sort by status, failures first", null], ["ascending", "↓", "Sort by status, passes first", (a, b) => rank(a) - rank(b) || a.index - b.index], ["descending", "↑", "Restore the original order", (a, b) => rank(b) - rank(a) || a.index - b.index]];
-  function renderChecks(checks) {
-    const wrap = cell("div", "test-table-wrap findings-table-wrap"), table = cell("table", "test-table findings-table"), head = cell("thead"), headRow = cell("tr"), rows = cell("tbody"), statusHead = cell("th"), sort = cell("button", "sort-btn", "Status"), indicator = cell("span", "sort-indicator"), rendered = checks.map((check, index) => ({ check, index, row:renderCheck(check) }));
-    let order = 0;
-    const apply = () => { const [state, glyph, next, compare] = sortOrders[order]; statusHead.setAttribute("aria-sort", state); indicator.textContent = glyph; sort.title = next; rows.replaceChildren(...(compare ? [...rendered].sort(compare) : rendered).map(item => item.row)); };
-    sort.type = "button"; indicator.setAttribute("aria-hidden", "true"); sort.append(indicator); sort.addEventListener("click", () => { order = (order + 1) % sortOrders.length; apply(); }); statusHead.append(sort);
+  function createCheckTable(checks) {
+    const container = cell("div", "check-table"), wrap = cell("div", "test-table-wrap findings-table-wrap"), table = cell("table", "test-table findings-table"), head = cell("thead"), headRow = cell("tr"), rows = cell("tbody"), statusHead = cell("th"), sort = cell("button", "sort-btn", "Status"), indicator = cell("span", "sort-indicator"), footer = cell("div", "check-pagination"), count = cell("span", "check-pagination-count"), more = cell("button", "btn btn-sm btn-outline", "Show more checks");
+    let order = 0, filter = null, limit = rowsPerPage;
+    const entries = checks.map((check, index) => ({ check, index }));
+    const matching = () => filter ? entries.filter((entry) => findingPresentation.matches(entry.check, filter)) : entries;
+    const ordered = () => { const list = matching(), compare = sortOrders[order][3]; return compare ? [...list].sort(compare) : list; };
+    const draw = () => {
+      const [state, glyph, next] = sortOrders[order], list = ordered(), shown = list.slice(0, limit);
+      statusHead.setAttribute("aria-sort", state); indicator.textContent = glyph; sort.title = next;
+      rows.replaceChildren(...shown.map((entry) => renderCheck(entry.check)));
+      count.textContent = "Showing " + shown.length + " of " + list.length + " " + (filter ? "matching " : "") + "check record(s).";
+      more.hidden = shown.length >= list.length;
+    };
+    sort.type = "button"; indicator.setAttribute("aria-hidden", "true"); sort.append(indicator);
+    sort.addEventListener("click", () => { order = (order + 1) % sortOrders.length; limit = rowsPerPage; draw(); });
+    statusHead.append(sort);
     headRow.append(cell("th", "", "Check"), statusHead, cell("th", "", "Message"));
-    head.append(headRow); apply(); table.append(head, rows); wrap.append(table);
-    return { wrap, setFilter: (filter) => { rendered.forEach(item => { item.row.hidden = filter ? !findingPresentation.matches(item.check, filter) : false; }); } };
+    head.append(headRow); table.append(head, rows); wrap.append(table);
+    more.type = "button"; more.addEventListener("click", () => { limit += rowsPerPage; draw(); });
+    footer.append(count, more); container.append(wrap, footer);
+    draw();
+    return { wrap: container, setFilter: (value) => { filter = value; limit = rowsPerPage; draw(); } };
   }
   function renderGroup(group, index, open) {
     const section = cell("section", "result-group"), head = cell("div", "result-group-head"), summary = cell("div", "result-group-summary");
     summary.append(cell("h3", "subsection-heading result-group-title", group.title), cell("p", "group-detail", group.description));
     head.append(summary); section.append(head);
-    if (!group.checks.length) { summary.append(cell("p", "group-detail", "No individual findings were returned for this group.")); return { section, checks:[], rows:null, expanded:false, priorExpanded:false, setExpanded:()=>{} }; }
+    if (!group.checks.length) { summary.append(cell("p", "group-detail", "No individual findings were returned for this group.")); return { section, checks:[], built:null, expanded:false, priorExpanded:false, setExpanded:()=>{}, setFilter:()=>{} }; }
     summary.append(outcomeChips(group.checks));
-    const body = cell("div", "result-group-body"), toggle = cell("button", "btn btn-outline btn-md result-group-toggle"), checksView = renderChecks(group.checks);
-    const view = { section, body, toggle, checks: group.checks, rows: checksView, expanded: open, priorExpanded: open, setExpanded: null };
-    const show = (expanded) => { view.expanded = expanded; body.hidden = !expanded; toggle.setAttribute("aria-expanded", String(expanded)); toggle.textContent = expanded ? "Hide checks" : "Show checks"; };
+    const body = cell("div", "result-group-body"), toggle = cell("button", "btn btn-outline btn-md result-group-toggle");
+    const view = { section, body, toggle, checks: group.checks, built: null, expanded: open, priorExpanded: open, filter: null, setExpanded: null, setFilter: null };
+    const ensureBuilt = () => {
+      if (!view.built) { view.built = createCheckTable(view.checks); body.append(view.built.wrap); }
+      if (view.filter) view.built.setFilter(view.filter);
+      return view.built;
+    };
+    const show = (expanded) => { view.expanded = expanded; body.hidden = !expanded; toggle.setAttribute("aria-expanded", String(expanded)); toggle.textContent = expanded ? "Hide checks" : "Show checks"; if (expanded) ensureBuilt(); };
     view.setExpanded = show;
+    view.setFilter = (filter) => { view.filter = filter; if (view.built) view.built.setFilter(filter); };
     body.id = "result-group-" + index + "-checks";
-    body.append(checksView.wrap);
     toggle.type = "button"; toggle.setAttribute("aria-controls", body.id); toggle.addEventListener("click", () => show(!view.expanded));
     show(open); head.append(toggle); section.append(body);
     return view;
@@ -374,8 +409,8 @@ export const auditUiScript = `
       if (wasNull) view.priorExpanded = view.expanded;
       const matching = view.checks.filter((item) => status ? findingPresentation.matches(item, status) : true);
       view.section.hidden = Boolean(status) && matching.length === 0;
-      if (!view.rows) return;
-      if (status) { view.setExpanded(true); view.rows.setFilter(status); } else { view.rows.setFilter(null); view.setExpanded(view.priorExpanded); }
+      view.setFilter(status);
+      view.setExpanded(status ? true : view.priorExpanded);
       if (!view.section.hidden) { groupsShown += 1; visible += matching.length; }
     });
     updateFilterStatus(visible, groupsShown);
@@ -425,9 +460,94 @@ export const auditUiScript = `
     panel.replaceChildren(cell("p", "eyebrow", "Report provenance"), row("Software", tool.name + " " + tool.version), row("Build revision", revision), row("Assessment time", provenance.assessmentTime), ...standards.map(text => row("Standard bundle", text)));
     panel.hidden = false;
   }
+  function getJsonText() { if (jsonCache === null) jsonCache = JSON.stringify(latest, null, 2); return jsonCache; }
+  function previewOf(text) {
+    if (text.length <= previewLimit) return text;
+    const cut = text.lastIndexOf("\\n", previewLimit);
+    return text.slice(0, cut > previewLimit / 2 ? cut : previewLimit);
+  }
+  async function ensureJsonView() {
+    if (!latest || jsonPreparing) return;
+    const generation = renderGeneration;
+    if (jsonViewGeneration === generation && $("json-result").textContent) return;
+    jsonPreparing = true;
+    const status = $("json-view-status");
+    status.textContent = "Preparing the JSON view…";
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    if (generation !== renderGeneration) { jsonPreparing = false; return; }
+    const text = getJsonText();
+    if (generation !== renderGeneration) { jsonPreparing = false; return; }
+    const preview = previewOf(text);
+    $("json-result").textContent = preview;
+    if (preview.length < text.length) status.textContent = "Preview: first " + preview.length + " of " + text.length + " JSON characters. Download or copy the complete JSON for the exact report.";
+    else status.textContent = "Complete JSON (" + text.length + " characters).";
+    jsonViewGeneration = generation;
+    jsonPreparing = false;
+    if (preview.length === text.length) highlight("json-result", preview, "json", generation);
+  }
+  function ensureMarkdownView() {
+    if (!markdownCache) return;
+    const generation = renderGeneration;
+    if (markdownViewGeneration === generation) return;
+    const preview = previewOf(markdownCache);
+    const status = $("markdown-view-status");
+    $("markdown-result").textContent = preview;
+    status.hidden = false;
+    status.textContent = preview.length < markdownCache.length ? "Preview: first " + preview.length + " of " + markdownCache.length + " Markdown characters. The canonical complete report is the JSON download." : "Complete Markdown (" + markdownCache.length + " characters).";
+    markdownViewGeneration = generation;
+    if (preview.length === markdownCache.length) highlight("markdown-result", preview, "markdown", generation);
+  }
+  async function downloadJson() {
+    if (!latest) return;
+    const generation = renderGeneration, button = $("download-json"), status = $("json-view-status");
+    button.disabled = true;
+    status.textContent = "Preparing the complete JSON download…";
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    if (generation !== renderGeneration) { button.disabled = false; return; }
+    try {
+      const text = getJsonText();
+      if (generation !== renderGeneration) { button.disabled = false; return; }
+      const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+      objectUrls.add(url);
+      const link = document.createElement("a");
+      link.href = url; link.download = "audit-report.json"; link.rel = "noopener";
+      if (document.body) document.body.append(link);
+      link.click();
+      if (link.remove) link.remove();
+      setTimeout(() => { URL.revokeObjectURL(url); objectUrls.delete(url); }, 0);
+      status.textContent = "Downloaded the complete JSON (" + text.length + " characters).";
+    } catch (cause) {
+      status.textContent = "The complete JSON download could not be prepared.";
+    } finally {
+      button.disabled = false;
+    }
+  }
+  async function copyJson() {
+    if (!latest) return;
+    const generation = renderGeneration, button = $("copy-json"), status = $("json-view-status");
+    button.disabled = true;
+    status.textContent = "Preparing the complete JSON for the clipboard…";
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    if (generation !== renderGeneration) { button.disabled = false; return; }
+    try {
+      const text = getJsonText();
+      if (!navigator.clipboard || !navigator.clipboard.writeText) throw new Error("clipboard unavailable");
+      await navigator.clipboard.writeText(text);
+      if (generation !== renderGeneration) return;
+      status.textContent = "Copied the complete JSON (" + text.length + " characters).";
+      button.setAttribute("aria-label", "Copied");
+    } catch (cause) {
+      status.textContent = "The clipboard is unavailable. Use Download JSON for the complete report.";
+      button.setAttribute("aria-label", "Copy unavailable");
+    } finally {
+      button.disabled = false;
+      setTimeout(() => { button.setAttribute("aria-label", "Copy to clipboard"); }, 1600);
+    }
+  }
   function render(report, markdown, provenance) {
     renderProvenance(provenance);
-    filterStatus = null; filterControls = []; groupViews = []; jsonCache = null;
+    filterStatus = null; filterControls = []; groupViews = [];
+    jsonCache = null; markdownCache = markdown || ""; jsonViewGeneration = -1; markdownViewGeneration = -1; jsonPreparing = false;
     const groups = groupsFor(report), checks = groups.flatMap(group => group.checks), summary = findingPresentation.summarize(checks);
     renderSummary(summary);
     const output = $("findings-result");
@@ -436,14 +556,16 @@ export const auditUiScript = `
     if (!checks.length) output.textContent = "The response did not contain individual findings.";
     else groupViews.forEach((view) => output.append(view.section));
     updateFilterStatus(checks.length, groups.length);
-    const json = JSON.stringify(report, null, 2), generation = ++renderGeneration;
-    $("json-result").textContent = json;
-    $("markdown-result").textContent = markdown;
+    $("json-result").textContent = "";
+    $("json-view-status").textContent = "Open the JSON tab to prepare the report. The complete JSON is always available with Download JSON.";
+    $("markdown-result").textContent = "";
+    $("markdown-view-status").textContent = ""; $("markdown-view-status").hidden = true;
     $("markdown-tab").hidden = !markdown;
-    if (!markdown && !$("markdown-result").hidden) $("findings-tab").click();
-    highlight("json-result", json, "json", generation);
-    highlight("markdown-result", markdown, "markdown", generation);
+    if (!markdown) $("findings-tab").click();
+    else if ($("json-tab").getAttribute("aria-selected") === "true") ensureJsonView();
+    else if ($("markdown-tab").getAttribute("aria-selected") === "true") ensureMarkdownView();
   }
-  $("copy-json").addEventListener("click", async () => { if (!latest) return; const button = $("copy-json"); try { await navigator.clipboard.writeText(JSON.stringify(latest, null, 2)); button.setAttribute("aria-label", "Copied"); } catch { button.setAttribute("aria-label", "Copy unavailable"); } setTimeout(() => { button.setAttribute("aria-label", "Copy to clipboard"); }, 1400); });
+  $("download-json").addEventListener("click", downloadJson);
+  $("copy-json").addEventListener("click", copyJson);
 })();
 `;

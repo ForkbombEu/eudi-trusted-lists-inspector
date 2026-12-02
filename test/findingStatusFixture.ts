@@ -155,3 +155,31 @@ export function reportWithGroups(groups: Array<{ checks: CheckResult[]; options?
 export function exampleStatusReport(): Record<string, unknown> {
   return reportWithGroups([{ checks: exampleCheckSet() }]);
 }
+
+/** Deterministic report with roughly the observed 4,315 check rows and 6.5M JSON characters. */
+export function largeReport(artifacts = 13, checksPerArtifact = 332, messageLength = 1400): Record<string, unknown> {
+  const statuses: CheckResult["status"][] = ["pass", "pass", "fail", "warn", "not_checked", "inconclusive", "not_applicable"];
+  return reportWithGroups(
+    Array.from({ length: artifacts }, (_, artifact) => ({
+      checks: Array.from({ length: checksPerArtifact }, (_, index) => ({
+        id: `large.${artifact + 1}.${index + 1}`,
+        category: "structure" as const,
+        status: statuses[index % statuses.length],
+        severity: "info" as const,
+        message: `Deterministic large check ${artifact + 1}-${index + 1} ` + "x".repeat(messageLength),
+      })),
+    })),
+  );
+}
+
+/** A one-check report whose pretty JSON has exactly the requested character length. */
+export function reportWithJsonCharacters(target: number): { report: Record<string, unknown>; size: number } {
+  const check: CheckResult = { id: "size.check", category: "profile", status: "pass", severity: "info", message: "" };
+  const report = reportWithGroups([{ checks: [check] }]);
+  const baseSize = JSON.stringify(report, null, 2).length;
+  if (target < baseSize) throw new Error(`target ${target} is below the base report size ${baseSize}`);
+  (report.results as Array<{ ts119612: { checks: CheckResult[] } }>)[0].ts119612.checks[0].message = "x".repeat(target - baseSize);
+  const size = JSON.stringify(report, null, 2).length;
+  if (size !== target) throw new Error(`expected ${target} JSON characters, got ${size}`);
+  return { report, size };
+}

@@ -245,16 +245,12 @@ describe("API server", () => {
     const withMarkdown = await renderLotlFindingGroups(script.body, jsonResponse.json().report, "# Report");
     expect(withMarkdown.element("markdown-tab").hidden).toBe(false);
     expect(withMarkdown.element("findings-tab").clicks).toBe(0);
-    const rootGroup = groups.map(elementText).find((group) => group.includes("LoTL assessment"));
-    expect(rootGroup).toContain("ts119602.binding.json_schema");
+    const rootElement = groups.find((group) => elementText(group).includes("LoTL assessment"));
     const childElement = groups.find((group) => elementText(group).includes(`Fetched TrustedList: ${childUrl}`));
-    const childGroup = childElement && elementText(childElement);
-    expect(childGroup).toContain("ts119602.service.name");
-    expect(childGroup).toContain("ts119602.entity.first_information_uri_sharing");
-
     expect(groups.length).toBeGreaterThan(1);
     const toggle = findByClass(childElement!, "result-group-toggle")[0];
     const body = findByClass(childElement!, "result-group-body")[0];
+    expect(findByClass(childElement!, "check-status")).toHaveLength(0);
     expect(body.hidden).toBe(true);
     expect(toggle.textContent).toBe("Show checks");
     expect(toggle.attributes.get("aria-expanded")).toBe("false");
@@ -263,6 +259,16 @@ describe("API server", () => {
     expect(body.hidden).toBe(false);
     expect(toggle.textContent).toBe("Hide checks");
     expect(toggle.attributes.get("aria-expanded")).toBe("true");
+    const rootToggle = findByClass(rootElement!, "result-group-toggle")[0];
+    await rootToggle.listeners.get("click")?.({ preventDefault: () => {} });
+    expect(elementText(rootElement!)).toContain("ts119602.binding.json_schema");
+    const more = findByClass(childElement!, "check-pagination")
+      .flatMap((footer) => footer.children)
+      .find((node) => node.textContent === "Show more checks");
+    await more?.listeners.get("click")?.({ preventDefault: () => {} });
+    const childGroup = elementText(childElement!);
+    expect(childGroup).toContain("ts119602.service.name");
+    expect(childGroup).toContain("ts119602.entity.first_information_uri_sharing");
 
     const severity = ["fail", "warn", "inconclusive", "unsupported", "not checked", "not applicable", "pass"];
     const rowStates = () => findByClass(childElement!, "check-status").map((chip) => severity.indexOf(chip.textContent));
@@ -270,11 +276,14 @@ describe("API server", () => {
     const original = rowStates();
     expect(new Set(original).size).toBeGreaterThan(1);
     await sortButton.listeners.get("click")?.({ preventDefault: () => {} });
-    expect(rowStates()).toEqual([...original].sort((a, b) => a - b));
+    const ascending = rowStates();
+    expect(ascending).toEqual([...ascending].sort((a, b) => a - b));
+    expect(ascending[0]).toBe(0);
     await sortButton.listeners.get("click")?.({ preventDefault: () => {} });
-    expect(rowStates()).toEqual([...original].sort((a, b) => b - a));
+    const descending = rowStates();
+    expect(descending).toEqual([...descending].sort((a, b) => b - a));
     await sortButton.listeners.get("click")?.({ preventDefault: () => {} });
-    expect(rowStates()).toEqual(original);
+    expect(rowStates()).toEqual(original.slice(0, 100));
 
     const xmlLotl = (await readFile("test/fixtures/lotl-ts119612.xml", "utf8"))
       .replace("https://example.test/member-state.xml", childUrl)
@@ -1071,6 +1080,8 @@ describe("API server", () => {
     expect(page.body).toContain('class="hero-band"');
     expect(page.body).toContain('<div class="result-output" id="json-panel" role="tabpanel" aria-labelledby="json-tab" hidden>');
     expect(page.body).toContain('id="copy-json" type="button" aria-label="Copy to clipboard"');
+    expect(page.body).toContain('id="download-json" type="button"');
+    expect(page.body).toContain('id="json-view-status"');
     expect(page.body).not.toContain("Copy JSON");
     expect(page.body).toContain('class="alert alert-destructive alert-floating" id="form-alert" role="alert" hidden');
     expect(page.body).toContain('src="/assets/credimi_logo_negative.svg"');
@@ -1088,6 +1099,10 @@ describe("API server", () => {
     expect(script.body).toContain("Negative fixture descriptors");
     expect(script.body).toContain("Fetched TrustedList:");
     expect(script.body).toContain("artifact.ts119602?.checks");
+    expect(script.body).toContain("createCheckTable");
+    expect(script.body).toContain("rowsPerPage = 100");
+    expect(script.body).toContain("Preview: first");
+    expect(script.body).toContain("Downloaded the complete JSON");
     for (const id of ["json-result", "markdown-result"]) {
       expect(page.body).toContain(
         `<pre id="${id}" class="shiki catppuccin-frappe p-4 w-full min-h-0 grow h-full overflow-auto code-display-scroller scrollbar-on-dark text-sm transition-all max-h-[350px]" tabindex="0"`,

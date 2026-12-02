@@ -60,6 +60,7 @@ export class TestNode {
 
 export interface HarnessOptions {
   clipboardFails?: boolean;
+  failObjectUrl?: boolean;
   /** Replaces the dynamic import used by the optional Shiki highlighter. */
   fakeImport?: (url: string) => Promise<unknown>;
 }
@@ -78,6 +79,7 @@ export class AuditHarness {
   constructor(script: string, options: HarnessOptions = {}) {
     this.clipboardFails = Boolean(options.clipboardFails);
     const document = {
+      body: new TestNode("body"),
       getElementById: (id: string) => this.el(id),
       querySelectorAll: () => [],
       createElement: (tag: string) => this.createElement(tag),
@@ -96,6 +98,7 @@ export class AuditHarness {
     };
     const url = {
       createObjectURL: (blob: Blob) => {
+        if (options.failObjectUrl) throw new Error("object URLs are unavailable");
         this.blob = blob;
         this.objectUrlCounter += 1;
         return `blob:audit-${this.objectUrlCounter}`;
