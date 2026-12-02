@@ -838,22 +838,10 @@ function assessQeaa(args: {
       historicalEntitlement,
     };
   }
-  if (args.matching.outcome === "inconclusive" || args.matching.outcome === "warn") {
+  if (args.matching.outcome !== "pass") {
     return {
-      outcome: "inconclusive",
-      reason: "service_matching_unresolved",
-      detail: args.matching.detail,
-      serviceTypeOutcome,
-      serviceTypeDetail,
-      attestationOutcome,
-      attestationDetail,
-      historicalEntitlement,
-    };
-  }
-  if (args.matching.outcome === "fail") {
-    return {
-      outcome: "fail",
-      reason: "service_matching_failed",
+      outcome: args.matching.outcome === "fail" ? "fail" : "not_checked",
+      reason: args.matching.outcome === "fail" ? "service_matching_failed" : "service_matching_not_established",
       detail: args.matching.detail,
       serviceTypeOutcome,
       serviceTypeDetail,

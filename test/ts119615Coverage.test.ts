@@ -229,6 +229,18 @@ describe("ETSI TS 119 615 V1.4.1 consumption coverage", () => {
     expect(incomplete.ledger.missingInput).toBeGreaterThan(0);
   });
 
+  it("does not pass QEAA without a resolved certificate-to-service match", () => {
+    const result = assessTs119615Consumption(base({
+      services: [{
+        serviceTypeIdentifier: EAA_Q,
+        serviceStatus: GRANTED,
+        currentAtEvaluation: true,
+      }],
+    }));
+    expect(result.axes.serviceMatching.outcome).toBe("not_checked");
+    expect(result.axes.qeaaDetermination).toMatchObject({ outcome: "not_checked", reason: "service_matching_not_established" });
+  });
+
   it("does not pass QEAA when the 4.12 attestation content was not assessed", () => {
     const result = assessTs119615Consumption(base({
       attestation: {
