@@ -96,6 +96,34 @@ Signature and certificate findings report presence, parseability, subject, issue
 
 When a standard or profile is ambiguous, report that ambiguity rather than inventing normative behaviour. If a check is unimplemented, report `not_checked`; if outside the artifact type, report `not_applicable`; and if blocked by unsupported library behaviour, report the precise limitation.
 
+### TS 119 612 current-status starting time and re-issuance (clause 5.5.5)
+
+Verified against the official ETSI TS 119 612 V2.4.1 (2025-08) PDF at `https://www.etsi.org/deliver/etsi_ts/119600_119699/119612/02.04.01_60/ts_119612v020401p.pdf` on 2026-12-02. Read clauses 5.3.14, 5.5.5, 5.5.10, 5.6.5 and Annex G.3 together:
+
+- Clause 5.5.5 defines `StatusStartingTime` as "the date and time on which the current approval status became effective". Its prohibition is specific: the date "associated to the new current status" "shall not be set before the date of (re)issuance of the trusted list", because a retroactive status change would alter previous validations.
+- Clause 5.3.14 requires `ListIssueDateTime` and explicitly refers re-issuance/status-update consistency to clause 5.5.5.
+- Annex G.3 requires a status change to re-issue the TL, move the previous current status into `ServiceHistory`, and retain every historical status. Clauses 5.5.10 and 5.6.5 keep those previous statuses with their own effective dates.
+- An unchanged status carried into a later publication therefore keeps its original effective date. That date legitimately predates the later `ListIssueDateTime`; clause 5.5.5's prohibition is not engaged because the later publication did not introduce a new current status.
+
+The Inspector therefore applies this decision table to a current `StatusStartingTime` that predates the assessed `ListIssueDateTime`:
+
+| Evidence | Result |
+| --- | --- |
+| Effective date equals or follows the current list issue date | `pass`; locally decidable that this snapshot does not assert a retroactive status change. |
+| Comparable immediate-predecessor TL or service-history evidence shows the same status and effective date | `pass`; unchanged carried-over status. |
+| Comparable immediate-predecessor evidence shows a different status, a changed effective date, or a newly appearing service | `fail`; the assessed publication introduces a new backdated current status. |
+| No comparable predecessor evidence | `not_checked`; the finding names the missing prior TL/service-history input. It is not a pass or a failure. |
+| Predecessor evidence is contradictory, or does not establish which publication introduced the status | `inconclusive`; no introducing publication is invented. |
+| Malformed or absent date | `fail`; strict UTC syntax and presence remain locally decidable. |
+| Effective date later than the list issue date | `inconclusive`; see the recorded ambiguity below. |
+
+Interpretation limits:
+
+- The standard does not explicitly resolve a scheduled future effective date for a "current" status. Clause 5.5.5 describes a status that "became effective", but the Inspector does not convert that wording into an invented prohibition on future dates; it reports the future date as `inconclusive` and records `futureEffectiveDate`.
+- Signature-time consistency required by clause 5.5.5 is not evaluated by this finding; it remains `signingTimeConsistencyChecked: false`.
+- Supplied prior artifacts may omit sequence numbers or may not be the immediate predecessor. The Inspector only treats a consecutive `TSLSequenceNumber` (or the latest supplied predecessor when sequence numbers are absent, for the unchanged case) as sufficient evidence; otherwise the result stays `inconclusive`.
+- The Aptitude PR #135 topic:291 pilot rule (`StatusStartingTime` must not precede the `ListIssueDateTime` of the LoTE that introduces the status) is supporting pilot evidence for the same new-versus-unchanged distinction. It is not independent proof that every prior chronology finding was false, and it is not applied as a global substitute for the ETSI analysis above.
+
 ## Implementation notes
 
 - Keep fetched network activity bounded: respect configured timeout and concurrency; capture HTTP status, final URL, content type, byte length, hash, and error details; and do not make hidden secondary calls other than documented schema/signature dependencies.

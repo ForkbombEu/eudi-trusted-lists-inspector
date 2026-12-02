@@ -2,7 +2,6 @@ import { tryCertificateFromBase64 } from "../certs.js";
 import {
   validateTs119602MultilingualValues,
   validateTs119602Uri,
-  validateTs119602UtcDateTime,
 } from "../standards/ts119602Syntax.js";
 import {
   classifyTs119612ServiceType,
@@ -11,6 +10,12 @@ import {
   TS119612_UNSPECIFIED_SERVICE_TYPE,
 } from "../standards/ts119612ServiceTypes.js";
 import type { ArtifactKind, CertificateSummary, CheckResult } from "../types.js";
+import {
+  assessTs119612StatusStart,
+  extractServiceStatusSnapshot,
+  type Ts119612StatusChronologyContext,
+  type Ts119612StatusSnapshot,
+} from "./ts119612StatusChronology.js";
 
 const EU_GENERIC = "http://uri.etsi.org/TrstSvc/TrustedList/TSLType/EUgeneric";
 const STATUS_PREFIX = "http://uri.etsi.org/TrstSvc/TrustedList/Svcstatus/";
@@ -41,10 +46,16 @@ export interface Ts119612TspServiceAssessment {
   serviceCount: number;
 }
 
+export interface Ts119612TspServicesOptions {
+  /** Caller-supplied prior TL snapshots used only to distinguish unchanged from introduced statuses. */
+  statusChronologyPredecessors?: readonly Ts119612StatusSnapshot[];
+}
+
 export function assessTs119612TspServices(
   document: Document,
   artifactKind: TslArtifact,
   assessmentDate: Date,
+  options: Ts119612TspServicesOptions = {},
 ): Ts119612TspServiceAssessment {
   const checks: CheckResult[] = [];
   const certificates: CertificateSummary[] = [];
@@ -54,6 +65,16 @@ export function assessTs119612TspServices(
   const tslType = text(scheme && namedChild(scheme, "TSLType"));
   const territory = text(scheme && namedChild(scheme, "SchemeTerritory"));
   const issueTime = text(scheme && namedChild(scheme, "ListIssueDateTime"));
+  const sequenceText = text(scheme && namedChild(scheme, "TSLSequenceNumber"));
+  const statusChronology: Ts119612StatusChronologyContext = {
+    tslType,
+    schemeTerritory: territory,
+    sequenceNumber: sequenceText && /^[0-9]+$/.test(sequenceText) && Number.isSafeInteger(Number(sequenceText))
+      ? Number(sequenceText)
+      : undefined,
+    issueDateTime: issueTime,
+    predecessors: options.statusChronologyPredecessors ?? [],
+  };
   const euMember = tslType === EU_GENERIC;
 
   if (artifactKind === "ts119612_xml_lotl") {
@@ -167,7 +188,7 @@ export function assessTs119612TspServices(
       if (informationItems[0]) {
         const parsed = assessServiceInformation(
           informationItems[0], servicePrefix, legacyServicePrefix,
-          { euMember, issueTime }, checks,
+          { euMember, statusChronology }, checks,
         );
         parsed.certificateTexts.forEach((certificateText) => {
           certificateIndex += 1;
@@ -256,7 +277,7 @@ function assessServiceInformation(
   information: Element,
   prefix: string,
   legacyPrefix: string,
-  context: { euMember: boolean; issueTime?: string },
+  context: { euMember: boolean; statusChronology: Ts119612StatusChronologyContext },
   checks: CheckResult[],
 ): { certificateTexts: string[] } {
   const children = directChildren(information);
@@ -348,18 +369,14 @@ function assessServiceInformation(
     statusValue ? "info" : "error", "ServiceStatus direct presence was checked.", statusValue);
 
   const startingValue = text(namedChild(information, "StatusStartingTime"));
-  const starting = strictDate(startingValue);
-  const issue = strictDate(context.issueTime);
-  checks.push(result(
-    `${prefix}.status_start`, "dates", Boolean(starting && issue && starting >= issue),
-    "StatusStartingTime has strict UTC syntax and is not before ListIssueDateTime.",
-    "StatusStartingTime shall use strict UTC syntax and shall not predate ListIssueDateTime.",
-    {
-      value: startingValue ?? null,
-      listIssueDateTime: context.issueTime ?? null,
-      signingTimeConsistencyChecked: false,
-      statusTransitionHistoryChecked: false,
-    },
+  const chronology = assessTs119612StatusStart({
+    value: startingValue,
+    context: context.statusChronology,
+    service: extractServiceStatusSnapshot(information),
+  });
+  checks.push(check(
+    `${prefix}.status_start`, "dates", chronology.status, chronology.severity,
+    chronology.message, chronology.evidence,
   ));
   legacy(checks, `${legacyPrefix}.status_starting_time`, "structure", startingValue ? "pass" : "fail",
     startingValue ? "info" : "error", "StatusStartingTime direct presence was checked.", startingValue);
@@ -730,10 +747,6 @@ function text(element: Element | undefined): string | undefined {
 
 function language(element: Element): string | null {
   return element.getAttributeNS(XML_LANG, "lang") ?? element.getAttribute("xml:lang");
-}
-
-function strictDate(value: string | undefined): Date | undefined {
-  return validateTs119602UtcDateTime(value).outcome === "valid" ? new Date(value as string) : undefined;
 }
 
 function isString(value: string | undefined): value is string {

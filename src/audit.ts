@@ -30,6 +30,7 @@ import {
 import type { AppliedStandardProvenance, BuildInfo } from "./provenance.js";
 import type { ArtifactKind, AuditReport, CheckResult, CliOptions, PointerInfo, StandardApplicability, TrustedListAuditResult, TrustListContextOptions } from "./types.js";
 import { assessTs119612Xml } from "./xml/ts119612Checks.js";
+import { extractTs119612StatusSnapshots } from "./xml/ts119612StatusChronology.js";
 import { assessXmlLoteMetadata } from "./xml/loteMetadata.js";
 
 export interface AuditCoreOptions {
@@ -378,6 +379,7 @@ async function assessArtifactBytes(
       xsdPath: options.xsd,
       trustedSignerFingerprintsSha256: options.context?.trustedSignerFingerprintsSha256,
       signerEvidence: options.context?.ts119612Signer,
+      statusChronologyPredecessors: extractTs119612StatusSnapshots(options.context?.priorArtifacts ?? []),
     });
     const result = mergeResult(base, assessed);
     applyTs119612ReferenceProfiles(result, bytes.toString("utf8"));

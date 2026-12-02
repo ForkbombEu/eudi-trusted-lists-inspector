@@ -12,6 +12,7 @@ import { extractTs119612ValidatedFacts, type Ts119612ValidatedFacts } from "./ts
 import { assessTs119612ServiceSemantics } from "./ts119612ServiceSemantics.js";
 import { assessTs119612Pointers } from "./ts119612Pointers.js";
 import { assessTs119612TspServices } from "./ts119612TspServices.js";
+import type { Ts119612StatusSnapshot } from "./ts119612StatusChronology.js";
 import { validateTs119612XmlSchema } from "./ts119612Xsd.js";
 import type { XsdValidationDependencies } from "./xsd.js";
 import { D, L, has, nodes, text, texts } from "./xpath.js";
@@ -23,6 +24,8 @@ export interface XmlAssessmentOptions {
   assessmentDate?: Date;
   trustedSignerFingerprintsSha256?: readonly string[];
   signerEvidence?: Ts119612SignerEvidence;
+  /** Supplied prior TL status snapshots for the clause 5.5.5 introducing-publication distinction. */
+  statusChronologyPredecessors?: readonly Ts119612StatusSnapshot[];
 }
 
 type ExtractedMetadata = NonNullable<TrustedListAuditResult["extracted"]>;
@@ -167,7 +170,9 @@ export async function assessTs119612Xml(
   const pointerAssessment = assessTs119612Pointers(document, artifactKind, assessmentDate);
   checks.push(...pointerAssessment.checks);
   certificates.push(...pointerAssessment.certificates);
-  const serviceAssessment = assessTs119612TspServices(document, artifactKind, assessmentDate);
+  const serviceAssessment = assessTs119612TspServices(document, artifactKind, assessmentDate, {
+    statusChronologyPredecessors: options.statusChronologyPredecessors,
+  });
   checks.push(...serviceAssessment.checks);
   if (artifactKind === "ts119612_xml_tsl") checks.push(...assessTs119612ServiceSemantics(document));
   certificates.push(...serviceAssessment.certificates);

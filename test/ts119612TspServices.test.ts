@@ -112,7 +112,14 @@ describe("ETSI TS 119 612 TSP and current service information", () => {
     expect(find(checks, "ts119612.service.1.1.type")).toMatchObject({ status: "pass" });
     expect(find(checks, "ts119612.service.1.1.digital_identity")).toMatchObject({ status: "fail", severity: "critical" });
     expect(find(checks, "ts119612.service.1.1.status")).toMatchObject({ status: "fail", severity: "critical" });
-    expect(find(checks, "ts119612.service.1.1.status_start")).toMatchObject({ status: "fail" });
+    expect(find(checks, "ts119612.service.1.1.status_start")).toMatchObject({
+      status: "not_checked",
+      severity: "warning",
+      evidence: expect.objectContaining({
+        statusTransitionHistoryChecked: false,
+        missingInput: expect.stringContaining("prior TS 119 612 TL"),
+      }),
+    });
 
     const nonQualified = original.replace("Svctype/RA/nothavingPKIid", "Svctype/EAA/Pub-EAA");
     expect(find(assess(nonQualified).checks, "ts119612.service.1.1.type")).toMatchObject({

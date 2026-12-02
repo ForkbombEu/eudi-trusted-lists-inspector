@@ -20,7 +20,7 @@ describe("ETSI TS 119 612 ledger coverage audit", () => {
       implemented: 16,
       partial: 45,
       notImplemented: 8,
-      contextual: 26,
+      contextual: 27,
     });
     expect(audit.requirements).toHaveLength(69);
     expect(audit.blockers.partialRequirementIds).toContain("ts119612.signature.signer_trust");
