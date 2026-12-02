@@ -262,6 +262,64 @@ paths:
                     $ref: '#/components/schemas/TrustedListAuditResult'
         '400': { $ref: '#/components/responses/BadRequest' }
         '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/report/export:
+    post:
+      summary: Export the saved inspection snapshot as scope-limited JSON, Markdown or PDF
+      description: >-
+        Builds the shared export view model from the supplied saved AuditReport or
+        TrustedListAuditResult. No source is fetched, re-audited or authenticated during
+        export. A full scope includes the index, every child and failed fetches; a list
+        scope includes one list plus parent/declaration context only; an artifact scope
+        includes one standalone result. The PDF is rendered server-side with bundled fonts
+        and applies explicit check-count, evidence-byte, output-size and time limits.
+      parameters:
+        - name: format
+          in: query
+          required: true
+          schema: { type: string, enum: [json, markdown, pdf] }
+        - name: scope
+          in: query
+          required: true
+          schema: { type: string, enum: [full, list, artifact] }
+        - name: resultId
+          in: query
+          required: false
+          description: Required for scope=list; the saved result ID, including the index assessment ID.
+          schema: { type: string, minLength: 1, maxLength: 300 }
+      requestBody:
+        required: true
+        description: The exact saved AuditReport (full/list) or TrustedListAuditResult (artifact) object from the audit response.
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/AuditReport'
+                - $ref: '#/components/schemas/TrustedListAuditResult'
+      responses:
+        '200':
+          description: The scoped export with an attachment disposition and a deterministic filename.
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Export header (scope, counts, provenance, evidence appendix) plus the complete scoped machine-readable data.
+                additionalProperties: true
+            text/markdown:
+              schema: { type: string }
+            application/pdf:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '413':
+          description: The scope exceeds an explicit PDF or export size limit; no partial document is returned.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiErrorResponse' }
+        '504':
+          description: The PDF render exceeded its explicit time limit; no partial document is returned.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiErrorResponse' }
+        '500': { $ref: '#/components/responses/InternalError' }
   /api/v1/report/markdown:
     post:
       summary: Render Markdown from a machine-readable audit report

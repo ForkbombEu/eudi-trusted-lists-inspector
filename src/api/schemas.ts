@@ -639,6 +639,23 @@ export const certificateChainSchema: FastifySchema = {
   },
 };
 
+export const exportReportSchema: FastifySchema = {
+  querystring: {
+    type: "object",
+    required: ["format", "scope"],
+    additionalProperties: false,
+    properties: {
+      format: { type: "string", enum: ["json", "markdown", "pdf"] },
+      scope: { type: "string", enum: ["full", "list", "artifact"] },
+      resultId: { type: "string", minLength: 1, maxLength: 300 },
+    },
+  },
+  body: {
+    type: "object",
+    additionalProperties: true,
+  },
+};
+
 export const markdownReportSchema: FastifySchema = {
   body: {
     type: "object",

@@ -1,5 +1,5 @@
 import { chromeFooter, chromeHead, chromeTop, projectTitle } from "./chrome.js";
-import { createFindingPresentation } from "../report/findingPresentation.js";
+import { createFindingPresentation, createResultAxisBlocks } from "../report/findingPresentation.js";
 
 /** Credimi's JSON and code output class contract (DESIGN.md §6). */
 const codeDisplayClass =
@@ -59,7 +59,7 @@ export function renderAuditUiHtml(version: string): string {
                 <span class="hero-flow-icon" aria-hidden="true">${flowIcons.fileText}</span>
                 <div>
                   <p class="hero-flow-title">Evidence report</p>
-                  <p class="hero-flow-detail">Rule ID · status · evidence · JSON · Markdown</p>
+                  <p class="hero-flow-detail">Rule ID · status · evidence · JSON · Markdown · PDF</p>
                 </div>
               </li>
             </ol>
@@ -67,7 +67,7 @@ export function renderAuditUiHtml(version: string): string {
           <dl class="hero-facts">
             <div><dt>Inputs</dt><dd>URL, local file or pasted content</dd></div>
             <div><dt>Standards</dt><dd>ETSI TS 119 612 and TS 119 602</dd></div>
-            <div><dt>Outputs</dt><dd>JSON and Markdown reports</dd></div>
+            <div><dt>Outputs</dt><dd>JSON, Markdown and PDF reports</dd></div>
             <div><dt>Interfaces</dt><dd>Web UI, REST API and CLI</dd></div>
           </dl>
         </div>
@@ -138,6 +138,10 @@ export function renderAuditUiHtml(version: string): string {
             <button class="tab-btn" id="json-tab" type="button" role="tab" aria-selected="false" aria-controls="json-panel" tabindex="-1">JSON</button>
             <button class="tab-btn" id="markdown-tab" type="button" role="tab" aria-selected="false" aria-controls="markdown-result" tabindex="-1">Markdown</button>
           </div>
+          <div class="result-actions result-export-actions" id="export-actions" hidden>
+            <button class="btn btn-sm btn-outline" id="download-analysis-pdf" type="button">Download analysis PDF</button>
+            <span class="result-view-status export-status" id="export-status" role="status" aria-live="polite"></span>
+          </div>
           <div id="findings-result" class="result-groups" role="tabpanel" aria-labelledby="findings-tab"></div>
           <div class="result-output" id="json-panel" role="tabpanel" aria-labelledby="json-tab" hidden>
             <div class="result-actions">
@@ -168,13 +172,14 @@ export function renderAuditUiHtml(version: string): string {
  * The client uses the same presentation factory as the server-side reports.
  * Embedding its compiled source avoids a second mapping and a bundler.
  */
-const findingPresentationRuntime = `const findingPresentation = (${createFindingPresentation.toString()})();`;
+const findingPresentationRuntime = `const findingPresentation = (${createFindingPresentation.toString()})();
+  const axisBlocksFor = (${createResultAxisBlocks.toString()})();`;
 
 export const auditUiScript = `
 (() => {
   const $ = (id) => document.getElementById(id);
   const form = $("audit-form"), result = $("result"), alertBox = $("form-alert"), submit = $("submit");
-  let activePanel = "lotl", latest = null, filterStatus = null;
+  let activePanel = "lotl", latest = null, latestIsReport = false, filterStatus = null;
   let groupViews = [], filterControls = [], renderGeneration = 0;
   let jsonCache = null, markdownCache = "", jsonViewGeneration = -1, markdownViewGeneration = -1, jsonPreparing = false;
   const objectUrls = new Set();
@@ -237,6 +242,8 @@ export const auditUiScript = `
     jsonViewGeneration = -1; markdownViewGeneration = -1;
     objectUrls.forEach((url) => URL.revokeObjectURL(url));
     objectUrls.clear();
+    $("export-actions").hidden = true; $("export-status").textContent = "";
+    $("download-analysis-pdf").disabled = false;
   }
   form.addEventListener("submit", async (event) => {
     event.preventDefault(); alertBox.hidden = true; submit.disabled = true; submit.textContent = "Running audit…"; invalidatePendingWork();
@@ -298,7 +305,34 @@ export const auditUiScript = `
     return row;
   }
   function groupDescription(kind, metadata) { return { fixture:"Fixture readiness describes test inputs; it is not a production trust decision.", fcaf:"These are fixture-readiness results, not verifier trust decisions.", negative:"The source TrustedLists are not altered to create these scenarios.", artifact:"Detected as " + metadata.format + (metadata.kind ? " / " + metadata.kind : "") + "." }[kind]; }
-  function groupsFor(report) { const groups = []; if (Array.isArray(report.results)) { if (report.lotlAssessment) { const artifact = report.lotlAssessment, checks = checksForArtifact(artifact); groups.push({ title:"LoTL assessment", checks, description:groupDescription("artifact", { format:artifact.detected?.format || "unknown", kind:artifact.detected?.artifactKind || "unknown" }) }); } if (report.fixtureReadiness) { const checks = report.fixtureReadiness.checks || []; groups.push({ title:"Fixture readiness", checks, description:groupDescription("fixture", {}) }); } if (report.fcafTrustedAuthorities) { const checks = fcafChecks(report.fcafTrustedAuthorities); groups.push({ title:"FCAF trusted authorities", checks, description:groupDescription("fcaf", {}) }); } if (report.negativeFixtureDescriptors) { const checks = negativeFixtureChecks(report.negativeFixtureDescriptors); groups.push({ title:"Negative fixture descriptors", checks, description:groupDescription("negative", {}) }); } for (const artifact of report.results) { const url = artifact.fetch?.finalUrl || artifact.source || artifact.location, checks = checksForArtifact(artifact), format = artifact.detected?.format || "unknown", kind = artifact.detected?.artifactKind || "unknown"; groups.push({ title:(artifact.fetch?.attempted ? "Fetched TrustedList: " : "TrustedList: ") + url, checks, description:groupDescription("artifact", { format, kind }) }); } } else { const checks = checksForArtifact(report); groups.push({ title:"Single TrustedList: " + (report.source || "browser input"), checks, description:groupDescription("artifact", { format:report.detected?.format || "unknown", kind:report.detected?.artifactKind }) }); } return groups; }
+  function groupsFor(report) {
+    const groups = [];
+    const artifactGroup = (artifact, title, exportScope) => {
+      const checks = checksForArtifact(artifact), format = artifact.detected?.format || "unknown", kind = artifact.detected?.artifactKind || "unknown";
+      groups.push({ title, checks, exportScope, description:groupDescription("artifact", { format, kind }) });
+      for (const block of axisBlocksFor(artifact)) {
+        groups.push({
+          title: block.title + " — separate result axis",
+          checks: block.checks,
+          axis: true,
+          description: block.statement + " Axis status: " + block.status + ". " + block.details.map((detail) => detail.label + ": " + detail.value + ".").join(" "),
+        });
+      }
+    };
+    if (Array.isArray(report.results)) {
+      if (report.lotlAssessment) artifactGroup(report.lotlAssessment, "LoTL assessment", { kind:"list", resultId:report.lotlAssessment.id });
+      if (report.fixtureReadiness) { const checks = report.fixtureReadiness.checks || []; groups.push({ title:"Fixture readiness", checks, description:groupDescription("fixture", {}) }); }
+      if (report.fcafTrustedAuthorities) { const checks = fcafChecks(report.fcafTrustedAuthorities); groups.push({ title:"FCAF trusted authorities", checks, description:groupDescription("fcaf", {}) }); }
+      if (report.negativeFixtureDescriptors) { const checks = negativeFixtureChecks(report.negativeFixtureDescriptors); groups.push({ title:"Negative fixture descriptors", checks, description:groupDescription("negative", {}) }); }
+      for (const artifact of report.results) {
+        const url = artifact.fetch?.finalUrl || artifact.source || artifact.location;
+        artifactGroup(artifact, (artifact.fetch?.attempted ? "Fetched TrustedList: " : "TrustedList: ") + url, { kind:"list", resultId:artifact.id });
+      }
+    } else {
+      artifactGroup(report, "Single TrustedList: " + (report.source || "browser input"), { kind:"artifact" });
+    }
+    return groups;
+  }
   function cell(tag, className, text) { const node = document.createElement(tag); if (className) node.className = className; if (text !== undefined) node.textContent = text; return node; }
 
   function evidencePreview(value) {
@@ -316,6 +350,7 @@ export const auditUiScript = `
     entry("Source", explanation.source);
     entry("Implementation", explanation.implementationStatus === "not_implemented" ? "Rule not implemented by the Inspector" : explanation.implementationStatus === "implemented" ? "Rule implemented" : "Implementation status not asserted");
     entry("Note", explanation.implementationNote);
+    for (const axis of explanation.axes || []) entry("Result axis", axis.label + (axis.detail ? " — " + axis.detail : ""));
     return list;
   }
   function renderCheck(item) {
@@ -369,7 +404,22 @@ export const auditUiScript = `
   function renderGroup(group, index, open) {
     const section = cell("section", "result-group"), head = cell("div", "result-group-head"), summary = cell("div", "result-group-summary");
     summary.append(cell("h3", "subsection-heading result-group-title", group.title), cell("p", "group-detail", group.description));
-    head.append(summary); section.append(head);
+    head.append(summary);
+    if (group.exportScope) {
+      const actions = cell("div", "result-actions group-export-actions"), statusLine = cell("span", "result-view-status group-export-status");
+      statusLine.setAttribute("role", "status"); statusLine.setAttribute("aria-live", "polite");
+      for (const [format, label] of [["json", "JSON"], ["markdown", "Markdown"], ["pdf", "PDF"]]) {
+        const button = cell("button", "btn btn-sm btn-outline", "Download " + label);
+        button.type = "button";
+        button.setAttribute("aria-label", "Download " + label + " for this list: " + group.title);
+        button.title = "Download the complete " + label + " for this scope; it works collapsed, expanded or filtered.";
+        button.addEventListener("click", () => downloadExport(format, group.exportScope, statusLine, button));
+        actions.append(button);
+      }
+      actions.append(statusLine);
+      head.append(actions);
+    }
+    section.append(head);
     if (!group.checks.length) { summary.append(cell("p", "group-detail", "No individual findings were returned for this group.")); return { section, checks:[], built:null, expanded:false, priorExpanded:false, setExpanded:()=>{}, setFilter:()=>{} }; }
     summary.append(outcomeChips(group.checks));
     const body = cell("div", "result-group-body"), toggle = cell("button", "btn btn-outline btn-md result-group-toggle");
@@ -415,7 +465,7 @@ export const auditUiScript = `
     });
     updateFilterStatus(visible, groupsShown);
   }
-  function renderSummary(summary) {
+  function renderSummary(summary, hasAxes) {
     const cards = [], total = cell("div", "card");
     total.append(cell("strong", "metric-value", String(summary.total)), cell("span", "eyebrow", "Findings"));
     cards.push(total);
@@ -438,7 +488,7 @@ export const auditUiScript = `
       filterControls.push(button); cards.push(button);
     }
     const unknownStatuses = summary.statuses.filter((info) => !info.known).map((info) => info.label);
-    const noteText = summary.unresolvedDefinition + (unknownStatuses.length ? " Unrecognised statuses: " + unknownStatuses.join(", ") + "." : "");
+    const noteText = summary.unresolvedDefinition + (hasAxes ? " Separate result axes (for example the APTITUDE pilot profile) are listed per artifact, have their own counts, and are excluded from this strict ETSI summary; a pilot pass never erases a strict deviation." : "") + (unknownStatuses.length ? " Unrecognised statuses: " + unknownStatuses.join(", ") + "." : "");
     const note = cell("p", "summary-note", noteText);
     const statusLine = cell("p", "filter-status");
     statusLine.id = "filter-status"; statusLine.setAttribute("role", "status"); statusLine.setAttribute("aria-live", "polite");
@@ -548,14 +598,16 @@ export const auditUiScript = `
     renderProvenance(provenance);
     filterStatus = null; filterControls = []; groupViews = [];
     jsonCache = null; markdownCache = markdown || ""; jsonViewGeneration = -1; markdownViewGeneration = -1; jsonPreparing = false;
-    const groups = groupsFor(report), checks = groups.flatMap(group => group.checks), summary = findingPresentation.summarize(checks);
-    renderSummary(summary);
+    latestIsReport = Array.isArray(report.results);
+    const groups = groupsFor(report), checks = groups.filter((group) => !group.axis).flatMap(group => group.checks), axisChecks = groups.filter((group) => group.axis).flatMap(group => group.checks), summary = findingPresentation.summarize(checks);
+    renderSummary(summary, axisChecks.length > 0);
     const output = $("findings-result");
     output.replaceChildren();
     groupViews = groups.map((group, index) => renderGroup(group, index, groups.length === 1));
-    if (!checks.length) output.textContent = "The response did not contain individual findings.";
+    if (!checks.length && !axisChecks.length) output.textContent = "The response did not contain individual findings.";
     else groupViews.forEach((view) => output.append(view.section));
-    updateFilterStatus(checks.length, groups.length);
+    updateFilterStatus(checks.length + axisChecks.length, groups.length);
+    $("export-actions").hidden = false; $("export-status").textContent = "";
     $("json-result").textContent = "";
     $("json-view-status").textContent = "Open the JSON tab to prepare the report. The complete JSON is always available with Download JSON.";
     $("markdown-result").textContent = "";
@@ -565,6 +617,43 @@ export const auditUiScript = `
     else if ($("json-tab").getAttribute("aria-selected") === "true") ensureJsonView();
     else if ($("markdown-tab").getAttribute("aria-selected") === "true") ensureMarkdownView();
   }
+  async function downloadExport(format, scope, status, button) {
+    if (!latest) return;
+    const generation = renderGeneration;
+    if (button) button.disabled = true;
+    status.textContent = "Preparing the " + format.toUpperCase() + " export…";
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    if (generation !== renderGeneration) { if (button) button.disabled = false; return; }
+    try {
+      const text = getJsonText();
+      if (generation !== renderGeneration) { if (button) button.disabled = false; return; }
+      const query = "?format=" + encodeURIComponent(format) + "&scope=" + encodeURIComponent(scope.kind) + (scope.resultId ? "&resultId=" + encodeURIComponent(scope.resultId) : "");
+      const response = await fetch("/api/v1/report/export" + query, { method:"POST", headers:{"content-type":"application/json"}, body:text });
+      if (generation !== renderGeneration) { if (button) button.disabled = false; return; }
+      if (!response.ok) {
+        let message = "HTTP " + response.status;
+        try { const body = await response.json(); message = body?.error?.message || message; } catch {}
+        throw new Error(message);
+      }
+      const blob = await response.blob();
+      const disposition = response.headers && response.headers.get ? response.headers.get("content-disposition") : "";
+      const match = disposition ? /filename="([^"]+)"/.exec(disposition) : null;
+      const filename = match ? match[1] : ("we-build-tl-audit-export." + (format === "markdown" ? "md" : format));
+      const url = URL.createObjectURL(blob); objectUrls.add(url);
+      const link = document.createElement("a");
+      link.href = url; link.download = filename; link.rel = "noopener";
+      if (document.body) document.body.append(link);
+      link.click();
+      if (link.remove) link.remove();
+      setTimeout(() => { URL.revokeObjectURL(url); objectUrls.delete(url); }, 0);
+      status.textContent = "Downloaded " + filename + " (" + format.toUpperCase() + ", complete saved snapshot).";
+    } catch (cause) {
+      status.textContent = "The " + format.toUpperCase() + " export failed: " + (cause instanceof Error ? cause.message : "unknown error");
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+  $("download-analysis-pdf").addEventListener("click", () => downloadExport("pdf", latestIsReport ? { kind:"full" } : { kind:"artifact" }, $("export-status"), $("download-analysis-pdf")));
   $("download-json").addEventListener("click", downloadJson);
   $("copy-json").addEventListener("click", copyJson);
 })();

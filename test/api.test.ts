@@ -865,6 +865,7 @@ describe("API server", () => {
       "/api/v1/lotl/parse",
       "/api/v1/artifact/assess-url",
       "/api/v1/report/markdown",
+      "/api/v1/report/export",
       "/api/audit/lotl",
       "/api/audit/artifact",
       "/api/audit/certificate-chain",

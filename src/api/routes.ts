@@ -12,6 +12,18 @@ import type { EudiTrustRole } from "../eudi/roles.js";
 import { isUrl } from "../input.js";
 import { parseLotl } from "../lotl.js";
 import { renderMarkdownReport } from "../report/markdownReport.js";
+import {
+  buildExportModel,
+  EXPORT_MODEL_VERSION,
+  ExportError,
+  exportContentType,
+  exportFileName,
+  MAX_EXPORT_REQUEST_BYTES,
+  renderExportMarkdown,
+  toJsonExportDocument,
+} from "../report/exportModel.js";
+import type { ExportFormat, ExportScopeKind, ExportSnapshot } from "../report/exportModel.js";
+import { renderExportPdf } from "../report/pdfReport.js";
 import { createAuditProvenance, loadAppliedStandardsProvenance } from "../provenance.js";
 import type { BuildInfo } from "../provenance.js";
 import type {
@@ -34,6 +46,7 @@ import {
   certificateChainSchema,
   defaultArtifactOptions,
   defaultAuditOptions,
+  exportReportSchema,
   lotlParseSchema,
   markdownReportSchema,
 } from "./schemas.js";
@@ -100,6 +113,12 @@ interface CertificateChainBody {
 
 interface MarkdownReportBody {
   report: AuditReport;
+}
+
+interface ExportQuery {
+  format: ExportFormat;
+  scope: ExportScopeKind;
+  resultId?: string;
 }
 
 export async function registerRoutes(
@@ -345,6 +364,36 @@ export async function registerRoutes(
     },
   );
 
+  app.post<{ Querystring: ExportQuery; Body: unknown }>(
+    "/api/v1/report/export",
+    { schema: exportReportSchema, bodyLimit: MAX_EXPORT_REQUEST_BYTES },
+    async (request, reply) => {
+      try {
+        const snapshot = exportSnapshot(request.body);
+        const model = buildExportModel(snapshot, { kind: request.query.scope, resultId: request.query.resultId });
+        const format = request.query.format;
+        reply.header("content-disposition", `attachment; filename="${exportFileName(model, format)}"`);
+        reply.header("cache-control", "no-store");
+        reply.header("x-export-model-version", String(EXPORT_MODEL_VERSION));
+        reply.type(exportContentType(format));
+        if (format === "json") {
+          return reply.send(JSON.stringify(toJsonExportDocument(model, snapshot), null, 2));
+        }
+        if (format === "markdown") {
+          return reply.send(renderExportMarkdown(model));
+        }
+        return reply.send(await renderExportPdf(model));
+      } catch (error) {
+        if (error instanceof ExportError) {
+          return reply.status(error.statusCode).send({
+            error: { code: error.code, message: error.message },
+          });
+        }
+        throw error;
+      }
+    },
+  );
+
   app.post<{ Body: MarkdownReportBody }>(
     "/api/v1/report/markdown",
     { schema: markdownReportSchema },
@@ -402,4 +451,26 @@ async function withAssessmentProvenance(
 
 function lotlText(value: unknown): string {
   return typeof value === "string" ? value : JSON.stringify(value);
+}
+
+function exportSnapshot(body: unknown): ExportSnapshot {
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
+    throw new ExportError("invalid_snapshot", "The export body must be the saved AuditReport or TrustedListAuditResult object.");
+  }
+  const record = body as Record<string, unknown>;
+  if (Array.isArray(record.results) && typeof record.schemaVersion === "number") {
+    return { report: body as AuditReport };
+  }
+  if (
+    typeof record.id === "string" &&
+    typeof record.source === "string" &&
+    typeof record.ts119612 === "object" &&
+    typeof record.ts119602 === "object"
+  ) {
+    return { result: body as TrustedListAuditResult };
+  }
+  throw new ExportError(
+    "invalid_snapshot",
+    "The export body is neither a saved LoTL AuditReport nor a TrustedListAuditResult.",
+  );
 }

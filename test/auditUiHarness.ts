@@ -63,6 +63,7 @@ export interface HarnessOptions {
   failObjectUrl?: boolean;
   /** Replaces the dynamic import used by the optional Shiki highlighter. */
   fakeImport?: (url: string) => Promise<unknown>;
+  exportFailure?: { status: number; code: string; message: string };
 }
 
 export class AuditHarness {
@@ -71,22 +72,50 @@ export class AuditHarness {
   clipboardText: string | null = null;
   clipboardFails = false;
   blob: Blob | null = null;
+  exportedBlobs: Blob[] = [];
   revokedUrls: string[] = [];
+  exportRequests: Array<{ url: string; body: string }> = [];
   private nextReport: unknown = null;
   private nextMarkdown = "";
   private objectUrlCounter = 0;
+  private exportFailure?: { status: number; code: string; message: string };
 
   constructor(script: string, options: HarnessOptions = {}) {
     this.clipboardFails = Boolean(options.clipboardFails);
+    this.exportFailure = options.exportFailure;
     const document = {
       body: new TestNode("body"),
       getElementById: (id: string) => this.el(id),
       querySelectorAll: () => [],
       createElement: (tag: string) => this.createElement(tag),
     };
-    const fetchImpl = async () => {
-      const body = JSON.stringify({ report: this.nextReport, markdown: this.nextMarkdown });
-      return new Response(body, { status: 200, headers: { "content-type": "application/json" } });
+    const fetchImpl = async (input: string, init?: { body?: unknown }) => {
+      const url = String(input);
+      if (url.includes("/api/v1/report/export")) {
+        this.exportRequests.push({ url, body: String(init?.body ?? "") });
+        if (this.exportFailure) {
+          return new Response(JSON.stringify({ error: { code: this.exportFailure.code, message: this.exportFailure.message } }), {
+            status: this.exportFailure.status,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        const format = new URL(url, "http://harness.test").searchParams.get("format") ?? "json";
+        const extension = format === "markdown" ? "md" : format;
+        const body = format === "pdf" ? "%PDF-1.7 test export" : JSON.stringify({ format, ok: true });
+        return new Response(body, {
+          status: 200,
+          headers: {
+            "content-type": format === "pdf" ? "application/pdf" : format === "markdown" ? "text/markdown" : "application/json",
+            "content-disposition": `attachment; filename="test-${format}.${extension}"`,
+          },
+        });
+      }
+      const value = this.nextReport as { provenance?: unknown } | null;
+      const resultMode = url.includes("/api/audit/artifact") || url.includes("/api/v1/artifact/");
+      const payload = resultMode
+        ? { result: value, provenance: value?.provenance, markdown: "" }
+        : { report: value, markdown: this.nextMarkdown };
+      return new Response(JSON.stringify(payload), { status: 200, headers: { "content-type": "application/json" } });
     };
     const navigator = {
       clipboard: {
@@ -100,6 +129,7 @@ export class AuditHarness {
       createObjectURL: (blob: Blob) => {
         if (options.failObjectUrl) throw new Error("object URLs are unavailable");
         this.blob = blob;
+        this.exportedBlobs.push(blob);
         this.objectUrlCounter += 1;
         return `blob:audit-${this.objectUrlCounter}`;
       },

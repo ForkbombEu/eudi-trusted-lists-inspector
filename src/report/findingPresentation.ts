@@ -71,6 +71,452 @@ export interface FindingPresentation {
   explain(check: FindingLike): FindingExplanation;
 }
 
+export interface ResultAxisDetail {
+  label: string;
+  value: string;
+}
+
+/**
+ * A result block that is displayed next to, never merged into, the strict
+ * ETSI findings. Adding a further block (trust context, TS 119 615 coverage,
+ * runtime acceptance) means adding one entry to the mapping inside
+ * createResultAxisBlocks; every renderer enumerates the same blocks.
+ */
+export interface ResultAxisBlock {
+  axis: string;
+  label: string;
+  title: string;
+  statement: string;
+  status: string;
+  checks: FindingLike[];
+  details: ResultAxisDetail[];
+  limitations: string[];
+}
+
+export interface ResultAxisMapping {
+  axis: string;
+  label: string;
+  build(result: Record<string, unknown>): Omit<ResultAxisBlock, "axis" | "label"> | null;
+}
+
+/**
+ * Self-contained so the browser can embed the compiled function source next
+ * to the status model. Keep it free of imports and outer-scope helpers.
+ */
+export function createResultAxisBlocks(): (result: Record<string, unknown>) => ResultAxisBlock[] {
+  const profileStatement =
+    "Separate result axis. This named pilot-profile result never replaces, waives or erases the strict ETSI TS 119 612/602 findings, and it is not an official EU qualification. The OJA bootstrap is an unsigned pilot assumption, not an authenticated root of trust.";
+  const text = (value: unknown): string => (value === undefined || value === null || value === "" ? "not recorded" : String(value));
+  const list = (value: unknown): string[] => (Array.isArray(value) ? value.map(String) : []);
+
+  const mappings: ResultAxisMapping[] = [
+    {
+      axis: "profile",
+      label: "Result axis: named pilot profile",
+      build(result: Record<string, unknown>) {
+        const profile = result && (result.aptitudeProfile as Record<string, unknown> | undefined);
+        if (!profile) return null;
+        const revision = (profile.profileRevision || {}) as Record<string, unknown>;
+        const bootstrap = (profile.bootstrap || {}) as Record<string, unknown>;
+        const signer = (profile.signerResolution || {}) as Record<string, unknown>;
+        const payload = (profile.payload || {}) as Record<string, unknown>;
+        const rawChecks = Array.isArray(profile.checks) ? (profile.checks as FindingLike[]) : [];
+        const status = String(profile.status || "not_checked");
+        const checks: FindingLike[] = rawChecks.map((check) => ({
+          ...check,
+          axes: [
+            ...(Array.isArray(check.axes) ? check.axes : []),
+            {
+              axis: "profile",
+              status,
+              label: "APTITUDE pilot profile: " + status + (profile.subStatus ? " (" + String(profile.subStatus) + ")" : ""),
+            },
+          ],
+        }));
+        const standards = Array.isArray(profile.standards)
+          ? (profile.standards as Array<Record<string, unknown>>).map(
+              (standard) => text(standard.standard) + " " + text(standard.edition) + " (" + text(standard.status) + "): " + text(standard.mapping),
+            )
+          : [];
+        return {
+          title: "APTITUDE PR #135 pilot profile",
+          statement: profileStatement,
+          status,
+          checks,
+          limitations: list(profile.limitations),
+          details: [
+            { label: "Profile", value: text(profile.profileId) + " (" + text(profile.selection) + ")" },
+            {
+              label: "Pinned revision",
+              value:
+                "PR " +
+                text(revision.prUrl) +
+                "; head " +
+                text(revision.headSha) +
+                "; base " +
+                text(revision.baseSha) +
+                "; state " +
+                text(revision.state) +
+                "; reviewed " +
+                text(revision.reviewedAt),
+            },
+            { label: "Requested LoTE type", value: text(profile.requestedLoteType) },
+            { label: "Result status", value: status + (profile.subStatus ? " (" + String(profile.subStatus) + ")" : "") },
+            {
+              label: "Bootstrap assumption",
+              value:
+                "Unsigned OJA discovery assumption (OJA is not independently authenticated); signer material source " +
+                text(bootstrap.signerMaterialSource) +
+                "; origin " +
+                text(bootstrap.signerMaterialOrigin) +
+                "; independently authenticated " +
+                text(bootstrap.independentlyAuthenticated),
+            },
+            {
+              label: "Signer resolution",
+              value:
+                text(signer.outcome) +
+                " (" +
+                text(signer.detail) +
+                "); matched by " +
+                text(signer.matchedBy) +
+                "; signer SHA-256 " +
+                text(signer.signerFingerprintSha256) +
+                "; candidates " +
+                text(signer.candidateCount),
+            },
+            {
+              label: "Payload",
+              value:
+                "verified " +
+                text(payload.verified) +
+                "; SHA-256 " +
+                text(payload.sha256) +
+                "; LoTEType " +
+                text(payload.loTEType),
+            },
+            { label: "Declared deviations", value: list(profile.deviations).join("; ") || "none" },
+            { label: "Limitations", value: list(profile.limitations).join("; ") || "none" },
+            { label: "Versioned standards", value: standards.join("; ") || "none" },
+          ],
+        };
+      },
+    },
+    {
+      axis: "trust-context",
+      label: "Result axis: scoped pilot trust context",
+      build(result: Record<string, unknown>) {
+        const assessment = result && (result.aptitudeTrustContext as Record<string, unknown> | undefined);
+        if (!assessment) return null;
+        const target = (assessment.target || {}) as Record<string, unknown>;
+        const axes = (assessment.axes || {}) as Record<string, Record<string, unknown>>;
+        const bootstrap = (assessment.bootstrap || {}) as Record<string, unknown>;
+        const processResult = (assessment.processResult || {}) as Record<string, unknown>;
+        const pathResult = (assessment.pathResult || {}) as Record<string, unknown>;
+        const credentialValidity = (assessment.credentialValidity || {}) as Record<string, unknown>;
+        const roles = (assessment.roles || {}) as Record<string, Record<string, unknown>>;
+        const status = text(processResult.status) === "not recorded" ? "not_checked" : text(processResult.status);
+        const rawChecks = Array.isArray(assessment.checks) ? (assessment.checks as FindingLike[]) : [];
+        const checks: FindingLike[] = rawChecks.map((check) => ({
+          ...check,
+          axes: [
+            ...(Array.isArray(check.axes) ? check.axes : []),
+            { axis: "trust-context", status, label: "Scoped pilot trust context: " + status },
+          ],
+        }));
+        const axisNames = ["signatureIntegrity", "signerAuthorisation", "pointerConsistency", "runtimeAcceptance", "serviceEligibility", "institutionalAuthority"];
+        return {
+          title: "APTITUDE scoped trust context",
+          statement:
+            "Independent trust axes, displayed next to the strict ETSI findings. Signature integrity, signer authorisation, pointer consistency, runtime acceptance, service eligibility and institutional authority are separate outcomes. The OJA is an unsigned pilot bootstrap assumption: a pilot result is never official EU qualification or institutional authority.",
+          status,
+          checks,
+          limitations: list(assessment.limitations),
+          details: [
+            {
+              label: "Scope",
+              value:
+                "profile " +
+                text(assessment.profileId) +
+                "; type " +
+                text(target.requestedLoteType) +
+                "; territory " +
+                text(target.territory) +
+                "; source " +
+                text(target.source) +
+                "; discovery " +
+                text(assessment.discovery),
+            },
+            ...axisNames.map((name) => {
+              const axis = axes[name] || {};
+              return {
+                label: name,
+                value: text(axis.outcome) + " (authority " + text(axis.authority) + "): " + text(axis.detail),
+              };
+            }),
+            {
+              label: "Bootstrap assumption",
+              value:
+                "OJA authenticated " +
+                text(bootstrap.ojaAuthenticated) +
+                "; conclusion " +
+                text(bootstrap.conclusion) +
+                "; " +
+                text(bootstrap.detail),
+            },
+            { label: "PROCESS result", value: status + (processResult.subStatus ? " (" + String(processResult.subStatus) + ")" : "") },
+            {
+              label: "Path result",
+              value: text(pathResult.outcome) + " (" + text(pathResult.source) + "): " + text(pathResult.detail),
+            },
+            {
+              label: "Credential validity",
+              value: text(credentialValidity.outcome) + " (" + text(credentialValidity.source) + "): " + text(credentialValidity.detail),
+            },
+            { label: "Pilot authority", value: text(assessment.pilotAuthority) + " — never institutional EU authority" },
+            {
+              label: "Roles",
+              value:
+                "root signer " +
+                text(roles.rootSigner?.subject) +
+                "; list signer " +
+                text(roles.listSigner?.subject) +
+                "; service identity " +
+                text(roles.serviceIdentity?.subject),
+            },
+          ],
+        };
+      },
+    },
+    {
+      axis: "ts119615",
+      label: "Result axis: ETSI TS 119 615 coverage",
+      build(result: Record<string, unknown>) {
+        const assessment = result && (result.ts119615Coverage as Record<string, unknown> | undefined);
+        if (!assessment) return null;
+        const standard = (assessment.standard || {}) as Record<string, unknown>;
+        const editionPins = (assessment.editionPins || {}) as Record<string, unknown>;
+        const input = (assessment.input || {}) as Record<string, unknown>;
+        const ledger = (assessment.ledger || {}) as Record<string, unknown>;
+        const axes = (assessment.axes || {}) as Record<string, Record<string, unknown>>;
+        const auth = axes.authentication || {};
+        const runtime = axes.runtimeAcceptance || {};
+        const matching = axes.serviceMatching || {};
+        const eligibility = axes.serviceEligibility || {};
+        const qeaa = axes.qeaaDetermination || {};
+        const credential = axes.credentialValidity || {};
+        const lotl = (auth.lotl || {}) as Record<string, unknown>;
+        const tl = (auth.tl || {}) as Record<string, unknown>;
+        const callerPath = (auth.callerPath || {}) as Record<string, unknown>;
+        const status = text(auth.outcome) === "not recorded" ? "not_checked" : text(auth.outcome);
+        const rawChecks = Array.isArray(assessment.checks) ? (assessment.checks as FindingLike[]) : [];
+        const checks: FindingLike[] = rawChecks.map((check) => ({
+          ...check,
+          axes: [
+            ...(Array.isArray(check.axes) ? check.axes : []),
+            { axis: "ts119615", status, label: "ETSI TS 119 615 coverage: authentication " + status },
+          ],
+        }));
+        return {
+          title: "ETSI TS 119 615 V1.4.1 consumption coverage",
+          statement:
+            "Separate coverage axis. Authentication, runtime acceptance, service matching, service eligibility, QEAA determination and credential validity are distinct. Pilot authority is not institutional EU authority, and a selected QEAA outcome is a pilot determination only.",
+          status,
+          checks,
+          limitations: list(assessment.limitations),
+          details: [
+            { label: "Standard", value: text(standard.document) + " " + text(standard.version) + " (" + text(standard.edition) + "), published " + text(standard.publicationDate) },
+            {
+              label: "Edition pins",
+              value:
+                "selected " +
+                text(editionPins.selectedEdition) +
+                "; WE BUILD contract " +
+                text((editionPins.weBuildContract as Record<string, unknown> | undefined)?.version) +
+                "; substitution " +
+                text(editionPins.substitution),
+            },
+            {
+              label: "Input",
+              value:
+                "list only " +
+                text(input.listOnly) +
+                "; services " +
+                text(input.serviceCount) +
+                "; caller credential evidence " +
+                text(input.callerCredentialEvidence) +
+                "; attestation present " +
+                text(input.attestationPresent),
+            },
+            {
+              label: "Ledger",
+              value:
+                "total " +
+                text(ledger.total) +
+                "; implemented " +
+                text(ledger.implemented) +
+                "; partial " +
+                text(ledger.partial) +
+                "; missing input " +
+                text(ledger.missingInput) +
+                "; not implemented " +
+                text(ledger.notImplemented),
+            },
+            {
+              label: "Authentication",
+              value:
+                text(auth.outcome) +
+                "; LOTL Status/Sub-Status " +
+                text(lotl.status) +
+                "/" +
+                text(lotl.subStatus) +
+                "; TL Status/Sub-Status " +
+                text(tl.status) +
+                "/" +
+                text(tl.subStatus) +
+                "; warnings " +
+                (list(auth.warnings).join(", ") || "none"),
+            },
+            { label: "Caller path", value: text(callerPath.outcome) + " (" + text(callerPath.source) + "): " + text(callerPath.detail) },
+            { label: "Runtime acceptance", value: text(runtime.outcome) + "; usable trust context " + text(runtime.usableTrustContext) + "; " + text(runtime.detail) },
+            { label: "Service matching", value: text(matching.outcome) + " (mode " + text(matching.mode) + "); " + text(matching.detail) },
+            { label: "Service eligibility", value: text(eligibility.outcome) + ": " + text(eligibility.detail) },
+            {
+              label: "QEAA determination",
+              value:
+                text(qeaa.outcome) +
+                " (pilot only " +
+                text(qeaa.pilotOnly) +
+                "; historical entitlement " +
+                text(qeaa.historicalEntitlement) +
+                "): " +
+                text(qeaa.detail),
+            },
+            { label: "Credential validity", value: text(credential.outcome) + " (" + text(credential.source) + "): " + text(credential.detail) },
+            { label: "Pilot authority", value: text(axes.pilotAuthority) + " — never institutional EU authority" },
+          ],
+        };
+      },
+    },
+    {
+      axis: "runtime",
+      label: "Result axis: runtime freshness and rollback",
+      build(result: Record<string, unknown>) {
+        const assessment = result && (result.aptitudeRuntime as Record<string, unknown> | undefined);
+        if (!assessment) return null;
+        const status = text(assessment.status) === "not recorded" ? "not_checked" : text(assessment.status);
+        const scope = (assessment.scope || {}) as Record<string, unknown>;
+        const refresh = (assessment.refresh || {}) as Record<string, unknown>;
+        const freshness = (assessment.freshness || {}) as Record<string, unknown>;
+        const rollback = (assessment.rollback || {}) as Record<string, unknown>;
+        const stateCommit = (assessment.stateCommit || {}) as Record<string, unknown>;
+        const membership = (assessment.membership || {}) as Record<string, unknown>;
+        const authentication = (assessment.authentication || {}) as Record<string, unknown>;
+        const provenance = (assessment.evidenceProvenance || {}) as Record<string, unknown>;
+        const rawChecks = Array.isArray(assessment.checks) ? (assessment.checks as FindingLike[]) : [];
+        const checks: FindingLike[] = rawChecks.map((check) => ({
+          ...check,
+          axes: [
+            ...(Array.isArray(check.axes) ? check.axes : []),
+            { axis: "runtime", status, label: "APTITUDE runtime: " + status },
+          ],
+        }));
+        const ambiguities = Array.isArray(assessment.ambiguities)
+          ? (assessment.ambiguities as Array<Record<string, unknown>>).map((item) => text(item.code) + ": " + text(item.detail))
+          : [];
+        return {
+          title: "APTITUDE runtime freshness and rollback",
+          statement:
+            "Caller-supplied runtime axis, displayed separately from source authentication and strict ETSI findings. Runtime refusal can coexist with a passing authentication outcome; it does not rewrite the strict verdict. Authentication is preserved from the caller, not independently observed, and no pilot result is official EU qualification.",
+          status,
+          checks,
+          limitations: list(assessment.limitations),
+          details: [
+            {
+              label: "Scope",
+              value:
+                text(scope.logicalListId) +
+                " (profile " +
+                text(scope.profileId) +
+                "; type " +
+                text(scope.listType) +
+                "; territory " +
+                text(scope.territory) +
+                "; requested " +
+                text(scope.requestedType) +
+                ")",
+            },
+            { label: "Result", value: status + (assessment.subStatus ? " (" + String(assessment.subStatus) + ")" : "") + "; operational " + text(assessment.operational) },
+            {
+              label: "Refresh",
+              value:
+                "required " +
+                text(refresh.required) +
+                "; reasons " +
+                (list(refresh.reasons).join(", ") || "none") +
+                "; attempted " +
+                text(refresh.attempted) +
+                "; outcome " +
+                text(refresh.outcome) +
+                "; next due " +
+                text(refresh.nextDueAt),
+            },
+            {
+              label: "Freshness",
+              value:
+                "overdue " +
+                text(freshness.overdue) +
+                "; not yet valid " +
+                text(freshness.notYetValid) +
+                "; current at evaluation " +
+                text(freshness.candidateCurrentAtEvaluation) +
+                "; issue " +
+                text(freshness.listIssueDateTime) +
+                "; next update " +
+                text(freshness.nextUpdate),
+            },
+            {
+              label: "Rollback",
+              value:
+                text(rollback.outcome) +
+                "; accepted sequence " +
+                text(rollback.acceptedSequence) +
+                "; candidate sequence " +
+                text(rollback.candidateSequence) +
+                "; " +
+                text(rollback.detail),
+            },
+            {
+              label: "State commit",
+              value: text(stateCommit.outcome) + "; accepted state updated " + text(stateCommit.acceptedStateUpdated) + "; " + text(stateCommit.detail),
+            },
+            { label: "Membership", value: text(membership.state) + "; historical eligibility " + text(membership.historicalEligibility) + "; " + text(membership.detail) },
+            {
+              label: "Authentication preserved",
+              value: text(authentication.preservedOutcome) + "; source " + text(authentication.source) + "; independently observed " + text(authentication.independent),
+            },
+            {
+              label: "Evidence provenance",
+              value: text(provenance.observedBy) + "; source " + text(provenance.source) + "; origin " + text(provenance.origin),
+            },
+            { label: "Specification ambiguities", value: ambiguities.join("; ") || "none" },
+          ],
+        };
+      },
+    },
+  ];
+
+  return function resultAxisBlocks(result: Record<string, unknown>): ResultAxisBlock[] {
+    const blocks: ResultAxisBlock[] = [];
+    for (const mapping of mappings) {
+      const built = mapping.build(result);
+      if (!built) continue;
+      blocks.push({ axis: mapping.axis, label: mapping.label, ...built });
+    }
+    return blocks;
+  };
+}
+
 /**
  * Self-contained so the browser can embed the compiled function source. Keep
  * this function free of imports, template literals and outer-scope helpers.

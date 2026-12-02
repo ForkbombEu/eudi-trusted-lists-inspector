@@ -1,8 +1,12 @@
+import { createHash } from "node:crypto";
 import type { AuditReport, CheckResult, TrustedListAuditResult } from "../types.js";
 import { describeBuildRevision } from "../provenance.js";
 import type { Ts119602CoverageAudit } from "../standards/ts119602Coverage.js";
 import type { Ts119612CoverageAudit } from "../standards/ts119612Coverage.js";
-import { findingPresentation } from "./findingPresentation.js";
+import { createResultAxisBlocks, findingPresentation } from "./findingPresentation.js";
+import type { FindingLike } from "./findingPresentation.js";
+
+const inlineEvidenceLimit = 400;
 
 export function renderMarkdownReport(report: AuditReport): string {
   const lines: string[] = [];
@@ -130,7 +134,7 @@ function renderResult(lines: string[], result: TrustedListAuditResult, heading?:
   renderTs119612Coverage(lines, result.ts119612Coverage);
   renderStandardAssessment(lines, "ETSI TS 119 602", result.ts119602);
   renderTs119602Coverage(lines, result.ts119602Coverage);
-  renderAptitudeProfile(lines, result.aptitudeProfile);
+  renderResultAxes(lines, result);
   renderAptitudeTrustContext(lines, result.aptitudeTrustContext);
   renderTs119615Coverage(lines, result.ts119615Coverage);
   renderAptitudeRuntime(lines, result.aptitudeRuntime);
@@ -138,27 +142,20 @@ function renderResult(lines: string[], result: TrustedListAuditResult, heading?:
   renderCertificateEvidence(lines, result);
 }
 
-function renderAptitudeProfile(
-  lines: string[],
-  assessment: TrustedListAuditResult["aptitudeProfile"],
-): void {
-  if (!assessment) return;
-  lines.push("");
-  lines.push("### APTITUDE PR #135 pilot profile (separate from strict ETSI findings)");
-  lines.push("");
-  lines.push(`- Status: ${assessment.status}${assessment.subStatus ? ` (${assessment.subStatus})` : ""}`);
-  lines.push(`- Profile: ${assessment.profileId}; selection=${assessment.selection}`);
-  lines.push(`- Pinned revision: PR ${assessment.profileRevision.prUrl}; head ${assessment.profileRevision.headSha}; base ${assessment.profileRevision.baseSha}; state ${assessment.profileRevision.state}; reviewed ${assessment.profileRevision.reviewedAt}`);
-  lines.push(`- Requested LoTE type: ${assessment.requestedLoteType}`);
-  lines.push(`- Bootstrap assumption: ${assessment.bootstrap.assumption}; signer material source ${value(assessment.bootstrap.signerMaterialSource)}; origin ${value(assessment.bootstrap.signerMaterialOrigin)}; independently authenticated ${value(assessment.bootstrap.independentlyAuthenticated)}`);
-  lines.push(`- Signer resolution: ${assessment.signerResolution.outcome}; ${assessment.signerResolution.detail}; signer SHA-256 ${value(assessment.signerResolution.signerFingerprintSha256)}; candidates ${assessment.signerResolution.candidateCount}`);
-  lines.push(`- Payload verified: ${assessment.payload.verified ? "yes" : "no"}; payload SHA-256 ${value(assessment.payload.sha256)}; LoTEType ${value(assessment.payload.loTEType)}`);
-  lines.push(`- Declared deviations: ${assessment.deviations.join("; ") || "none"}`);
-  lines.push(`- Limitations: ${assessment.limitations.join("; ") || "none"}`);
-  for (const standard of assessment.standards) {
-    lines.push(`- ${standard.standard} ${standard.edition} (${standard.status}): ${standard.mapping}`);
+function renderResultAxes(lines: string[], result: TrustedListAuditResult): void {
+  // The trust-context, TS 119 615 and runtime blocks have their own detailed
+  // Markdown renderers below; only the pilot profile axis uses this generic path.
+  for (const block of createResultAxisBlocks()(result as unknown as Record<string, unknown>).filter((item) => item.axis === "profile")) {
+    lines.push("");
+    lines.push(`### ${block.title} — separate result axis`);
+    lines.push("");
+    lines.push(`_${block.statement}_`);
+    lines.push("");
+    lines.push(`- Axis status: ${block.status}`);
+    for (const detail of block.details) lines.push(`- ${detail.label}: ${detail.value}`);
+    if (block.limitations.length > 0) lines.push(`- Axis limitations: ${block.limitations.join("; ")}`);
+    renderFindingSections(lines, block.checks);
   }
-  renderFindingSections(lines, assessment.checks);
 }
 
 function renderAptitudeTrustContext(
@@ -328,11 +325,11 @@ export function renderFindingSectionsMarkdown(checks: CheckResult[]): string {
   return lines.join("\n");
 }
 
-function renderFindingSections(lines: string[], checks: CheckResult[]): void {
+function renderFindingSections(lines: string[], checks: readonly FindingLike[]): void {
   appendFindingSections(lines, checks);
 }
 
-function appendFindingSections(lines: string[], checks: CheckResult[]): void {
+function appendFindingSections(lines: string[], checks: readonly FindingLike[]): void {
   const summary = findingPresentation.summarize(checks);
   lines.push(`- Check records: ${summary.total}`);
   lines.push(
@@ -352,16 +349,30 @@ function appendFindingSections(lines: string[], checks: CheckResult[]): void {
     lines.push(`_${presentation.definition}_`);
     lines.push("");
     for (const check of matching) {
-      const evidence = check.evidence === undefined ? "" : ` Evidence: \`${shortJson(check.evidence)}\``;
-      lines.push(`- **${check.id}** (${check.status}; ${check.severity}): ${check.message}${evidence}`);
+      const explanation = findingPresentation.explain(check);
+      let evidence = "";
+      if (check.evidence !== undefined) {
+        const record = typeof check.evidence === "string" ? check.evidence : JSON.stringify(check.evidence);
+        const text = record ?? String(check.evidence);
+        if (text.length <= inlineEvidenceLimit) {
+          evidence = ` Evidence: \`${text.replaceAll("`", "\\`").replace(/\n/g, " ")}\``;
+        } else {
+          const digest = createHash("sha256").update(text).digest("hex");
+          evidence = ` Evidence: omitted from Markdown (${text.length} characters; SHA-256 ${digest}); the complete value is in the JSON report.`;
+        }
+      }
+      const severity = check.severity ? `; ${check.severity}` : "";
+      lines.push(`- **${check.id}** (${check.status}${severity}): ${check.message}${evidence}`);
       if (!["pass", "fail", "warn"].includes(check.status)) {
-        const explanation = findingPresentation.explain(check);
         lines.push(`  - Tests: ${explanation.whatItTests}`);
         lines.push(`  - Why: ${explanation.why}`);
         lines.push(`  - Action or evidence needed: ${explanation.action}`);
         lines.push(`  - Source: ${explanation.source}`);
         lines.push(`  - Implementation: ${implementationLabel(explanation.implementationStatus)}`);
         if (explanation.implementationNote) lines.push(`  - Note: ${explanation.implementationNote}`);
+      }
+      for (const axis of explanation.axes) {
+        lines.push(`  - Result axis ${axis.axis}: ${axis.label}${axis.detail ? ` — ${axis.detail}` : ""}`);
       }
     }
     lines.push("");

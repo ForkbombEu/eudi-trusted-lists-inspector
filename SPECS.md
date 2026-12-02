@@ -7,7 +7,7 @@
 - npm is the package manager (`package-lock.json`).
 - The CLI entry point is `dist/cli.js` (`we-build-tl-audit`).
 - Fastify provides the HTTP API; its routes, schemas, OpenAPI serving, and UI are under `src/api/`. The OpenAPI UI uses Stoplight Elements. The browser UI highlights its JSON and Markdown output with Shiki 4.6.0 (Catppuccin Frappé, JavaScript regex engine), loaded on first use from `esm.sh`; output larger than 300,000 characters, or any output when the CDN is unreachable, stays plain text on the same surface. Collapsed result groups build their check tables on demand; tables paginate at 100 rows and the JSON tab renders at most 300,000 characters while Download JSON exports the exact complete Blob.
-- Key libraries include `@xmldom/xmldom`, `xpath`, `ajv`, `commander`, `yaml`, and `dotenv`.
+- Key libraries include `@xmldom/xmldom`, `xpath`, `ajv`, `commander`, `yaml`, `dotenv`, and `pdfkit` (server-side PDF generation). `pdfjs-dist` is a dev-only dependency used by tests to extract and inspect generated PDF text; it is not part of the runtime image.
 
 Use explicit TypeScript types for public report objects, API request/response bodies, and durable schemas. Avoid `any` in new public interfaces except at a justified compatibility boundary.
 
@@ -24,10 +24,20 @@ The source tree is organized around:
 - `src/eudi/` for EUDI roles, Access CA/RPAC chains, and fixture readiness;
 - `src/fcaf/` for FCAF `trusted_authorities` fixture readiness;
 - `src/profiles/` for WE BUILD and TS 119 612 reference profiles;
-- `src/report/` for JSON and Markdown rendering, including `findingPresentation.ts`, the single status-label, definition, filter and explanation model embedded in the browser script and reused by Markdown; and
+- `src/report/` for JSON and Markdown rendering, including `findingPresentation.ts` (the single status-label, definition, filter, explanation and separate-result-axis model embedded in the browser script and reused by Markdown/PDF) and `exportModel.ts` / `pdfReport.ts` (the shared export view model and server-side PDF renderer); and
 - `src/api/` for the Fastify server, routes, schemas, OpenAPI, docs UI, and API assets.
 
 The canonical output is an assessment result comprising a machine-readable JSON report, a human-readable Markdown report, optional fetched evidence artifacts, and optional API/OpenAPI responses.
+
+## Reports and exports
+
+`POST /api/v1/report/export?format=<json|markdown|pdf>&scope=<full|list|artifact>` accepts the exact saved `AuditReport` (full/list) or `TrustedListAuditResult` (artifact) returned by an audit. The request body is that JSON snapshot itself; scope selection is in the query string, so the browser can reuse the single cached pretty-JSON serialization instead of building a second multi-megabyte string. The endpoint never fetches, re-audits or authenticates a source.
+
+`src/report/exportModel.ts` builds one view model for every format. It normalises artifact identity, parent pointer/declaration context, source URL, fetch outcome, input SHA-256, assessment time, build revision, applied standards/schema hashes, verdicts, status counts, the complete check inventory with explanations, limitations, TS 119 602 alternative-binding/reference-profile findings, and the separate result axes. The axis seam maps the named pilot profile, APTITUDE scoped trust context, TS 119 615 consumption coverage and caller-supplied runtime evidence; adding another result block means adding one mapping entry in `findingPresentation.ts`. Each axis keeps authentication, runtime acceptance, PROCESS result, path/credential evidence, pilot authority and status counts distinct. `Not applicable` is counted separately from the Unresolved aggregate. A full scope includes the index assessment, all children including failed fetches; a list scope includes exactly one list plus parent/declaration context and excludes siblings; an artifact scope includes one standalone result. The JSON export carries the complete scoped machine-readable data under `report` or `result` plus an `export` header; Markdown and PDF render the same model.
+
+Bulky check evidence (more than 400 characters, or certificate-like base64) and certificate summaries are identified in an evidence appendix by stable ID and SHA-256; their complete values remain only in the JSON export. Raw fetched response bodies are not stored in the snapshot and are explicitly listed as non-rendered raw material. Markdown escapes untrusted source/message text; no base64 certificate is printed into a table cell.
+
+PDF rendering uses `pdfkit` with the bundled `InterVariable.ttf` (Greek/Cyrillic-capable) and `SourceCodeProVariable.ttf` fonts copied into `dist/api/assets/fonts` by `npm run build`. It wraps long URLs with zero-width break opportunities, repeats table headers across pages, numbers every page, and emits selectable text. No URL, image, font or conversion service is fetched. Limits are 12,000 check records, 20 MiB of check evidence and a 30 MiB output PDF within 45 seconds; exceeding a limit returns an explicit 413/504 error and never a partial document. Generation is chunked with `setImmediate` yields rather than a worker thread: PDFKit is synchronous, the work is bounded, the font/model stays in one process, and buffering before the response preserves explicit errors instead of streaming a truncated file. The CLI writes the full-analysis PDF with `--pdf` and one JSON/Markdown/PDF set per list (including the index) under `<out-dir>/lists/` with `--list-exports`.
 
 ## Commands and validation
 

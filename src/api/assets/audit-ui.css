@@ -325,6 +325,36 @@ main {
   gap: var(--space-2);
 }
 
+.result-export-actions,
+.group-export-actions {
+  position: static;
+  justify-content: flex-end;
+}
+
+.result-export-actions {
+  margin: var(--space-3) 0 var(--space-2);
+}
+
+.export-status,
+.group-export-status {
+  padding-right: 0;
+  font-size: var(--fs-sm);
+}
+
+.group-export-actions {
+  flex: 0 0 auto;
+  gap: var(--space-1);
+}
+
+.group-export-actions .btn {
+  white-space: nowrap;
+}
+
+.group-export-status {
+  flex-basis: 100%;
+  text-align: right;
+}
+
 .result-copy-button {
   position: relative;
   aspect-ratio: 1;
@@ -514,6 +544,15 @@ main {
   .result-group-head {
     flex-direction: column;
     align-items: stretch;
+  }
+
+  .group-export-actions {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .group-export-status {
+    text-align: left;
   }
 
   .audit-or {
