@@ -511,7 +511,14 @@ function attachPilotResultAxes(
   options: Pick<AuditCoreOptions, "context" | "profile">,
 ): TrustedListAuditResult {
   const evidence = options.context?.aptitudeTrustContext;
-  if (evidence) result.aptitudeTrustContext = assessAptitudeTrustContext(evidence);
+  if (evidence && options.profile) {
+    const targetMatches = evidence.target.source === result.source || evidence.target.source === result.location;
+    const typeMatches = options.profile.requestedLoteType === evidence.target.requestedLoteType;
+    const profileMatches = options.profile.id === evidence.target.profileId;
+    if (targetMatches && typeMatches && profileMatches) {
+      result.aptitudeTrustContext = assessAptitudeTrustContext(deriveTrustEvidence(evidence, result));
+    }
+  }
   const ts119615 = options.context?.ts119615;
   if (ts119615 || options.profile) {
     result.ts119615Coverage = assessTs119615Consumption(ts119615 ?? { listOnly: true });
@@ -519,6 +526,33 @@ function attachPilotResultAxes(
   const runtime = options.context?.runtime;
   if (runtime && options.profile) result.aptitudeRuntime = assessAptitudeRuntimeTransition(runtime);
   return result;
+}
+
+function deriveTrustEvidence(
+  evidence: NonNullable<TrustListContextOptions["aptitudeTrustContext"]>,
+  result: TrustedListAuditResult,
+): NonNullable<TrustListContextOptions["aptitudeTrustContext"]> {
+  const profile = result.aptitudeProfile;
+  if (!profile) {
+    return {
+      ...evidence,
+      signature: { ...evidence.signature, integrity: "not_checked", signer: undefined, source: "caller_supplied" },
+    };
+  }
+  const verification = profile.checks.find((entry) => entry.id === "aptitude.pr135.signature.verification")?.status;
+  const integrity = verification === "pass" ? "valid" : verification === "fail" ? "invalid" : "not_checked";
+  const certificate = profile.certificates.find((entry) => entry.source === "json_signature") ?? profile.certificates[0];
+  const signer = profile.signerResolution.outcome === "resolved" && certificate
+    ? {
+      role: "list_signer" as const,
+      subject: certificate.subject ?? "unknown",
+      certificateFingerprintSha256: certificate.fingerprintSha256,
+    }
+    : undefined;
+  return {
+    ...evidence,
+    signature: { ...evidence.signature, integrity, signer, source: "inspector" },
+  };
 }
 
 function finalizeTs119602Coverage(result: TrustedListAuditResult): TrustedListAuditResult {

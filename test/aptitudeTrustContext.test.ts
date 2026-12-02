@@ -12,6 +12,7 @@ import {
   dispatchQeaaRoute,
   isEuRegisteredProviderListType,
   matchActorIdentity,
+  signerIdentitiesEqual,
   type AptitudeTrustContextAssessment,
   type AptitudeTrustContextEvidence,
   type ArtifactScope,
@@ -47,6 +48,37 @@ function signerSet(overrides: Partial<AuthorisedSignerSet> = {}): AuthorisedSign
     materialSource: "https://oja.aptitude.example/pid/IT",
     materialIndependentlyAuthenticated: false,
     origin: "unsigned local OJA capture",
+    ...overrides,
+  };
+}
+
+const parentSigner: SignerIdentity = {
+  role: "pointer_parent",
+  subject: "CN=Index Signer,O=Example,C=IT",
+  certificateFingerprintSha256: "e".repeat(64),
+};
+
+function parentSignerSet(overrides: Partial<AuthorisedSignerSet> = {}): AuthorisedSignerSet {
+  return {
+    scope: { ...scope, source: "https://index.example/lotl" },
+    role: "pointer_parent",
+    signers: [parentSigner],
+    materialSource: "https://index.example/lotl",
+    materialIndependentlyAuthenticated: false,
+    origin: "local parent fixture",
+    ...overrides,
+  };
+}
+
+function parentPointer(overrides: Record<string, unknown> = {}) {
+  return {
+    discovery: "index_child" as const,
+    parentSource: "https://index.example/lotl",
+    parentSignature: { integrity: "valid" as const, signer: parentSigner },
+    parentAuthorisedSignerSet: parentSignerSet(),
+    locationMatchesParent: true,
+    parentTypeMatchesRequest: true,
+    declaredScope: scope,
     ...overrides,
   };
 }
@@ -108,48 +140,36 @@ describe("APTITUDE scoped trust context", () => {
   it("authorises an index child only through an authenticated parent or explicit caller policy", () => {
     const authenticated = assessAptitudeTrustContext(baseEvidence({
       discovery: "index_child",
-      pointer: {
-        discovery: "index_child",
-        parentSource: "https://index.example/lotl",
-        parentSignature: { integrity: "valid", signer: { role: "pointer_parent", subject: "CN=Index Signer" } },
-        locationMatchesParent: true,
-        parentTypeMatchesRequest: true,
-        declaredScope: scope,
-      },
+      pointer: parentPointer(),
     }));
     expect(axis(authenticated, "pointerConsistency").outcome).toBe("pass");
     expect(axis(authenticated, "signerAuthorisation")).toMatchObject({ outcome: "pass", authority: "caller_authenticated_parent" });
 
     const modified = assessAptitudeTrustContext(baseEvidence({
       discovery: "index_child",
-      pointer: {
-        discovery: "index_child",
-        parentSource: "https://index.example/lotl",
-        parentSignature: { integrity: "valid", signer: { role: "pointer_parent", subject: "CN=Index Signer" } },
-        locationMatchesParent: false,
-        parentTypeMatchesRequest: true,
-        declaredScope: scope,
-      },
+      pointer: parentPointer({ locationMatchesParent: false }),
     }));
     expect(axis(modified, "pointerConsistency").outcome).toBe("fail");
     expect(axis(modified, "signerAuthorisation").outcome).toBe("fail");
 
     const untrustedParent = assessAptitudeTrustContext(baseEvidence({
       discovery: "index_child",
-      pointer: {
-        discovery: "index_child",
-        parentSource: "https://index.example/lotl",
-        parentSignature: { integrity: "invalid" },
-        locationMatchesParent: true,
-        parentTypeMatchesRequest: true,
-        declaredScope: scope,
-      },
+      pointer: parentPointer({ parentSignature: { integrity: "invalid" } }),
     }));
     expect(axis(untrustedParent, "pointerConsistency").outcome).toBe("fail");
     expect(axis(untrustedParent, "signerAuthorisation").outcome).toBe("fail");
     expect(untrustedParent.checks).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: "aptitude.trust.signer.untrusted_parent", status: "fail" }),
     ]));
+
+    const wrongParentSigner = assessAptitudeTrustContext(baseEvidence({
+      discovery: "index_child",
+      pointer: parentPointer({
+        parentSignature: { integrity: "valid", signer: { ...parentSigner, certificateFingerprintSha256: "f".repeat(64) } },
+      }),
+    }));
+    expect(axis(wrongParentSigner, "pointerConsistency").outcome).toBe("fail");
+    expect(axis(wrongParentSigner, "signerAuthorisation").outcome).toBe("fail");
   });
 
   it("keeps scopes isolated by type, territory and role", () => {
@@ -173,14 +193,7 @@ describe("APTITUDE scoped trust context", () => {
     const rootSubstitution = assessAptitudeTrustContext(baseEvidence({
       discovery: "index_child",
       signature: { integrity: "valid", signer: { ...listSigner, role: "root_signer" } },
-      pointer: {
-        discovery: "index_child",
-        parentSource: "https://index.example/lotl",
-        parentSignature: { integrity: "valid", signer: { role: "pointer_parent", subject: "CN=Index Signer" } },
-        locationMatchesParent: true,
-        parentTypeMatchesRequest: true,
-        declaredScope: scope,
-      },
+      pointer: parentPointer(),
     }));
     expect(axis(rootSubstitution, "signerAuthorisation").outcome).toBe("fail");
   });
@@ -190,7 +203,7 @@ describe("APTITUDE scoped trust context", () => {
       processResult: { status: "PROCESS_PASSED" },
       pathValidation: { outcome: "valid", source: "caller_supplied", detail: "local path test" },
       credentialValidation: { outcome: "invalid", source: "caller_supplied", detail: "revoked" },
-      service: { serviceTypeIdentifier: EAA_Q, serviceTypeRole: "eaa_q", status: "current" },
+      service: { serviceTypeIdentifier: EAA_Q, serviceTypeRole: "eaa_q", status: "http://uri.etsi.org/TrstSvc/TrustedList/Svcstatus/granted", evaluatedAt: "2026-12-02T12:00:00Z" },
       runtime: { outcome: "accepted" },
     }));
     expect(result.processResult.status).toBe("PROCESS_PASSED");
@@ -222,15 +235,37 @@ describe("APTITUDE scoped trust context", () => {
     expect(axis(result, "signatureIntegrity").outcome).toBe("pass");
   });
 
+  it("requires an allowed current service status and parses service dates", () => {
+    const missingStatus = assessAptitudeTrustContext(baseEvidence({
+      service: { serviceTypeIdentifier: EAA_Q, serviceTypeRole: "eaa_q", evaluatedAt: "2026-12-02T12:00:00Z" },
+    }));
+    expect(axis(missingStatus, "serviceEligibility").outcome).toBe("not_checked");
+
+    const deprecated = assessAptitudeTrustContext(baseEvidence({
+      service: { serviceTypeIdentifier: EAA_Q, serviceTypeRole: "eaa_q", status: "http://uri.etsi.org/TrstSvc/TrustedList/Svcstatus/deprecatedatnationallevel", evaluatedAt: "2026-12-02T12:00:00Z" },
+    }));
+    expect(axis(deprecated, "serviceEligibility").outcome).toBe("fail");
+
+    const notYetEffective = assessAptitudeTrustContext(baseEvidence({
+      service: { serviceTypeIdentifier: EAA_Q, serviceTypeRole: "eaa_q", status: "http://uri.etsi.org/TrstSvc/TrustedList/Svcstatus/granted", statusStartingTime: "2026-12-02T13:00:00Z", evaluatedAt: "2026-12-02T12:00:00Z" },
+    }));
+    expect(axis(notYetEffective, "serviceEligibility").outcome).toBe("fail");
+
+    const timezoneWithdrawal = assessAptitudeTrustContext(baseEvidence({
+      service: { serviceTypeIdentifier: EAA_Q, serviceTypeRole: "eaa_q", status: "http://uri.etsi.org/TrstSvc/TrustedList/Svcstatus/granted", withdrawnAt: "2026-12-02T13:00:00+02:00", evaluatedAt: "2026-12-02T12:00:00Z" },
+    }));
+    expect(axis(timezoneWithdrawal, "serviceEligibility").outcome).toBe("fail");
+  });
+
   it("reports EAA as service-ineligible for a QEAA route without imposing a CA path", () => {
     const eaa = assessAptitudeTrustContext(baseEvidence({
-      service: { serviceTypeIdentifier: EAA, serviceTypeRole: "eaa", status: "current", directIdentityMatched: true },
+      service: { serviceTypeIdentifier: EAA, serviceTypeRole: "eaa", status: "http://uri.etsi.org/TrstSvc/TrustedList/Svcstatus/granted", evaluatedAt: "2026-12-02T12:00:00Z", directIdentityMatched: true },
     }));
     expect(axis(eaa, "serviceEligibility").outcome).toBe("fail");
     expect(axis(eaa, "serviceEligibility").evidence).toMatchObject({ caPathImposedOnDirectIdentity: false });
 
     const direct = assessAptitudeTrustContext(baseEvidence({
-      service: { serviceTypeIdentifier: EAA_Q, serviceTypeRole: "eaa_q", status: "current", directIdentityMatched: true },
+      service: { serviceTypeIdentifier: EAA_Q, serviceTypeRole: "eaa_q", status: "http://uri.etsi.org/TrstSvc/TrustedList/Svcstatus/granted", evaluatedAt: "2026-12-02T12:00:00Z", directIdentityMatched: true },
     }));
     expect(axis(direct, "serviceEligibility").outcome).toBe("pass");
   });
@@ -331,6 +366,7 @@ describe("audit integration", () => {
       contentType: "application/json",
       strict: false,
       includeJsonLoteChecks: true,
+      profile: { id: APTITUDE_PR135_PROFILE_ID, requestedLoteType: PID_TYPE },
       context: { aptitudeTrustContext: evidence },
     } as const;
     const direct = await assessArtifactContent(options);
@@ -357,6 +393,31 @@ describe("audit integration", () => {
     expect(direct.aptitudeTrustContext).toMatchObject({ discovery: "direct", pilotAuthority: "not_established" });
     expect(aggregate.aptitudeTrustContext).toMatchObject({ discovery: "index_child", pilotAuthority: "not_established" });
     expect(direct.aptitudeTrustContext?.bootstrap.ojaAuthenticated).toBe(false);
+    expect(direct.aptitudeTrustContext?.axes.signatureIntegrity).toMatchObject({ outcome: "not_checked", source: "inspector" });
+    expect(direct.aptitudeTrustContext?.axes.signatureIntegrity.detail).not.toContain("cryptographically valid");
+  });
+
+  it("attaches caller evidence only to the matching child and only for a selected profile", async () => {
+    const content = await readFile("test/fixtures/json-lote.json", "utf8");
+    const evidence = baseEvidence({ target: { ...scope, requestedLoteType: PID_TYPE, source: "child-a" } });
+    const options = {
+      content,
+      contentType: "application/json",
+      strict: false,
+      includeJsonLoteChecks: true,
+      profile: { id: APTITUDE_PR135_PROFILE_ID, requestedLoteType: PID_TYPE },
+      context: { aptitudeTrustContext: evidence },
+    } as const;
+    const matching = await assessArtifactContent({ ...options, source: "child-a" });
+    const other = await assessArtifactContent({ ...options, source: "child-b" });
+    const noProfile = await assessArtifactContent({
+      ...options,
+      source: "child-a",
+      profile: undefined,
+    });
+    expect(matching.aptitudeTrustContext).toBeDefined();
+    expect(other.aptitudeTrustContext).toBeUndefined();
+    expect(noProfile.aptitudeTrustContext).toBeUndefined();
   });
 
   it("renders the independent axes in Markdown", async () => {
@@ -422,6 +483,14 @@ describe("actor identity matching", () => {
       names: ["Access CA"],
       subjects: ["CN=Access CA, O=Example, C=IT"],
     }).outcome).toBe("unresolved");
+  });
+
+  it("does not match a fingerprint-only signer to a key-only signer", () => {
+    const fingerprintOnly: SignerIdentity = { role: "list_signer", subject: "CN=Same", certificateFingerprintSha256: "a".repeat(64) };
+    const keyOnly: SignerIdentity = { role: "list_signer", subject: "CN=Same", publicKeySha256: "b".repeat(64) };
+    expect(signerIdentitiesEqual(fingerprintOnly, keyOnly)).toBe(false);
+    expect(signerIdentitiesEqual(fingerprintOnly, { ...fingerprintOnly })).toBe(true);
+    expect(signerIdentitiesEqual(keyOnly, { ...keyOnly })).toBe(true);
   });
 
   it("requires subject and key equality across purported equivalent anchors", () => {

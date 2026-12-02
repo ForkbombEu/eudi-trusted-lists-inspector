@@ -47,6 +47,8 @@ export interface SignatureAxes {
   integrity: "valid" | "invalid" | "missing" | "not_checked";
   signer?: SignerIdentity;
   algorithm?: string;
+  /** Where the integrity result came from; only inspector results are independently verified here. */
+  source?: "inspector" | "caller_supplied";
   /** SHA-256 of the exact signed content octets (JWS payload or validated XML reference). */
   signedContentSha256?: string;
 }
@@ -85,6 +87,8 @@ export interface ServiceEligibilityEvidence {
   serviceTypeIdentifier: string;
   serviceTypeRole: "eaa" | "eaa_q" | "other";
   status?: string;
+  statusStartingTime?: string;
+  withdrawnAt?: string;
   evaluatedAt?: string;
   directIdentityMatched?: boolean;
   certificatePathDomain?: "issuing_ca" | "direct_list_signer" | "none";
@@ -136,6 +140,8 @@ export interface AptitudeTrustContextEvidence {
 export interface TrustAxis {
   outcome: TrustAxisOutcome;
   detail: string;
+  /** Provenance of the evidence behind this axis. */
+  source?: "inspector" | "caller_supplied" | "not_available";
   /** Authority actually established by this axis, never conflated with OJA authentication. */
   authority:
     | "pilot_bootstrap_only"
@@ -256,6 +262,8 @@ export interface PivotPolicyAssessment {
   checks: CheckResult[];
 }
 
+export const ALLOWED_CURRENT_SERVICE_STATUS = /(?:^|\/)(?:granted|notified)$/i;
+
 export const APTITUDE_EAA_LOTE_TYPE = "http://aptitude-consortium.github.io/LoTEType/EAAProvidersList";
 export const EU_REGISTERED_LOTE_TYPE_PREFIX = "http://uri.etsi.org/19602/LoTEType/";
 export const EAA_SERVICE_TYPE = "http://uri.etsi.org/TrstSvc/Svctype/EAA";
@@ -307,6 +315,7 @@ export function assessAptitudeTrustContext(evidence: AptitudeTrustContextEvidenc
   );
 
   const signatureIntegrity: TrustAxis = {
+    source: evidence.signature.source === "inspector" ? "inspector" : "caller_supplied",
     outcome: evidence.signature.integrity === "valid"
       ? "pass"
       : evidence.signature.integrity === "invalid"
@@ -320,6 +329,7 @@ export function assessAptitudeTrustContext(evidence: AptitudeTrustContextEvidenc
       algorithm: evidence.signature.algorithm,
       signedContentSha256: evidence.signature.signedContentSha256,
       signerRole: evidence.signature.signer?.role,
+      source: evidence.signature.source ?? "caller_supplied",
     },
   };
   add(
@@ -427,6 +437,9 @@ export function assessAptitudeTrustContext(evidence: AptitudeTrustContextEvidenc
 }
 
 function signatureIntegrityDetail(signature: SignatureAxes): string {
+  if (signature.source !== "inspector") {
+    return "Signature integrity is caller-supplied evidence, not an Inspector-verified cryptographic result.";
+  }
   switch (signature.integrity) {
     case "valid":
       return "The supplied signature over the exact signed content is cryptographically valid within the selected pilot profile.";
@@ -535,7 +548,8 @@ function assessSignerAuthorisation(
 
   const set = matching[0];
   const parentAuthenticated = evidence.discovery === "index_child"
-    && (evidence.pointer?.parentSignature?.integrity === "valid" || evidence.pointer?.parentAuthorisedSignerSet?.materialIndependentlyAuthenticated === true);
+    && evidence.pointer?.parentSignature?.integrity === "valid"
+    && pointerParentSignerAuthorised(evidence.pointer, evidence.target);
   const callerPolicy = evidence.pointer?.parentAuthorisedSignerSet?.materialIndependentlyAuthenticated === true;
   if (evidence.discovery === "index_child" && !parentAuthenticated && !callerPolicy) {
     checks.push({
@@ -616,7 +630,8 @@ function assessPointerConsistency(
   if (declared.profileId !== undefined && declared.profileId !== evidence.target.profileId) mismatches.push("pointer profile");
   if (declared.requestedLoteType !== undefined && declared.requestedLoteType !== evidence.target.requestedLoteType) mismatches.push("pointer requested type");
   if (declared.territory !== undefined && declared.territory !== evidence.target.territory) mismatches.push("pointer territory");
-  const parentSignatureValid = pointer.parentSignature?.integrity === "valid";
+  const parentSignatureValid = pointer.parentSignature?.integrity === "valid"
+    && pointerParentSignerAuthorised(pointer, evidence.target);
   if (!parentSignatureValid) checks.push({
     id: "aptitude.trust.pointer.parent_signature",
     category: "signature",
@@ -683,11 +698,61 @@ function assessServiceEligibility(service: ServiceEligibilityEvidence | undefine
       evidence: { missingInput: "service type/status evidence" },
     };
   }
-  const current = service.status === undefined || !/withdrawn|revoked|expired|invalid/i.test(service.status);
-  if (!current) {
+  const evaluated = service.evaluatedAt ? Date.parse(service.evaluatedAt) : Number.NaN;
+  if (!Number.isFinite(evaluated)) {
+    return {
+      outcome: "not_checked",
+      detail: "Service eligibility requires a valid evaluatedAt time before status, StatusStartingTime or withdrawal can be judged.",
+      authority: "not_established",
+      evidence: { service, missingInput: "service.evaluatedAt" },
+    };
+  }
+  if (service.status === undefined) {
+    return {
+      outcome: "not_checked",
+      detail: "The service status is absent; current eligibility is not assumed.",
+      authority: "not_established",
+      evidence: { service },
+    };
+  }
+  if (!ALLOWED_CURRENT_SERVICE_STATUS.test(service.status.trim())) {
     return {
       outcome: "fail",
-      detail: `The service status is not current at evaluation time (${service.status}).`,
+      detail: `The service status is not an allowed current status at evaluation time (${service.status}).`,
+      authority: "not_established",
+      evidence: { service },
+    };
+  }
+  const starting = service.statusStartingTime ? Date.parse(service.statusStartingTime) : undefined;
+  if (service.statusStartingTime !== undefined && (!starting || Number.isNaN(starting))) {
+    return {
+      outcome: "fail",
+      detail: `The service StatusStartingTime is unparseable (${service.statusStartingTime}).`,
+      authority: "not_established",
+      evidence: { service },
+    };
+  }
+  if (starting !== undefined && starting > evaluated) {
+    return {
+      outcome: "fail",
+      detail: `The service status starts at ${service.statusStartingTime}, after the evaluation time ${service.evaluatedAt}.`,
+      authority: "not_established",
+      evidence: { service },
+    };
+  }
+  const withdrawn = service.withdrawnAt ? Date.parse(service.withdrawnAt) : undefined;
+  if (service.withdrawnAt !== undefined && (!withdrawn || Number.isNaN(withdrawn))) {
+    return {
+      outcome: "fail",
+      detail: `The service withdrawal time is unparseable (${service.withdrawnAt}).`,
+      authority: "not_established",
+      evidence: { service },
+    };
+  }
+  if (withdrawn !== undefined && evaluated >= withdrawn) {
+    return {
+      outcome: "fail",
+      detail: `The service was withdrawn at ${service.withdrawnAt}, at or before the evaluation time ${service.evaluatedAt}.`,
       authority: "not_established",
       evidence: { service },
     };
@@ -766,15 +831,31 @@ function callerAssertion(
   };
 }
 
-/** Exact match between two signer identities; no name normalization beyond whitespace collapse. */
+/** Exact match between two signer identities within the same evidence kind. */
 export function signerIdentitiesEqual(left: SignerIdentity, right: SignerIdentity): boolean {
-  if (left.certificateFingerprintSha256 && right.certificateFingerprintSha256) {
-    return left.certificateFingerprintSha256.toLowerCase() === right.certificateFingerprintSha256.toLowerCase();
+  if (left.role !== right.role) return false;
+  if (left.certificateFingerprintSha256 || right.certificateFingerprintSha256) {
+    return Boolean(left.certificateFingerprintSha256 && right.certificateFingerprintSha256
+      && left.certificateFingerprintSha256.toLowerCase() === right.certificateFingerprintSha256.toLowerCase());
   }
-  if (left.publicKeySha256 && right.publicKeySha256) {
-    return left.publicKeySha256.toLowerCase() === right.publicKeySha256.toLowerCase();
+  if (left.publicKeySha256 || right.publicKeySha256) {
+    return Boolean(left.publicKeySha256 && right.publicKeySha256
+      && left.publicKeySha256.toLowerCase() === right.publicKeySha256.toLowerCase());
   }
   return normalizeSubject(left.subject) === normalizeSubject(right.subject);
+}
+
+function pointerParentSignerAuthorised(
+  pointer: PointerContextEvidence,
+  target: ArtifactScope,
+): boolean {
+  const set = pointer.parentAuthorisedSignerSet;
+  const signer = pointer.parentSignature?.signer;
+  if (!set || set.role !== "pointer_parent" || !signer || signer.role !== "pointer_parent") return false;
+  if (set.scope.profileId !== target.profileId
+    || set.scope.requestedLoteType !== target.requestedLoteType
+    || set.scope.territory !== target.territory) return false;
+  return set.signers.some((candidate) => signerIdentitiesEqual(candidate, signer));
 }
 
 function scopeMatches(left: ArtifactScope, right: ArtifactScope): boolean {
