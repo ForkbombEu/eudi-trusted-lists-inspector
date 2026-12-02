@@ -59,6 +59,22 @@ RPAC / WRPAC end-entity certificate
       -> Access CA trust anchor from TL/LoTE
 ```
 
+### Base model versus application-profile dispatch
+
+TS 119 602 base validation and application-profile assessment are distinct scopes. Clauses 4.7, 6.3.0 and 6.3.3 make `LoTEType` an optional base-model element that identifies a profile registered by that profile's owner; Table 1 requires it for explicit scheme information. The inspector selects an Annex D–I profile only from an exact registered `LoTEType` URI. The `ts119602.profile.dispatch` finding records that selection decision and does not replace the base schema, syntax, semantic and signature findings, which keep running independently.
+
+| Observed type evidence | `ts119602.profile.dispatch` | Meaning |
+| --- | --- | --- |
+| Exact URI of Annex D, E, F, G, H or I | `pass` | That Annex profile's binding, scheme-information, entity, service and signature findings are applied. |
+| Valid absolute custom or unregistered URI | `unsupported` / warning | The base model still applies, but no Annex D–I profile is selected and application-profile conformance is not established. This is not an Annex D–I violation and is not a claim that the custom profile is conformant. |
+| Absent in implicit scheme information | `not_applicable` | `LoTEType` is optional there; no application profile is claimed. |
+| Absent in explicit scheme information | `fail` / critical | Table 1 requires `LoTEType`; the missing mandatory type is a real base-model failure. |
+| Present but not an absolute URI | `fail` / critical | Clause 6.3.3 requires a URI indicator. |
+| Embedded and declared profile evidence conflict | `fail` / critical | No profile is selected from contradictory declarations. |
+| A caller-declared Annex D–I profile that the embedded type does not select | `fail` / critical | An explicit profile requirement is not silently downgraded to a custom type. |
+
+There is no WE BUILD-specific allowlist. The WE BUILD `EUListOfTrustedLists` type is a valid custom/unregistered application type for Annex D–I purposes: the artifact receives the base checks it supports, the dispatch finding stays non-conclusive, and no QEAA, PID or Wallet profile is inferred from a generic pointer or qualifier. A strict Annex assessment and a separately selected named pilot profile are never substituted for this decision; the pilot selection is explicit and its own module.
+
 ### Annex D and Annex E service certificate roles
 
 Verified against the authentic ETSI TS 119 602 V1.1.1 (2025-11) PDF fetched on 2026-11-30: Table D.3 (page 49), Table E.3 (page 53), and clause 6.6.3 (pages 33-34). The relevant normative text is:

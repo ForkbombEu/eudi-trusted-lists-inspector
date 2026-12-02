@@ -49,6 +49,7 @@ export async function assessXmlLoteMetadata(
   profileSelectionStatus?: NonNullable<TrustedListAuditResult["ts119602Classification"]>["profileStatus"],
   trustedSignerFingerprintsSha256?: readonly string[],
   xsdDependencies: XsdValidationDependencies = {},
+  declaredProfile?: TrustedListAuditResult["ts119602Classification"]["profile"],
 ): Promise<Pick<TrustedListAuditResult, "ts119602" | "extracted" | "detected">> {
   const parsed = parseXml(xml);
   if (!parsed.document || parsed.errors.some((error) => error.startsWith("fatal"))) {
@@ -111,6 +112,7 @@ export async function assessXmlLoteMetadata(
     entities: entityInput,
     signatureChecks: signature.checks,
     profileSelectionStatus,
+    declaredProfile,
   }));
   checks.push(check(
     "ts119602.coverage.complete",

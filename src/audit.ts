@@ -388,6 +388,7 @@ async function assessArtifactBytes(
         assessed.ts119612Facts,
         result.ts119612.checks,
         base.ts119602Classification.profileStatus,
+        base.ts119602Classification.evidence.declaredProfile,
       );
       result.ts119602 = buildStandardAssessment([
         ...result.ts119602.checks,
@@ -416,6 +417,8 @@ async function assessArtifactBytes(
       new Date(),
       base.ts119602Classification.profileStatus,
       options.context?.trustedSignerFingerprintsSha256,
+      {},
+      base.ts119602Classification.evidence.declaredProfile,
     ));
     return applyContext(result, bytes, contentType, options);
   }
@@ -424,6 +427,7 @@ async function assessArtifactBytes(
     const assessed = assessJsonLote(detected.parsedJson, options.includeJsonLoteChecks, new Date(), {
       compactJades: detected.compactJades,
       profileSelectionStatus: base.ts119602Classification.profileStatus,
+      declaredProfile: base.ts119602Classification.evidence.declaredProfile,
       trustedSignerFingerprintsSha256: options.context?.trustedSignerFingerprintsSha256,
     });
     return applyContext(mergeResult(base, assessed), bytes, contentType, options);

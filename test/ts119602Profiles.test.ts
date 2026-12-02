@@ -90,21 +90,77 @@ describe("ETSI TS 119 602 Annex D-I profile validation", () => {
     }
   });
 
-  it("rejects unknown and mismatched binding/profile dispatch evidence", () => {
-    const unknown = profileInput("pid_providers");
-    unknown.metadata.loteType = "https://example.test/unregistered-profile";
-    expect(buildTs119602ProfileFindings(unknown)).toEqual([
-      expect.objectContaining({ id: "ts119602.profile.dispatch", status: "fail", severity: "critical" }),
+  it("separates custom application profiles from base and Annex failures", () => {
+    const custom = profileInput("pid_providers");
+    custom.metadata.loteType = "https://example.test/unregistered-profile";
+    const customChecks = buildTs119602ProfileFindings(custom);
+    expect(customChecks).toEqual([
+      expect.objectContaining({
+        id: "ts119602.profile.dispatch",
+        status: "unsupported",
+        severity: "warning",
+        message: expect.stringContaining("conformance to this custom application profile is not established"),
+        evidence: expect.objectContaining({
+          embeddedType: "https://example.test/unregistered-profile",
+          applicationProfile: "custom_or_unregistered",
+          applicationProfileConformance: "not_established",
+          schemeMode: "explicit",
+        }),
+      }),
     ]);
+
+    const implicit = profileInput("pid_providers");
+    implicit.metadata.loteType = undefined;
+    implicit.metadata.fields.LoTEType.present = false;
+    implicit.metadata.schemeInformationUris = [];
+    implicit.metadata.schemeNames = [];
+    implicit.metadata.statusDeterminationApproach = undefined;
+    implicit.metadata.schemeTypeCommunityRules = [];
+    implicit.metadata.policy = { present: false, policyPointerCount: 0, legalNoticeCount: 0, unknownEntryCount: 0 };
+    for (const field of ["SchemeName", "SchemeInformationURI", "StatusDeterminationApproach", "SchemeTypeCommunityRules", "PolicyOrLegalNotice"] as const) {
+      implicit.metadata.fields[field].present = false;
+    }
+    expect(find(buildTs119602ProfileFindings(implicit), "ts119602.profile.dispatch")).toMatchObject({
+      status: "not_applicable",
+      evidence: expect.objectContaining({ schemeMode: "implicit", typePresent: false, applicationProfileConformance: "not_applicable" }),
+    });
+
+    const missingExplicitType = profileInput("pid_providers");
+    missingExplicitType.metadata.loteType = undefined;
+    missingExplicitType.metadata.fields.LoTEType.present = false;
+    expect(find(buildTs119602ProfileFindings(missingExplicitType), "ts119602.profile.dispatch")).toMatchObject({
+      status: "fail",
+      severity: "critical",
+      message: expect.stringContaining("requires LoTEType"),
+      evidence: expect.objectContaining({ schemeMode: "explicit", typePresent: false }),
+    });
+
+    const malformedType = profileInput("pid_providers");
+    malformedType.metadata.loteType = "not-an-absolute-uri";
+    expect(find(buildTs119602ProfileFindings(malformedType), "ts119602.profile.dispatch")).toMatchObject({
+      status: "fail",
+      severity: "critical",
+      message: expect.stringContaining("must be an absolute URI"),
+    });
+
+    const demanded = profileInput("pid_providers");
+    demanded.metadata.loteType = "https://example.test/unregistered-profile";
+    demanded.declaredProfile = "pid_providers";
+    expect(find(buildTs119602ProfileFindings(demanded), "ts119602.profile.dispatch")).toMatchObject({
+      status: "fail",
+      severity: "critical",
+      message: expect.stringContaining("caller declared the Annex D PID providers profile"),
+      evidence: expect.objectContaining({ declaredProfile: "pid_providers", applicationProfileConformance: "not_established" }),
+    });
 
     const wrongBinding = profileInput("wallet_providers");
     wrongBinding.binding = "scheme_explicit_xml";
-    expect(find(buildTs119602ProfileFindings(wrongBinding), "ts119602.profile.wallet_providers.binding")).toMatchObject({ status: "fail" });
+    expect(find(buildTs119602ProfileFindings(wrongBinding), "ts119602.profile.wallet_providers.binding")).toMatchObject({ status: "fail", severity: "critical" });
 
     const conflictingDeclaration = profileInput("wallet_providers");
     conflictingDeclaration.profileSelectionStatus = "conflict";
     expect(buildTs119602ProfileFindings(conflictingDeclaration)).toEqual([
-      expect.objectContaining({ id: "ts119602.profile.dispatch", status: "fail", severity: "critical" }),
+      expect.objectContaining({ id: "ts119602.profile.dispatch", status: "fail", severity: "critical", evidence: expect.objectContaining({ applicationProfileConformance: "conflict" }) }),
     ]);
   });
 

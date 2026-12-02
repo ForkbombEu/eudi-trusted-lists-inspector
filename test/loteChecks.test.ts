@@ -68,6 +68,48 @@ describe("assessJsonLote", () => {
     });
   });
 
+  it("does not turn a valid custom LoTEType into an Annex D-I violation", async () => {
+    const result = assessJsonLote(
+      await fixture("json-lote.json"),
+      true,
+      new Date("2026-02-01T00:00:00Z"),
+    );
+    expect(result.ts119602.checks).toContainEqual(expect.objectContaining({ id: "ts119602.binding.json_schema", status: "pass" }));
+    expect(result.ts119602.checks).toContainEqual(expect.objectContaining({
+      id: "ts119602.profile.dispatch",
+      status: "unsupported",
+      severity: "warning",
+      message: expect.stringContaining("conformance to this custom application profile is not established"),
+      evidence: expect.objectContaining({
+        embeddedType: "http://example.test/LoTEType/TrustedEntities",
+        applicationProfile: "custom_or_unregistered",
+        applicationProfileConformance: "not_established",
+      }),
+    }));
+    expect(result.ts119602.checks.filter((check) => check.id.startsWith("ts119602.profile.") && check.id !== "ts119602.profile.dispatch")).toEqual([]);
+  });
+
+  it("keeps base failures visible when no application profile is selected", async () => {
+    const base = await fixture("ts119602-schema-json-base-valid.json") as {
+      LoTE: { ListAndSchemeInformation: Record<string, unknown> };
+    };
+    delete base.LoTE.ListAndSchemeInformation.ListIssueDateTime;
+    const result = assessJsonLote(base, true, new Date("2026-02-01T00:00:00Z"));
+    expect(result.ts119602.checks).toContainEqual(expect.objectContaining({
+      id: "ts119602.profile.dispatch",
+      status: "not_applicable",
+      evidence: expect.objectContaining({ schemeMode: "implicit", typePresent: false }),
+    }));
+    expect(result.ts119602.checks).toContainEqual(expect.objectContaining({
+      id: "ts119602.structure.scheme_information_presence",
+      status: "fail",
+    }));
+    expect(result.ts119602.checks).toContainEqual(expect.objectContaining({
+      id: "ts119602.scheme.issue_time",
+      status: "fail",
+    }));
+  });
+
   it("accepts the Table 1 implicit scheme-information field set", async () => {
     const result = assessJsonLote(
       await fixture("ts119602-implicit.json"),

@@ -20,6 +20,7 @@ export function assessTs119602AlternativeXml(
   facts: Ts119612ValidatedFacts | undefined,
   sourceChecks: readonly CheckResult[],
   profileSelectionStatus: Ts119602Classification["profileStatus"],
+  declaredProfile?: Ts119602Classification["profile"],
 ): Ts119602AlternativeXmlAssessment {
   if (!facts) {
     return gated([finding(
@@ -52,6 +53,7 @@ export function assessTs119602AlternativeXml(
     entities: facts.entities,
     signatureChecks: sourceChecks,
     profileSelectionStatus,
+    declaredProfile,
   });
   return {
     checks: [

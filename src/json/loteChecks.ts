@@ -36,6 +36,7 @@ type JsonBindingModel = "official_ts119602" | "legacy_we_build_tsl_like" | "unre
 export interface JsonLoteAssessmentOptions extends Omit<JadesAssessmentOptions, "assessmentDate" | "schemeTerritory" | "schemeOperatorNames"> {
   compactJades?: string;
   profileSelectionStatus?: NonNullable<TrustedListAuditResult["ts119602Classification"]>["profileStatus"];
+  declaredProfile?: NonNullable<TrustedListAuditResult["ts119602Classification"]>["profile"];
 }
 
 export function assessJsonLote(
@@ -106,6 +107,7 @@ export function assessJsonLote(
       entities: entityInput,
       signatureChecks: jadesAssessment.checks,
       profileSelectionStatus: options.profileSelectionStatus,
+      declaredProfile: options.declaredProfile,
     }),
     ...buildTs119602SyntaxFindings(collectJsonSyntaxInputs(parsed)),
     ...dateChecks(issueDateTime, nextUpdateValue, assessmentDate),

@@ -8,6 +8,7 @@ import type {
   Ts119602ServiceObservation,
 } from "./ts119602Entities.js";
 import type { Ts119602MetadataInput } from "./ts119602Metadata.js";
+import { inferTs119602SchemeMode } from "./ts119602Metadata.js";
 import { parseTs119602UtcDateTime, validateTs119602CountryCode, validateTs119602Uri } from "./ts119602Syntax.js";
 
 const EU_MEMBER_STATES = new Set([
@@ -158,39 +159,109 @@ export interface Ts119602ProfileAssessmentInput {
   entities: Ts119602EntitiesInput;
   signatureChecks: readonly CheckResult[];
   profileSelectionStatus?: Ts119602Classification["profileStatus"];
+  /** A profile the caller (for example a LoTL pointer qualifier) explicitly demands. */
+  declaredProfile?: Ts119602Profile;
 }
 
-/** Apply the locally decidable Annex D-I tables after exact embedded LoTEType dispatch. */
+/**
+ * Apply the locally decidable Annex D-I tables only after the embedded LoTEType
+ * selects one of them. TS 119 602 base validation remains in the metadata,
+ * entity, service and syntax findings; an unfamiliar but well-formed custom
+ * type is not itself an Annex D-I violation.
+ */
 export function buildTs119602ProfileFindings(input: Ts119602ProfileAssessmentInput): CheckResult[] {
-  const embeddedType = typeof input.metadata.loteType === "string" ? input.metadata.loteType : undefined;
+  const typeValue = input.metadata.loteType;
+  const embeddedType = typeof typeValue === "string" ? typeValue : undefined;
   const profile = profileFromLoteType(embeddedType);
-  if (profile === "unknown" || input.profileSelectionStatus === "conflict") {
+  const declaredProfile = input.declaredProfile && input.declaredProfile !== "unknown" ? input.declaredProfile : undefined;
+  const typePresent = input.metadata.fields.LoTEType.present || typeValue !== undefined;
+  const schemeMode = inferTs119602SchemeMode(input.metadata.fields);
+  const dispatchEvidence = {
+    embeddedType,
+    declaredProfile,
+    profileSelectionStatus: input.profileSelectionStatus,
+    schemeMode,
+    typePresent,
+    registryVersion: TS119602_PROFILE_REGISTRY_VERSION,
+    registeredTypes: Object.values(TS119602_PROFILE_URIS),
+  };
+
+  if (input.profileSelectionStatus === "conflict") {
     return [finding(
       "ts119602.profile.dispatch",
       "fail",
       "critical",
-      input.profileSelectionStatus === "conflict"
-        ? "No Annex D-I profile is selected because the embedded and declared profile evidence conflict."
-        : "No Annex D-I profile can be selected because the embedded LoTEType is absent or is not an exact registered profile URI.",
-      { embeddedType, profileSelectionStatus: input.profileSelectionStatus, registryVersion: TS119602_PROFILE_REGISTRY_VERSION, registeredTypes: Object.values(TS119602_PROFILE_URIS) },
+      "No Annex D-I profile is selected because the embedded and declared profile evidence conflict.",
+      { ...dispatchEvidence, applicationProfileConformance: "conflict" },
     )];
   }
 
-  const definitionEntry = TS119602_PROFILE_REGISTRY[profile];
-  return [
-    finding(
+  if (declaredProfile && declaredProfile !== profile) {
+    const demanded = TS119602_PROFILE_REGISTRY[declaredProfile];
+    return [finding(
       "ts119602.profile.dispatch",
-      "pass",
+      "fail",
+      "critical",
+      `The caller declared the Annex ${demanded.annex} ${demanded.label} profile, but the embedded LoTEType ${typePresent ? `'${embeddedType ?? String(typeValue)}'` : "is absent"} does not select it.`,
+      { ...dispatchEvidence, applicationProfileConformance: "not_established" },
+    )];
+  }
+
+  if (profile !== "unknown") {
+    const definitionEntry = TS119602_PROFILE_REGISTRY[profile];
+    return [
+      finding(
+        "ts119602.profile.dispatch",
+        "pass",
+        "info",
+        `The embedded LoTEType selects the Annex ${definitionEntry.annex} ${definitionEntry.label} profile.`,
+        { ...dispatchEvidence, profile, annex: definitionEntry.annex, applicationProfileConformance: "assessed_by_annex_findings" },
+      ),
+      bindingFinding(input.binding, definitionEntry),
+      schemeFinding(input.metadata, definitionEntry),
+      entityFinding(input.entities.entities, definitionEntry),
+      serviceFinding(input.entities, input.metadata, definitionEntry),
+      signatureFinding(input.binding, input.signatureChecks, definitionEntry),
+    ];
+  }
+
+  if (!typePresent) {
+    if (schemeMode === "explicit") {
+      return [finding(
+        "ts119602.profile.dispatch",
+        "fail",
+        "critical",
+        "The explicit scheme-information mode requires LoTEType, so no application profile can be selected.",
+        { ...dispatchEvidence, applicationProfileConformance: "not_established", rule: "ETSI TS 119 602 V1.1.1 Table 1 requires LoTEType for explicit scheme information." },
+      )];
+    }
+    return [finding(
+      "ts119602.profile.dispatch",
+      "not_applicable",
       "info",
-      `The embedded LoTEType selects the Annex ${definitionEntry.annex} ${definitionEntry.label} profile.`,
-      { profile, annex: definitionEntry.annex, embeddedType, registryVersion: TS119602_PROFILE_REGISTRY_VERSION },
-    ),
-    bindingFinding(input.binding, definitionEntry),
-    schemeFinding(input.metadata, definitionEntry),
-    entityFinding(input.entities.entities, definitionEntry),
-    serviceFinding(input.entities, input.metadata, definitionEntry),
-    signatureFinding(input.binding, input.signatureChecks, definitionEntry),
-  ];
+      "The implicit scheme-information mode does not select an application profile, so the Annex D-I profile rules do not apply.",
+      { ...dispatchEvidence, applicationProfileConformance: "not_applicable" },
+    )];
+  }
+
+  const typeValidation = validateTs119602Uri(typeValue);
+  if (!embeddedType || typeValidation.outcome !== "valid") {
+    return [finding(
+      "ts119602.profile.dispatch",
+      "fail",
+      "critical",
+      `The embedded LoTEType must be an absolute URI (ETSI TS 119 602 V1.1.1 clause 6.3.3); ${typeValidation.diagnostics[0]?.message ?? "the value is not a string URI."}`,
+      { ...dispatchEvidence, applicationProfileConformance: "not_established", typeValidation },
+    )];
+  }
+
+  return [finding(
+    "ts119602.profile.dispatch",
+    "unsupported",
+    "warning",
+    `The embedded LoTEType '${embeddedType}' is a valid absolute custom or unregistered URI. TS 119 602 base validation still applies, but no Annex D-I application profile is selected and conformance to this custom application profile is not established.`,
+    { ...dispatchEvidence, applicationProfile: "custom_or_unregistered", applicationProfileConformance: "not_established" },
+  )];
 }
 
 function bindingFinding(binding: Ts119602Binding, profile: ProfileDefinition): CheckResult {

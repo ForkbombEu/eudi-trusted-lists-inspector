@@ -132,6 +132,15 @@ describe("XML LoTL audit inputs", () => {
     expect(result.json.lotlAssessment?.ts119602.checks).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: "ts119602.binding.json_schema", status: "fail" }),
       expect.objectContaining({ id: "json_lote.signature.jades_compact_serialization", status: "fail" }),
+      expect.objectContaining({
+        id: "ts119602.profile.dispatch",
+        status: "unsupported",
+        severity: "warning",
+        evidence: expect.objectContaining({
+          embeddedType: "http://uri.etsi.org/19602/LoTLType/EUListOfTrustedLists",
+          applicationProfileConformance: "not_established",
+        }),
+      }),
     ]));
     expect(result.json.weBuildProfile.recognized).toBe(true);
     expect(result.json.summary.totalPointers).toBe(10);
