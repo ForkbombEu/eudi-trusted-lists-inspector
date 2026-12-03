@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { auditUiScript } from "../src/api/auditUi.js";
+import { repositoryUrl } from "../src/api/chrome.js";
+import { createAuditProvenance, createBuildInfo, loadAppliedStandardsProvenance } from "../src/provenance.js";
 import type { CheckResult } from "../src/types.js";
 import {
   AuditHarness,
@@ -265,5 +267,29 @@ describe("audit UI status model", () => {
     await summaryFilter(harness, "fail").click();
     expect(rowsWithStatus(harness, "fail").every((row) => row.hidden === false)).toBe(true);
     expect(rowsWithStatus(harness, "not_checked").every((row) => row.hidden === true)).toBe(true);
+  });
+});
+
+describe("audit UI report provenance", () => {
+  it("links each reference schema bundle to the repository at the build revision, and only then", async () => {
+    const standards = await loadAppliedStandardsProvenance();
+    const provenanceFor = (revision: string | null) =>
+      createAuditProvenance({ tool: createBuildInfo({ version: "0.0.0-test", embeddedRevision: revision }), assessmentTime: "2026-12-03T00:00:00.000Z", standards });
+    const checks: CheckResult[] = [{ id: "a.pass.1", category: "profile", status: "pass", severity: "info", message: "pass" }];
+    const links = (harness: AuditHarness) => findAll(harness.el("provenance"), (node) => node.tagName === "A");
+
+    const pinned = new AuditHarness(auditUiScript, { fakeImport: fakeShikiImport });
+    await pinned.audit({ ...reportWithGroups([{ checks }]), provenance: provenanceFor("0322a304ccfd3724c04c11b5843b2a2f3aa54796") });
+    expect(links(pinned).map((link) => [link.textContent, (link as TestNode & { href: string }).href])).toEqual([
+      ["ETSI TS 119 612 2.4.1", `${repositoryUrl}/tree/0322a304ccfd3724c04c11b5843b2a2f3aa54796/schemas/etsi-ts-119-612/v2.4.1`],
+      ["ETSI TS 119 602 1.1.1", `${repositoryUrl}/tree/0322a304ccfd3724c04c11b5843b2a2f3aa54796/schemas/etsi-ts-119-602/v1.1.1`],
+    ]);
+    expect(elementText(pinned.el("provenance"))).not.toContain("SHA-256");
+
+    const unpinned = new AuditHarness(auditUiScript, { fakeImport: fakeShikiImport });
+    await unpinned.audit({ ...reportWithGroups([{ checks }]), provenance: provenanceFor(null) });
+    expect(links(unpinned)).toHaveLength(0);
+    expect(elementText(unpinned.el("provenance"))).toContain("ETSI TS 119 612 2.4.1");
+    expect(elementText(unpinned.el("provenance"))).toContain("no build revision, so no link to the pinned schemas");
   });
 });

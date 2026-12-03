@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import { TS119612_SOURCE } from "./standards/ts119612Requirements.js";
-import { loadTs119612SchemaManifest } from "./standards/ts119612Schemas.js";
+import { loadTs119612SchemaManifest, TS119612_SCHEMA_BUNDLE_DIRECTORY } from "./standards/ts119612Schemas.js";
 import { TS119602_PROFILES, TS119602_SOURCE } from "./standards/ts119602Requirements.js";
-import { loadTs119602SchemaManifest } from "./standards/ts119602Schemas.js";
+import { loadTs119602SchemaManifest, TS119602_SCHEMA_BUNDLE_DIRECTORY } from "./standards/ts119602Schemas.js";
 import { APTITUDE_PR135_PROFILE } from "./profiles/aptitudePr135.js";
 import type { StandardApplicability } from "./types.js";
 
@@ -45,6 +47,12 @@ export interface AppliedStandardProvenance {
   standard: string;
   version: string;
   documentUrl: string;
+  /**
+   * Repository-relative directory of the pinned schema bundle (for example
+   * `schemas/etsi-ts-119-612/v2.4.1`), so a source-repository URL at the build
+   * revision locates the exact schemas this build validates against.
+   */
+  bundlePath: string;
   /** Profile identifiers this release can select or report for the standard. */
   profiles: string[];
   schemas: SchemaProvenance[];
@@ -204,6 +212,14 @@ export function deployedIdentity(build: BuildInfo, standards: readonly AppliedSt
 
 let standardsPromise: Promise<AppliedStandardProvenance[]> | undefined;
 
+/** `src/` and `dist/` both sit directly under the repository root, beside `schemas/`. */
+const repositoryRoot = fileURLToPath(new URL("../", import.meta.url));
+
+/** The bundle directory as a repository-relative POSIX path, the form a repository URL takes. */
+function repositoryPath(directory: string): string {
+  return relative(repositoryRoot, directory).split(sep).join("/");
+}
+
 /** Load the pinned schema provenance once per process. Missing bundles degrade to empty schema lists. */
 export function loadAppliedStandardsProvenance(): Promise<AppliedStandardProvenance[]> {
   standardsPromise ??= Promise.all([ts119612Provenance(), ts119602Provenance()]);
@@ -215,6 +231,7 @@ async function ts119612Provenance(): Promise<AppliedStandardProvenance> {
     id: "etsi_ts_119_612" as const,
     standard: TS119612_SOURCE.document,
     documentUrl: TS119612_SOURCE.url,
+    bundlePath: repositoryPath(TS119612_SCHEMA_BUNDLE_DIRECTORY),
     profiles: ["eudiRiTs119612", "weBuildTs119612"],
   };
   try {
@@ -234,6 +251,7 @@ async function ts119602Provenance(): Promise<AppliedStandardProvenance> {
     id: "etsi_ts_119_602" as const,
     standard: TS119602_SOURCE.document,
     documentUrl: TS119602_SOURCE.url,
+    bundlePath: repositoryPath(TS119602_SCHEMA_BUNDLE_DIRECTORY),
     profiles: [...TS119602_PROFILES],
   };
   try {

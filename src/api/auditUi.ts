@@ -1,4 +1,4 @@
-import { chromeFooter, chromeHead, chromeTop, projectTitle } from "./chrome.js";
+import { chromeFooter, chromeHead, chromeTop, projectTitle, repositoryUrl } from "./chrome.js";
 import { createFindingPresentation, createResultAxisBlocks } from "../report/findingPresentation.js";
 
 /** Credimi's JSON and code output class contract (DESIGN.md §6). */
@@ -194,6 +194,7 @@ export const auditUiScript = `
   let jsonCache = null, markdownCache = "", jsonViewGeneration = -1, markdownViewGeneration = -1, jsonPreparing = false;
   const objectUrls = new Set();
   const previewLimit = 300000, rowsPerPage = 100;
+  const repositoryUrl = ${JSON.stringify(repositoryUrl)};
   const downloadIcon = '${downloadIcon}';
   const exportFormats = [["json", "JSON"], ["markdown", "Markdown"], ["pdf", "PDF"]];
   let openMenu = null;
@@ -561,12 +562,21 @@ export const auditUiScript = `
   function renderProvenance(provenance) {
     const panel = $("provenance"), tool = provenance && provenance.tool;
     if (!tool) { panel.hidden = true; panel.replaceChildren(); return; }
-    const row = (label, value) => { const item = cell("div", "provenance-row"); item.append(cell("span", "provenance-label", label), cell("span", "provenance-value", value)); return item; };
+    const row = (label, value) => { const item = cell("div", "provenance-row"); item.append(cell("span", "provenance-label", label), typeof value === "string" ? cell("span", "provenance-value", value) : value); return item; };
     const source = { embedded_build:"embedded in the build", environment:"configured with BUILD_REVISION", unavailable:"no embedded or configured build revision" }[tool.revisionSource] || "source not recorded";
     const revision = tool.revision ? tool.revision + " (" + source + ")" : "not available (" + source + ")";
-    const standards = (provenance.standards || []).map(standard => standard.standard + " " + standard.version + ": " + (standard.schemas && standard.schemas.length ? standard.schemas.map(schema => schema.binding.toUpperCase() + " schema " + schema.sourcePath + ", SHA-256 " + schema.sha256).join("; ") : "pinned schema provenance not available"));
+    const standards = provenance.standards || [], schemas = cell("span", "provenance-value");
+    standards.forEach((standard, index) => {
+      const label = standard.standard + " " + standard.version;
+      if (index) schemas.append(cell("span", "", " · "));
+      if (!tool.revision) { schemas.append(cell("span", "", label)); return; }
+      const link = cell("a", "", label);
+      link.href = repositoryUrl + "/tree/" + tool.revision + "/" + standard.bundlePath; link.target = "_blank"; link.rel = "noopener noreferrer";
+      schemas.append(link);
+    });
+    if (standards.length && !tool.revision) schemas.append(cell("span", "", " (no build revision, so no link to the pinned schemas)"));
     const profiles = (provenance.applicationProfiles || []).map(profile => profile.id + " at source revision " + profile.sourceRevision + " (open draft, not a released standard; applied only when selected)");
-    panel.replaceChildren(cell("p", "eyebrow", "Report provenance"), row("Software", tool.name + " " + tool.version), row("Build revision", revision), row("Assessment time", provenance.assessmentTime), ...standards.map(text => row("Available standard bundle", text)), ...profiles.map(text => row("Available application profile", text)));
+    panel.replaceChildren(cell("p", "eyebrow", "Report provenance"), row("Software", tool.name + " " + tool.version), row("Build revision", revision), row("Assessment time", provenance.assessmentTime), ...(standards.length ? [row("Reference schemas", schemas)] : []), ...profiles.map(text => row("Available application profile", text)));
     panel.hidden = false;
   }
   function getJsonText() { if (jsonCache === null) jsonCache = JSON.stringify(latest, null, 2); return jsonCache; }

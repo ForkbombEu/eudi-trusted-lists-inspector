@@ -92,8 +92,15 @@ describe("applied standards provenance", () => {
     expect(ts119612).toMatchObject({
       standard: "ETSI TS 119 612",
       version: "2.4.1",
+      bundlePath: "schemas/etsi-ts-119-612/v2.4.1",
       profiles: ["eudiRiTs119612", "weBuildTs119612"],
     });
+    expect(ts119602?.bundlePath).toBe("schemas/etsi-ts-119-602/v1.1.1");
+    for (const standard of standards) {
+      await expect(readFile(new URL(`../${standard.bundlePath}/manifest.json`, import.meta.url), "utf8")).resolves.toContain(
+        standard.version,
+      );
+    }
     expect(ts119612?.schemas).toEqual([
       expect.objectContaining({
         binding: "xml",

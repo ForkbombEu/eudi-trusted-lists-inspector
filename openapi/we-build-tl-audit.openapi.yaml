@@ -602,12 +602,13 @@ components:
     AppliedStandardProvenance:
       type: object
       additionalProperties: false
-      required: [id, standard, version, documentUrl, profiles, schemas]
+      required: [id, standard, version, documentUrl, bundlePath, profiles, schemas]
       properties:
         id: { type: string, enum: [etsi_ts_119_612, etsi_ts_119_602] }
         standard: { type: string }
         version: { type: string }
         documentUrl: { type: string, format: uri }
+        bundlePath: { type: string, description: 'Repository-relative directory of the pinned schema bundle, for example schemas/etsi-ts-119-612/v2.4.1; joined to the repository URL at the build revision it locates the exact schemas.' }
         profiles:
           type: array
           items: { type: string }
