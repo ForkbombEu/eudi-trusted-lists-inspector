@@ -69,6 +69,8 @@ export interface ApplicationProfileProvenance {
   sourceState: "open_draft";
   sourceUrl: string;
   sourceRevision: string;
+  /** The specification files at `sourceRevision`. */
+  sourceRevisionUrl: string;
   baseRevision: string;
   selection: "explicit_opt_in";
   standards: Array<{ standard: string; edition: string; status: "published" | "draft"; mapping: string }>;
@@ -93,6 +95,7 @@ export const INSTALLED_APPLICATION_PROFILES: readonly ApplicationProfileProvenan
     sourceState: APTITUDE_PR135_PROFILE.state,
     sourceUrl: APTITUDE_PR135_PROFILE.prUrl,
     sourceRevision: APTITUDE_PR135_PROFILE.headSha,
+    sourceRevisionUrl: APTITUDE_PR135_PROFILE.revisionUrl,
     baseRevision: APTITUDE_PR135_PROFILE.baseSha,
     selection: "explicit_opt_in" as const,
     standards: APTITUDE_PR135_PROFILE.standards.map((reference) => ({ ...reference })),

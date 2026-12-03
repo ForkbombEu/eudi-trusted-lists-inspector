@@ -574,8 +574,13 @@ export const auditUiScript = `
       schemas.append(link);
     });
     if (standards.length && !tool.revision) schemas.append(cell("span", "", " (no build revision, so no link to the pinned schemas)"));
-    const profiles = (provenance.applicationProfiles || []).map(profile => profile.id + " at source revision " + profile.sourceRevision + " (open draft, not a released standard; applied only when selected)");
-    panel.replaceChildren(cell("p", "eyebrow", "Report provenance"), row("Software", tool.name + " " + tool.version), row("Build revision", revision), row("Assessment time", provenance.assessmentTime), ...(standards.length ? [row("Reference schemas", schemas)] : []), ...profiles.map(text => row("Available application profile", text)));
+    const profiles = (provenance.applicationProfiles || []).map((profile) => {
+      const value = cell("span", "provenance-value"), link = cell("a", "", profile.id);
+      link.href = profile.sourceRevisionUrl; link.target = "_blank"; link.rel = "noopener noreferrer";
+      value.append(link, cell("span", "", " · open draft, applied only when selected"));
+      return value;
+    });
+    panel.replaceChildren(cell("p", "eyebrow", "Report provenance"), row("Software", tool.name + " " + tool.version), row("Build revision", revision), row("Assessment time", provenance.assessmentTime), ...(standards.length ? [row("Reference schemas", schemas)] : []), ...profiles.map(value => row("Application profile", value)));
     panel.hidden = false;
   }
   function getJsonText() { if (jsonCache === null) jsonCache = JSON.stringify(latest, null, 2); return jsonCache; }

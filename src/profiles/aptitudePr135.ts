@@ -212,12 +212,17 @@ export const APTITUDE_PR135_LOTE_TYPES: readonly AptitudeLoteTypeProfile[] = Obj
   },
 ]);
 
+const APTITUDE_PR135_REPOSITORY = "https://github.com/APTITUDE-Consortium/wp2-trust-specifications";
+const APTITUDE_PR135_HEAD_SHA = "1941b7f7bae424ca99fb7365ab771ef8eff367f7";
+
 export const APTITUDE_PR135_PROFILE = Object.freeze({
   id: APTITUDE_PR135_PROFILE_ID,
   label: "APTITUDE PR #135 pinned pilot profile",
-  prUrl: "https://github.com/APTITUDE-Consortium/wp2-trust-specifications/pull/135",
+  prUrl: `${APTITUDE_PR135_REPOSITORY}/pull/135`,
   state: "open_draft" as const,
-  headSha: "1941b7f7bae424ca99fb7365ab771ef8eff367f7",
+  headSha: APTITUDE_PR135_HEAD_SHA,
+  /** The specification files at the pinned head revision. */
+  revisionUrl: `${APTITUDE_PR135_REPOSITORY}/tree/${APTITUDE_PR135_HEAD_SHA}`,
   baseSha: "361a6705533b0b4b69cefd32e7da87c938db7fb3",
   reviewedAt: "2026-12-02",
   bootstrapAssumption: "unsigned_oja_discovery" as const,

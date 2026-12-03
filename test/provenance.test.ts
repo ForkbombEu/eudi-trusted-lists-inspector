@@ -68,6 +68,7 @@ describe("deployed build identity", () => {
   });
 
   it("resolves the identity without git or a .git directory", async () => {
+    const { version } = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
     const previous = process.cwd();
     const directory = await mkdtemp(join(tmpdir(), "inspector-no-git-"));
     temporaryDirectories.push(directory);
@@ -75,7 +76,7 @@ describe("deployed build identity", () => {
       process.chdir(directory);
       const build = loadBuildInfo({}, null);
       expect(build.name).toBe("we-build-tl-audit");
-      expect(build.version).toBe("0.1.0");
+      expect(build.version).toBe(version);
       expect(build).toMatchObject({ revision: null, revisionSource: "unavailable" });
     } finally {
       process.chdir(previous);

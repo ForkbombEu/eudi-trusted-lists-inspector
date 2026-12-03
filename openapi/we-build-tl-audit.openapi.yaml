@@ -619,13 +619,14 @@ components:
       type: object
       additionalProperties: false
       description: An opt-in application profile available in this build. It applies to a result only when the request selects it; a result's aptitudeProfile block records that selection.
-      required: [id, label, sourceState, sourceUrl, sourceRevision, baseRevision, selection, standards, declaredDeviations, limitations]
+      required: [id, label, sourceState, sourceUrl, sourceRevision, sourceRevisionUrl, baseRevision, selection, standards, declaredDeviations, limitations]
       properties:
         id: { type: string }
         label: { type: string }
         sourceState: { type: string, enum: [open_draft], description: The pinned source is an open draft, not a released standard. }
         sourceUrl: { type: string, format: uri }
         sourceRevision: { type: string, description: Pinned specification head revision; independent of the tool build revision. }
+        sourceRevisionUrl: { type: string, format: uri, description: The specification files at sourceRevision. }
         baseRevision: { type: string }
         selection: { type: string, enum: [explicit_opt_in] }
         standards:
