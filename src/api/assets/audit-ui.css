@@ -329,9 +329,13 @@ main {
   gap: var(--space-2);
 }
 
+/* In a title row these sit in the flow, and as flex items a z-index would make
+   them a stacking context that traps the Download menu under the check
+   table's sticky header, so they keep z-index auto. */
 .result-export-actions,
 .group-export-actions {
   position: static;
+  z-index: auto;
   justify-content: flex-end;
 }
 
