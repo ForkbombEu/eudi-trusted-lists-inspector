@@ -4,6 +4,7 @@ import Fastify from "fastify";
 import { LotlParseError } from "../lotl.js";
 import { loadBuildInfo } from "../provenance.js";
 import type { BuildInfo } from "../provenance.js";
+import { RunStore } from "../runs/runStore.js";
 import { loadApiConfig } from "./config.js";
 import { registerRoutes } from "./routes.js";
 
@@ -12,6 +13,8 @@ export interface BuildServerOptions {
   build?: BuildInfo;
   /** Test seam for a deterministic assessment clock. */
   now?: () => Date;
+  /** Test seam for an isolated run store directory. */
+  runStore?: RunStore;
 }
 
 interface ApiError {
@@ -33,6 +36,12 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Ret
       error.code = details && typeof details === "object" && "code" in details
         ? String((details as { code: unknown }).code)
         : "invalid_request";
+      return error;
+    },
+    notFound(message: string, code: string) {
+      const error = new Error(message) as Error & ApiError;
+      error.statusCode = 404;
+      error.code = code;
       return error;
     },
   });
@@ -88,14 +97,17 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Ret
     });
   });
 
-  await registerRoutes(app, { build, config, now: options.now });
+  const runStore = options.runStore ?? new RunStore(config.dataDir, config.runMaxBytes);
+  await registerRoutes(app, { build, config, now: options.now, runStore });
   return app;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const config = loadApiConfig();
-  const app = await buildServer();
+  const runStore = new RunStore(config.dataDir, config.runMaxBytes);
+  const app = await buildServer({ runStore });
   try {
+    await runStore.ensureWritable();
     await app.listen({ host: config.host, port: config.port });
     console.log(`we-build-tl-audit API listening on http://${config.host}:${config.port}`);
   } catch (error) {
@@ -108,6 +120,7 @@ declare module "fastify" {
   interface FastifyInstance {
     httpErrors: {
       badRequest(message: string, details?: unknown): Error;
+      notFound(message: string, code: string): Error;
     };
   }
 }

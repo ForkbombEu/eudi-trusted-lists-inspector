@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import {
   assessArtifactContent,
@@ -22,10 +23,11 @@ import {
   renderExportMarkdown,
   toJsonExportDocument,
 } from "../report/exportModel.js";
-import type { ExportFormat, ExportScopeKind, ExportSnapshot } from "../report/exportModel.js";
+import type { ExportCounts, ExportFormat, ExportScopeKind, ExportSnapshot } from "../report/exportModel.js";
 import { renderExportPdf } from "../report/pdfReport.js";
 import { createAuditProvenance, deployedIdentity, loadAppliedStandardsProvenance } from "../provenance.js";
 import type { BuildInfo } from "../provenance.js";
+import type { RunRequest, RunResponse, RunStore, StoredRun } from "../runs/runStore.js";
 import type {
   AptitudeProfileSelection,
   AuditReport,
@@ -49,6 +51,8 @@ import {
   exportReportSchema,
   lotlParseSchema,
   markdownReportSchema,
+  runCreateSchema,
+  runIdSchema,
 } from "./schemas.js";
 
 export interface RouteOptions {
@@ -56,6 +60,11 @@ export interface RouteOptions {
   config: ApiRuntimeConfig;
   /** Test seam for a deterministic assessment clock. */
   now?: () => Date;
+  runStore: RunStore;
+}
+
+interface RunBody extends RunRequest {
+  content?: string;
 }
 
 interface AuditUrlBody {
@@ -406,6 +415,98 @@ export async function registerRoutes(
       markdown: renderMarkdownReport(request.body.report),
     }),
   );
+
+  app.post<{ Body: RunBody }>("/api/v1/runs", { schema: runCreateSchema }, async (request, reply) => {
+    const { content, ...runRequest } = request.body;
+    const run = await saveRun(runRequest, content, options, request.server);
+    reply.status(201).header("location", `/runs/${run.id}`);
+    return { run };
+  });
+
+  app.get<{ Params: { id: string } }>("/api/v1/runs/:id", { schema: runIdSchema }, async (request) => {
+    const run = await options.runStore.get(request.params.id);
+    if (!run) throw runNotFound(request.server);
+    return { run };
+  });
+
+  app.get<{ Params: { id: string } }>("/api/v1/runs/:id/history", { schema: runIdSchema }, async (request) => {
+    const runs = await options.runStore.history(request.params.id);
+    if (!runs) throw runNotFound(request.server);
+    return { runs };
+  });
+
+  app.get<{ Params: { id: string } }>("/api/v1/runs/:id/content", { schema: runIdSchema }, async (request, reply) => {
+    const stored = await options.runStore.content(request.params.id);
+    if (!stored) throw request.server.httpErrors.notFound("This run has no uploaded content.", "run_content_not_found");
+    const fileName = (stored.fileName ?? `${request.params.id}.txt`).replace(/["\\\r\n]/g, "_");
+    reply.header("content-disposition", `attachment; filename="${fileName}"`);
+    reply.type(stored.contentType ?? "text/plain; charset=utf-8");
+    return reply.send(stored.content);
+  });
+
+  app.post<{ Params: { id: string } }>("/api/v1/runs/:id/rerun", { schema: runIdSchema }, async (request, reply) => {
+    const input = await options.runStore.rerunInput(request.params.id);
+    if (!input) throw runNotFound(request.server);
+    const run = await saveRun(input.request, input.content, options, request.server);
+    reply.status(201).header("location", `/runs/${run.id}`);
+    return { run };
+  });
+}
+
+function runNotFound(app: FastifyInstance): Error {
+  return app.httpErrors.notFound("No saved run has this ID.", "run_not_found");
+}
+
+/** Run the requested audit and save it with its summary, so it can be linked and compared. */
+async function saveRun(
+  request: RunRequest,
+  content: string | undefined,
+  routeOptions: RouteOptions,
+  app: FastifyInstance,
+): Promise<StoredRun> {
+  if (request.url !== undefined && !isUrl(request.url)) {
+    throw app.httpErrors.badRequest("Invalid URL.", { code: "invalid_url" });
+  }
+  const createdAt = (routeOptions.now?.() ?? new Date()).toISOString();
+  const uploadSha256 = content === undefined ? undefined : createHash("sha256").update(content, "utf8").digest("hex");
+  let response: RunResponse;
+  let fetchedSha256: string | undefined;
+  let counts: ExportCounts;
+  if (request.target === "lotl") {
+    const audited = await auditLotl(
+      { url: request.url, content, options: request.options, profile: request.profile },
+      routeOptions,
+      app,
+    );
+    response = { report: audited.json, markdown: audited.markdown };
+    fetchedSha256 = audited.json.input.sha256;
+    counts = buildExportModel({ report: audited.json }, { kind: "full" }).counts;
+  } else {
+    const artifactOptions = defaultArtifactOptions(request.options, routeOptions.config.auditDefaults);
+    const assessed =
+      request.url !== undefined
+        ? await assessArtifactUrl({ url: request.url, ...artifactOptions, profile: request.profile })
+        : await assessArtifactContent({
+            content: content ?? "",
+            source: request.fileName ?? "browser-paste",
+            contentType: request.contentType,
+            ...artifactOptions,
+            profile: request.profile,
+          });
+    const result = await withAssessmentProvenance(assessed, routeOptions, createdAt);
+    response = { result };
+    fetchedSha256 = result.fetch.sha256;
+    counts = buildExportModel({ result }, { kind: "artifact" }).counts;
+  }
+  return routeOptions.runStore.save({
+    createdAt,
+    request,
+    response,
+    content,
+    contentSha256: uploadSha256 ?? fetchedSha256,
+    tool: { version: routeOptions.build.version, revision: routeOptions.build.revision },
+    counts: { total: counts.total, byStatus: counts.byStatus, unresolved: counts.unresolved },
+  });
 }
 
 async function auditLotl(

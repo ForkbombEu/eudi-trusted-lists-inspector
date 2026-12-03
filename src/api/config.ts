@@ -2,6 +2,10 @@ export interface ApiRuntimeConfig {
   host: string;
   port: number;
   publicBaseUrl?: string;
+  /** Directory holding saved audit runs; mount it on persistent storage in production. */
+  dataDir: string;
+  /** Largest run (report JSON plus upload, in bytes) the run store accepts. */
+  runMaxBytes: number;
   corsOrigin: boolean | string | RegExp | Array<string | RegExp>;
   auditDefaults: {
     concurrency: number;
@@ -17,6 +21,8 @@ export function loadApiConfig(env: NodeJS.ProcessEnv = process.env): ApiRuntimeC
     host: nonEmpty(env.HOST) ?? "127.0.0.1",
     port: integerEnv(env.PORT, 3000),
     publicBaseUrl: stripTrailingSlash(nonEmpty(env.PUBLIC_BASE_URL)),
+    dataDir: nonEmpty(env.DATA_DIR) ?? "data",
+    runMaxBytes: integerEnv(env.RUN_MAX_BYTES, 64 * 1024 * 1024),
     corsOrigin: corsOriginEnv(env.CORS_ORIGIN),
     auditDefaults: {
       concurrency: integerEnv(env.AUDIT_CONCURRENCY, 4),

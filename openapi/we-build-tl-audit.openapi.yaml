@@ -9,7 +9,7 @@ paths:
   /:
     get:
       summary: Browser audit interface
-      description: Dependency-free browser interface for LoTL and single-artifact assessment. It calls the documented assessment endpoints and does not persist uploaded files.
+      description: Dependency-free browser interface for LoTL and single-artifact assessment. Each audit it starts is saved through POST /api/v1/runs and opens its shareable /runs/{id} page.
       responses:
         '200':
           description: HTML audit interface.
@@ -507,7 +507,105 @@ paths:
                   markdown: { type: string }
         '400': { $ref: '#/components/responses/BadRequest' }
         '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/runs:
+    post:
+      summary: Run an audit and save it as a shareable run
+      description: >-
+        Runs a LoTL audit or a single-artifact assessment from a URL or from uploaded content and
+        saves the request, the complete response, the uploaded content (if any) and a status
+        summary under an unguessable run ID. Saved runs are kept in DATA_DIR and survive
+        redeployments; there is no public list of runs. The other audit endpoints stay stateless.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RunRequest' }
+      responses:
+        '201':
+          description: The audit ran and was saved; Location names its /runs/{id} page.
+          headers:
+            Location: { schema: { type: string }, description: Path of the run page. }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RunResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '413': { $ref: '#/components/responses/RunTooLarge' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/runs/{id}:
+    get:
+      summary: Get a saved run with its complete audit response
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+      responses:
+        '200':
+          description: The saved run.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RunResponse' }
+        '404': { $ref: '#/components/responses/RunNotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/runs/{id}/history:
+    get:
+      summary: List the runs of the same source, newest first
+      description: Runs share a history when they audited the same URL or content with the same SHA-256, so an upload and a URL run of identical bytes appear together. The requested run is included.
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+      responses:
+        '200':
+          description: Summaries of the runs sharing this run's URL or content SHA-256.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [runs]
+                properties:
+                  runs:
+                    type: array
+                    items: { $ref: '#/components/schemas/RunSummary' }
+        '404': { $ref: '#/components/responses/RunNotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/runs/{id}/content:
+    get:
+      summary: Download the uploaded content of a run
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+      responses:
+        '200':
+          description: The uploaded document as an attachment, with its original file name and content type.
+          content:
+            '*/*':
+              schema: { type: string }
+        '404':
+          description: No run has this ID, or the run audited a URL and has no uploaded content (run_content_not_found).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiErrorResponse' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/runs/{id}/rerun:
+    post:
+      summary: Run the same audit again as a new run
+      description: Repeats the saved request (URL or stored upload, options and profile) with the current build and saves the result as a new run in the same history.
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+      responses:
+        '201':
+          description: The audit ran again and was saved as a new run.
+          headers:
+            Location: { schema: { type: string }, description: Path of the new run page. }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RunResponse' }
+        '404': { $ref: '#/components/responses/RunNotFound' }
+        '413': { $ref: '#/components/responses/RunTooLarge' }
+        '500': { $ref: '#/components/responses/InternalError' }
 components:
+  parameters:
+    RunId:
+      name: id
+      in: path
+      required: true
+      description: The 22-character run ID from the run's link.
+      schema: { type: string, minLength: 1, maxLength: 64 }
   responses:
     BadRequest:
       description: Invalid request.
@@ -523,6 +621,18 @@ components:
                   message: Invalid request body.
     InternalError:
       description: Unexpected internal error.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiErrorResponse'
+    RunNotFound:
+      description: No saved run has this ID (run_not_found).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiErrorResponse'
+    RunTooLarge:
+      description: The report plus upload exceed RUN_MAX_BYTES (run_too_large); nothing is saved.
       content:
         application/json:
           schema:
@@ -1046,7 +1156,7 @@ components:
           properties:
             code:
               type: string
-              enum: [invalid_request, invalid_lotl, invalid_lotl_json, invalid_lotl_xml, invalid_url, assessment_failed, internal_error]
+              enum: [invalid_request, invalid_lotl, invalid_lotl_json, invalid_lotl_xml, invalid_url, assessment_failed, internal_error, run_not_found, run_content_not_found, run_too_large]
             message: { type: string }
             details: true
     AuditResponse:
@@ -1057,6 +1167,78 @@ components:
           $ref: '#/components/schemas/AuditReport'
         markdown:
           type: string
+    RunRequest:
+      type: object
+      required: [target]
+      additionalProperties: false
+      oneOf:
+        - required: [url]
+        - required: [content]
+      properties:
+        target: { type: string, enum: [lotl, artifact], description: Audit a LoTL and its pointers, or assess one TrustedList document. }
+        url: { type: string, format: uri }
+        content: { type: string, minLength: 1, description: Uploaded or pasted document; it is stored with the run so the run can be downloaded and run again. }
+        fileName: { type: string, minLength: 1, maxLength: 255 }
+        contentType: { type: string, minLength: 1, maxLength: 255 }
+        options: { $ref: '#/components/schemas/AuditOptions' }
+        profile: { $ref: '#/components/schemas/AptitudeProfileSelection' }
+    RunSummary:
+      type: object
+      required: [id, createdAt, target, source, tool, counts]
+      properties:
+        id: { type: string }
+        createdAt: { type: string, format: date-time }
+        target: { type: string, enum: [lotl, artifact] }
+        source:
+          oneOf:
+            - type: object
+              required: [kind, url]
+              properties:
+                kind: { const: url }
+                url: { type: string, format: uri }
+            - type: object
+              required: [kind]
+              properties:
+                kind: { const: content }
+                fileName: { type: string }
+                contentType: { type: string }
+        contentSha256: { type: string, description: SHA-256 of the audited bytes, the fetched document for a URL run. }
+        contentBytes: { type: integer, description: Size of the stored upload. }
+        tool:
+          type: object
+          required: [version, revision]
+          properties:
+            version: { type: string }
+            revision: { type: [string, 'null'] }
+        counts:
+          type: object
+          required: [total, byStatus, unresolved]
+          properties:
+            total: { type: integer }
+            byStatus: { type: object, additionalProperties: { type: integer } }
+            unresolved: { type: integer }
+    RunResponse:
+      type: object
+      required: [run]
+      properties:
+        run:
+          allOf:
+            - $ref: '#/components/schemas/RunSummary'
+            - type: object
+              required: [formatVersion, request, response]
+              properties:
+                formatVersion: { type: integer, const: 1 }
+                request:
+                  type: object
+                  description: The saved RunRequest without its content.
+                  additionalProperties: true
+                response:
+                  oneOf:
+                    - $ref: '#/components/schemas/AuditResponse'
+                    - type: object
+                      required: [result]
+                      properties:
+                        result: { $ref: '#/components/schemas/TrustedListAuditResult' }
     AuditReport:
       type: object
       required: [schemaVersion, tool, generatedAt, provenance, input, lotl, weBuildProfile, fixtureReadiness, fcafTrustedAuthorities, negativeFixtureDescriptors, summary, results]

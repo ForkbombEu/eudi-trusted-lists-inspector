@@ -799,6 +799,33 @@ export const markdownReportSchema: FastifySchema = {
   },
 };
 
+export const runCreateSchema: FastifySchema = {
+  body: {
+    type: "object",
+    required: ["target"],
+    additionalProperties: false,
+    oneOf: [{ required: ["url"] }, { required: ["content"] }],
+    properties: {
+      target: { type: "string", enum: ["lotl", "artifact"] },
+      url: { type: "string", format: "uri" },
+      content: { type: "string", minLength: 1 },
+      fileName: { type: "string", minLength: 1, maxLength: 255 },
+      contentType: { type: "string", minLength: 1, maxLength: 255 },
+      options: auditOptions,
+      profile: aptitudeProfileSelection,
+    },
+  },
+};
+
+export const runIdSchema: FastifySchema = {
+  params: {
+    type: "object",
+    required: ["id"],
+    additionalProperties: false,
+    properties: { id: { type: "string", minLength: 1, maxLength: 64 } },
+  },
+};
+
 export function defaultAuditOptions(input: Partial<AuditOptionDefaults> | undefined, defaults: AuditOptionDefaults): AuditOptionDefaults {
   return {
     concurrency: input?.concurrency ?? defaults.concurrency,

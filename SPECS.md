@@ -24,10 +24,15 @@ The source tree is organized around:
 - `src/eudi/` for EUDI roles, Access CA/RPAC chains, and fixture readiness;
 - `src/fcaf/` for FCAF `trusted_authorities` fixture readiness;
 - `src/profiles/` for WE BUILD and TS 119 612 reference profiles;
-- `src/report/` for JSON and Markdown rendering, including `findingPresentation.ts` (the single status-label, definition, filter, explanation and separate-result-axis model embedded in the browser script and reused by Markdown/PDF) and `exportModel.ts` / `pdfReport.ts` (the shared export view model and server-side PDF renderer); and
+- `src/report/` for JSON and Markdown rendering, including `findingPresentation.ts` (the single status-label, definition, filter, explanation and separate-result-axis model embedded in the browser script and reused by Markdown/PDF) and `exportModel.ts` / `pdfReport.ts` (the shared export view model and server-side PDF renderer);
+- `src/runs/` for the saved, shareable audit runs; and
 - `src/api/` for the Fastify server, routes, schemas, OpenAPI, docs UI, and API assets.
 
 The canonical output is an assessment result comprising a machine-readable JSON report, a human-readable Markdown report, optional fetched evidence artifacts, and optional API/OpenAPI responses.
+
+## Saved runs
+
+`POST /api/v1/runs` runs a LoTL or single-artifact audit from a URL or uploaded content and saves it; the stateless audit endpoints are unchanged. `src/runs/runStore.ts` keeps runs on the file system under `DATA_DIR`, with no database and no new dependency: `runs/<id>/report.json.gz` (the complete audit response), `content.gz` (the upload, so it can be downloaded and run again) and `run.json` (format version, request, summary and source keys), written last through a rename so a half-written run is never served. `sources/<sha256 of key>.jsonl` appends one summary line per run for each source key, `url:<url>` and `sha256:<content hash>`, so a URL run and an upload of the same bytes share one history. Run IDs are 128 random bits in base64url and are validated before any path is built; there is no endpoint listing runs. Runs are never deleted; `RUN_MAX_BYTES` rejects an oversized run with `413 run_too_large` before anything is written, and the server refuses to start when `DATA_DIR` is not writable. `RUN_FORMAT_VERSION` changes only together with a migration, so links keep working across deployments.
 
 ## Reports and exports
 

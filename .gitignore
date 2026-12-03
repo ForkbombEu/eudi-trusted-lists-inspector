@@ -1,6 +1,7 @@
 node_modules/
 dist/
 coverage/
+data/
 audit-output/
 tl-audit-output/
 .worktrees/

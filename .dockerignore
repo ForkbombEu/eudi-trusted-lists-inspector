@@ -4,6 +4,7 @@
 node_modules
 dist
 coverage
+data
 artifacts
 audit-output
 tl-audit-output
