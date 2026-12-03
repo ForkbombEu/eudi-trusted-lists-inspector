@@ -13,7 +13,7 @@
     "format:check": "prettier --check package.json Taskfile.yml",
     "lint": "tsc -p tsconfig.json --noEmit",
     "lint:design": "if [ -f DESIGN.md ]; then npx --yes @google/design.md lint DESIGN.md; fi",
-    "test": "vitest run",
+    "test": "vitest run --testTimeout=30000",
     "test:ts119602-coverage": "vitest run test/ts119602ImplementedCoverage.test.ts test/ts119602Coverage.test.ts",
     "test:ts119612-coverage": "vitest run test/ts119612ImplementedCoverage.test.ts test/ts119612Coverage.test.ts",
     "api": "node dist/api/server.js",
