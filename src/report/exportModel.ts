@@ -632,7 +632,11 @@ function fileStemFor(
   if (result && identitySlug === "inspection") identitySlug = slug(result.id) || "inspection";
   const resultPart = result ? `-${slug(result.id).slice(0, 24)}` : "";
   const timeSlug = assessmentTime === "not recorded" ? "time-not-recorded" : slug(assessmentTime.replace(/\.\d+Z$/, "Z")) || "time-not-recorded";
-  return clip(`we-build-tl-audit_${scopePart}_${identitySlug}${resultPart}_${timeSlug}`, 110);
+  const prefix = `we-build-tl-audit_${scopePart}_`;
+  const suffix = `${resultPart}_${timeSlug}`;
+  // Only the list identity is shortened, so scope, result and inspection time always survive the 110-character limit.
+  const identityPart = identitySlug.slice(0, Math.max(1, 110 - prefix.length - suffix.length)).replace(/-+$/, "");
+  return `${prefix}${identityPart}${suffix}`;
 }
 
 function slug(value: string): string {
@@ -643,10 +647,6 @@ function slug(value: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 64);
-}
-
-function clip(value: string, length: number): string {
-  return value.length <= length ? value : value.slice(0, length).replace(/-+$/, "");
 }
 
 function evidenceText(evidence: unknown): string {

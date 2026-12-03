@@ -177,6 +177,11 @@ describe("shared export view model", () => {
     expect(name).toMatch(/^we-build-tl-audit_list-child_[a-z0-9-]+_2026-12-02t12-00-00z\.md$/);
     expect(name).not.toMatch(/[^a-z0-9._-]/);
     expect(exportFileName(child, "json")).toBe(name.replace(/\.md$/, ".json"));
+
+    report.results[0].declared.schemeOperatorName = "Bundesnetzagentur fuer Elektrizitaet, Gas, Telekommunikation, Post und Eisenbahnen";
+    const long = buildExportModel({ report }, { kind: "list", resultId: report.results[0].id });
+    expect(long.fileStem.length).toBeLessThanOrEqual(110);
+    expect(long.fileStem).toMatch(/^we-build-tl-audit_list-child_bundesnetzagentur-[a-z0-9-]+_2026-12-02t12-00-00z$/);
   });
 
   it("rejects missing or mismatched scopes explicitly", async () => {
