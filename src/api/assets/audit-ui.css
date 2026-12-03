@@ -331,28 +331,92 @@ main {
   justify-content: flex-end;
 }
 
+/* "Download analysis PDF" closes the "Assessment result" title row. */
 .result-export-actions {
-  margin: var(--space-3) 0 var(--space-2);
+  margin: 0;
 }
 
+/* An export's progress or result line sits under its row, right-aligned below
+   the button that started it, and takes no space while empty. */
 .export-status,
 .group-export-status {
-  padding-right: 0;
   font-size: var(--fs-sm);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.export-status:empty,
+.group-export-status:empty {
+  display: none;
+}
+
+.section-intro .export-status {
+  margin: 0;
+  padding-right: 0;
+}
+
+.result-group .group-export-status {
+  margin: var(--space-2) 0 0;
+  padding-right: 0;
 }
 
 .group-export-actions {
   flex: 0 0 auto;
   gap: var(--space-1);
+  margin-left: auto;
 }
 
 .group-export-actions .btn {
   white-space: nowrap;
 }
 
-.group-export-status {
-  flex-basis: 100%;
-  text-align: right;
+/* Each list card has one primary "Download" button that opens a format menu,
+   drawn as a popover and opened with its 200ms slide-up and fade
+   (DESIGN.md §10, §11). */
+.download-menu {
+  position: relative;
+}
+
+.download-menu-icon {
+  display: inline-flex;
+}
+
+.download-menu-icon svg {
+  width: var(--space-4);
+  height: var(--space-4);
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.5;
+}
+
+.download-menu-list {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  right: 0;
+  z-index: 20;
+  display: grid;
+  gap: var(--space-1);
+  min-width: 160px;
+  padding: var(--space-4);
+  background: var(--popover);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
+  transition: opacity 200ms ease-out, transform 200ms ease-out;
+}
+
+@starting-style {
+  .download-menu-list {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.download-menu-item {
+  width: 100%;
+  justify-content: flex-start;
 }
 
 .result-copy-button {
@@ -541,6 +605,14 @@ main {
     padding-right: 0;
   }
 
+  .result-intro-heading {
+    flex-wrap: wrap;
+  }
+
+  .result-export-actions {
+    margin-bottom: 0;
+  }
+
   .result-group-head {
     flex-direction: column;
     align-items: stretch;
@@ -549,10 +621,16 @@ main {
   .group-export-actions {
     justify-content: flex-start;
     flex-wrap: wrap;
+    margin-left: 0;
   }
 
   .group-export-status {
     text-align: left;
+  }
+
+  .download-menu-list {
+    right: auto;
+    left: 0;
   }
 
   .audit-or {

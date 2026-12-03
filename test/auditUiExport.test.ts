@@ -18,10 +18,20 @@ function groupFor(harness: AuditHarness, text: string): TestNode {
   return group;
 }
 
-function exportButton(group: TestNode, label: string): TestNode {
-  const button = findAll(group, (node) => node.tagName === "BUTTON" && node.textContent === label)[0];
-  if (!button) throw new Error(`no export button ${label}`);
-  return button;
+function downloadTrigger(group: TestNode): TestNode {
+  const triggers = findByClass(group, "download-menu-trigger");
+  if (triggers.length !== 1) throw new Error(`expected one Download button, found ${triggers.length}`);
+  return triggers[0];
+}
+
+/** Opens the card's Download menu and chooses one format, as a user would. */
+async function chooseExport(group: TestNode, label: string): Promise<TestNode> {
+  const trigger = downloadTrigger(group);
+  await trigger.click();
+  const item = findAll(group, (node) => node.getAttribute("role") === "menuitem" && node.textContent === label)[0];
+  if (!item) throw new Error(`no export format ${label}`);
+  await item.click();
+  return trigger;
 }
 
 function exportQuery(url: string): URLSearchParams {
@@ -29,7 +39,7 @@ function exportQuery(url: string): URLSearchParams {
 }
 
 describe("audit UI exports", () => {
-  it("offers global PDF and per-list JSON, Markdown and PDF from collapsed cards", async () => {
+  it("offers global PDF and one per-list Download menu for JSON, Markdown and PDF from collapsed cards", async () => {
     const report = await exportReport({ includeFailedFetch: true });
     const harness = new AuditHarness(auditUiScript);
     await harness.audit(report);
@@ -48,8 +58,21 @@ describe("audit UI exports", () => {
     const body = findByClass(childGroup, "result-group-body")[0];
     expect(body.hidden).toBe(true);
     const childId = report.results[0].id;
-    for (const [label, format] of [["Download JSON", "json"], ["Download Markdown", "markdown"], ["Download PDF", "pdf"]]) {
-      await exportButton(childGroup, label).click();
+    const trigger = downloadTrigger(childGroup);
+    const menu = findByClass(childGroup, "download-menu-list")[0];
+    expect(elementText(trigger).trim()).toBe("Download");
+    expect(trigger.className).toContain("btn-primary");
+    expect(menu.hidden).toBe(true);
+    await trigger.click();
+    expect(menu.hidden).toBe(false);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(menu.children.map((item) => item.textContent)).toEqual(["JSON", "Markdown", "PDF"]);
+    await trigger.click();
+    expect(menu.hidden).toBe(true);
+    for (const label of ["JSON", "Markdown", "PDF"]) {
+      await chooseExport(childGroup, label);
+      expect(menu.hidden).toBe(true);
+      expect(trigger.getAttribute("aria-expanded")).toBe("false");
       await harness.flush();
     }
     expect(harness.exportRequests).toHaveLength(4);
@@ -71,7 +94,7 @@ describe("audit UI exports", () => {
     const indexToggle = findByClass(indexGroup, "result-group-toggle")[0];
     const indexChildren = indexGroup.children[0].children;
     expect(indexChildren.indexOf(indexActions)).toBeLessThan(indexChildren.indexOf(indexToggle));
-    await exportButton(indexGroup, "Download JSON").click();
+    await chooseExport(indexGroup, "JSON");
     await harness.flush();
     expect(exportQuery(harness.exportRequests.at(-1)!.url).get("resultId")).toBe(report.lotlAssessment!.id);
   });
@@ -84,7 +107,7 @@ describe("audit UI exports", () => {
     await failFilter.click();
     await harness.flush();
     const childGroup = groupFor(harness, report.results[0].source);
-    await exportButton(childGroup, "Download Markdown").click();
+    await chooseExport(childGroup, "Markdown");
     await harness.flush();
     const request = harness.exportRequests.at(-1)!;
     expect(exportQuery(request.url).get("resultId")).toBe(report.results[0].id);
@@ -98,7 +121,7 @@ describe("audit UI exports", () => {
     const axisGroup = groupFor(harness, "APTITUDE PR #135 pilot profile — separate result axis");
     expect(elementText(axisGroup)).toContain("not an official EU qualification");
     expect(elementText(axisGroup)).toContain("Unsigned OJA discovery assumption");
-    expect(findAll(axisGroup, (node) => node.textContent === "Download JSON")).toHaveLength(0);
+    expect(findByClass(axisGroup, "download-menu")).toHaveLength(0);
     expect(elementText(harness.el("summary"))).toContain("excluded from this strict ETSI summary");
     const trustGroup = groupFor(harness, "APTITUDE scoped trust context — separate result axis");
     expect(elementText(trustGroup)).toContain("OJA authenticated false");
@@ -111,7 +134,7 @@ describe("audit UI exports", () => {
     const runtimeGroup = groupFor(harness, "APTITUDE runtime freshness and rollback — separate result axis");
     expect(elementText(runtimeGroup)).toContain("Authentication preserved: EUTL_VERIFICATION_PASSED");
     expect(elementText(runtimeGroup)).toContain("caller_supplied");
-    expect(findAll(trustGroup, (node) => node.textContent === "Download JSON")).toHaveLength(0);
+    expect(findByClass(trustGroup, "download-menu")).toHaveLength(0);
     const strictSummary = findAll(harness.el("summary"), (node) => node.getAttribute("data-status") === "__unresolved")[0];
     expect(strictSummary).toBeDefined();
   });
@@ -131,7 +154,7 @@ describe("audit UI exports", () => {
     expect(JSON.parse(harness.exportRequests[0].body)).toEqual(report.results[0]);
 
     const group = groupFor(harness, report.results[0].source);
-    await exportButton(group, "Download JSON").click();
+    await chooseExport(group, "JSON");
     await harness.flush();
     expect(exportQuery(harness.exportRequests[1].url).get("scope")).toBe("artifact");
   });
@@ -143,8 +166,7 @@ describe("audit UI exports", () => {
     });
     await harness.audit(report);
     const group = groupFor(harness, report.results[0].source);
-    const button = exportButton(group, "Download PDF");
-    await button.click();
+    const button = await chooseExport(group, "PDF");
     await harness.flush();
     expect(button.disabled).toBe(false);
     expect(elementText(group)).toContain("The PDF export failed: The scope is too large.");

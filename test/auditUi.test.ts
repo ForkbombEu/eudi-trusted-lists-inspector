@@ -110,15 +110,54 @@ describe("audit UI status model", () => {
     expect(notChecked.getAttribute("aria-pressed")).toBe("false");
     for (const section of sections) expect(findByClass(section, "result-group-body")[0].hidden).toBe(true);
     expect(rowsWithStatus(harness, "pass").every((row) => row.hidden === false)).toBe(true);
+  });
 
-    const groupFailChip = findAll(sections[0], (node) => node.className.includes("outcome-chip") && node.getAttribute("data-status") === "fail")[0];
-    await groupFailChip.click();
-    expect(findByClass(sections[0], "result-group-body")[0].hidden).toBe(false);
-    expect(rowsWithStatus(harness, "fail").every((row) => row.hidden === false)).toBe(true);
-    expect(rowsWithStatus(harness, "pass").every((row) => row.hidden === true)).toBe(true);
-    expect(groupFailChip.getAttribute("aria-pressed")).toBe("true");
-    await groupFailChip.click();
-    expect(rowsWithStatus(harness, "pass").every((row) => row.hidden === false)).toBe(true);
+  it("filters and opens only the group whose pill was pressed", async () => {
+    const groupA: CheckResult[] = [
+      { id: "a.pass.1", category: "profile", status: "pass", severity: "info", message: "pass a1" },
+      { id: "a.fail.1", category: "structure", status: "fail", severity: "error", message: "fail a1" },
+      { id: "a.not_checked.1", category: "signature", status: "not_checked", severity: "info", message: "missing a1" },
+    ];
+    const groupB: CheckResult[] = [
+      { id: "b.not_checked.1", category: "signature", status: "not_checked", severity: "info", message: "missing b1" },
+      { id: "b.pass.1", category: "profile", status: "pass", severity: "info", message: "pass b1" },
+    ];
+    const harness = new AuditHarness(auditUiScript, { fakeImport: fakeShikiImport });
+    await harness.audit(reportWithGroups([{ checks: groupA }, { checks: groupB }]));
+    const [sectionA, sectionB] = groups(harness);
+    const body = (section: TestNode) => findByClass(section, "result-group-body")[0];
+    const chip = (section: TestNode, status: string) =>
+      findAll(section, (node) => node.className.includes("outcome-chip") && node.getAttribute("data-status") === status)[0];
+    const rowStatuses = (section: TestNode) =>
+      findAll(section, (node) => node.tagName === "TR" && node.getAttribute("data-status") !== null).map((row) => row.getAttribute("data-status"));
+
+    await chip(sectionA, "not_checked").click();
+    expect(body(sectionA).hidden).toBe(false);
+    expect(rowStatuses(sectionA)).toEqual(["not_checked"]);
+    expect(chip(sectionA, "not_checked").getAttribute("aria-pressed")).toBe("true");
+    expect(sectionB.hidden).toBe(false);
+    expect(body(sectionB).hidden).toBe(true);
+    expect(rowStatuses(sectionB)).toEqual([]);
+    expect(chip(sectionB, "not_checked").getAttribute("aria-pressed")).toBe("false");
+    expect(summaryFilter(harness, "not_checked").getAttribute("aria-pressed")).toBe("false");
+
+    await chip(sectionA, "fail").click();
+    expect(rowStatuses(sectionA)).toEqual(["fail"]);
+    expect(chip(sectionA, "not_checked").getAttribute("aria-pressed")).toBe("false");
+    expect(chip(sectionA, "fail").getAttribute("aria-pressed")).toBe("true");
+
+    await chip(sectionA, "fail").click();
+    expect(chip(sectionA, "fail").getAttribute("aria-pressed")).toBe("false");
+    expect(body(sectionA).hidden).toBe(true);
+    expect(rowStatuses(sectionA)).toEqual(["pass", "fail", "not_checked"]);
+
+    await findByClass(sectionB, "result-group-toggle")[0].click();
+    await chip(sectionB, "pass").click();
+    expect(rowStatuses(sectionB)).toEqual(["pass"]);
+    await chip(sectionB, "pass").click();
+    expect(body(sectionB).hidden).toBe(false);
+    expect(rowStatuses(sectionB)).toEqual(["not_checked", "pass"]);
+    expect(body(sectionA).hidden).toBe(true);
   });
 
   it("explains non-final results in the rows, including overlap, coverage and unimplemented rules", async () => {

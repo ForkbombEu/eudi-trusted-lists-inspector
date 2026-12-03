@@ -68,6 +68,8 @@ export interface HarnessOptions {
 
 export class AuditHarness {
   readonly nodes = new Map<string, TestNode>();
+  /** Receives the listeners the script registers on `document`. */
+  readonly documentNode = new TestNode("#document");
   readonly importCalls: string[] = [];
   clipboardText: string | null = null;
   clipboardFails = false;
@@ -87,6 +89,7 @@ export class AuditHarness {
       body: new TestNode("body"),
       getElementById: (id: string) => this.el(id),
       querySelectorAll: () => [],
+      addEventListener: (type: string, listener: Listener) => this.documentNode.addEventListener(type, listener),
       createElement: (tag: string) => this.createElement(tag),
     };
     const fetchImpl = async (input: string, init?: { body?: unknown }) => {

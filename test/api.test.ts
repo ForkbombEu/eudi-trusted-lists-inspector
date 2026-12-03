@@ -1233,6 +1233,7 @@ async function renderLotlFindingGroups(script: string, report: AuditReport, mark
     getElementById: element,
     querySelectorAll: () => [],
     createElement: () => new TestElement(),
+    addEventListener: () => {},
   };
   element("lotl-url").value = "https://example.test/lotl.json";
   element("timeout-ms").value = "1000";

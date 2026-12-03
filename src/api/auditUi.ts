@@ -128,7 +128,13 @@ export function renderAuditUiHtml(version: string): string {
       <section id="result" class="page-section" aria-labelledby="result-title" aria-live="polite" hidden>
         <div class="container">
           <header class="section-intro">
-            <div class="section-intro-heading"><h2 class="section-intro-title" id="result-title">Assessment result</h2></div>
+            <div class="section-intro-heading result-intro-heading">
+              <h2 class="section-intro-title" id="result-title">Assessment result</h2>
+              <div class="result-actions result-export-actions" id="export-actions" hidden>
+                <button class="btn btn-md btn-outline" id="download-analysis-pdf" type="button">Download analysis PDF</button>
+              </div>
+            </div>
+            <p class="result-view-status export-status" id="export-status" role="status" aria-live="polite"></p>
             <div class="section-intro-description"><p>Findings are grouped by assessed list; every check keeps its machine status and, for non-final results, an explanation of what is missing and whose action is needed.</p></div>
           </header>
           <div id="summary" class="metric-grid"></div>
@@ -137,10 +143,6 @@ export function renderAuditUiHtml(version: string): string {
             <button class="tab-btn" id="findings-tab" type="button" role="tab" aria-selected="true" aria-controls="findings-result">Findings</button>
             <button class="tab-btn" id="json-tab" type="button" role="tab" aria-selected="false" aria-controls="json-panel" tabindex="-1">JSON</button>
             <button class="tab-btn" id="markdown-tab" type="button" role="tab" aria-selected="false" aria-controls="markdown-result" tabindex="-1">Markdown</button>
-          </div>
-          <div class="result-actions result-export-actions" id="export-actions" hidden>
-            <button class="btn btn-sm btn-outline" id="download-analysis-pdf" type="button">Download analysis PDF</button>
-            <span class="result-view-status export-status" id="export-status" role="status" aria-live="polite"></span>
           </div>
           <div id="findings-result" class="result-groups" role="tabpanel" aria-labelledby="findings-tab"></div>
           <div class="result-output" id="json-panel" role="tabpanel" aria-labelledby="json-tab" hidden>
@@ -184,6 +186,9 @@ export const auditUiScript = `
   let jsonCache = null, markdownCache = "", jsonViewGeneration = -1, markdownViewGeneration = -1, jsonPreparing = false;
   const objectUrls = new Set();
   const previewLimit = 300000, rowsPerPage = 100;
+  const downloadIcon = '<svg viewBox="0 0 24 24"><path d="M12 15V3" /><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /></svg>';
+  const exportFormats = [["json", "JSON"], ["markdown", "Markdown"], ["pdf", "PDF"]];
+  let openMenu = null;
   ${findingPresentationRuntime}
   const fileName = (input, output) => input.addEventListener("change", () => { $(output).textContent = input.files[0] ? input.files[0].name : "No file selected"; });
   fileName($("lotl-file"), "lotl-file-name"); fileName($("artifact-file"), "artifact-file-name");
@@ -288,8 +293,8 @@ export const auditUiScript = `
   function checkTitle(item) { return short(categoryTitles[item.category] || (item.category ? humanize(item.category) + " checks" : "Assessment check"), 50); }
 
   function statusChip(info, count) { return count + " " + info.plural.toLowerCase(); }
-  function outcomeChips(checks) {
-    const summary = findingPresentation.summarize(checks), row = cell("div", "result-outcome");
+  function outcomeChips(view) {
+    const summary = findingPresentation.summarize(view.checks), row = cell("div", "result-outcome");
     for (const info of summary.statuses) {
       const count = summary.byStatus[info.status];
       if (!count) continue;
@@ -297,9 +302,19 @@ export const auditUiScript = `
       button.type = "button";
       button.setAttribute("data-status", info.status);
       button.setAttribute("aria-pressed", "false");
-      button.setAttribute("aria-label", statusChip(info, count) + " checks; filter findings to this status");
-      button.addEventListener("click", () => setStatusFilter(filterStatus === info.status ? null : info.status));
-      filterControls.push(button);
+      button.setAttribute("aria-label", statusChip(info, count) + " checks; show only these checks in this group");
+      button.addEventListener("click", () => {
+        if (view.filter === info.status) {
+          view.setFilter(null);
+          if (view.chipOpened) view.setExpanded(false);
+          view.chipOpened = false;
+          return;
+        }
+        if (!view.filter) view.chipOpened = !view.expanded;
+        view.setFilter(info.status);
+        view.setExpanded(true);
+      });
+      view.chips.push(button);
       row.append(button);
     }
     return row;
@@ -401,29 +416,59 @@ export const auditUiScript = `
     draw();
     return { wrap: container, setFilter: (value) => { filter = value; limit = rowsPerPage; draw(); } };
   }
+  function closeMenu(focusTrigger) {
+    if (!openMenu) return;
+    const menu = openMenu;
+    openMenu = null;
+    menu.list.hidden = true;
+    menu.trigger.setAttribute("aria-expanded", "false");
+    if (focusTrigger) menu.trigger.focus();
+  }
+  document.addEventListener("click", (event) => { if (openMenu && !openMenu.wrap.contains(event.target)) closeMenu(false); });
+  function downloadMenu(group, index, statusLine) {
+    const wrap = cell("div", "download-menu"), trigger = cell("button", "btn btn-sm btn-primary download-menu-trigger"), icon = cell("span", "download-menu-icon"), list = cell("div", "download-menu-list"), items = [];
+    const menu = { wrap, trigger, list };
+    icon.setAttribute("aria-hidden", "true"); icon.innerHTML = downloadIcon;
+    trigger.type = "button"; trigger.append(icon, cell("span", "", "Download"));
+    list.id = "result-group-" + index + "-downloads"; list.setAttribute("role", "menu"); list.setAttribute("aria-label", "Download format"); list.hidden = true;
+    trigger.setAttribute("aria-haspopup", "menu"); trigger.setAttribute("aria-expanded", "false"); trigger.setAttribute("aria-controls", list.id);
+    trigger.setAttribute("aria-label", "Download this list: " + group.title);
+    trigger.title = "Download the complete JSON, Markdown or PDF for this scope; it works collapsed, expanded or filtered.";
+    const open = () => { closeMenu(false); openMenu = menu; list.hidden = false; trigger.setAttribute("aria-expanded", "true"); items[0].focus(); };
+    trigger.addEventListener("click", () => { if (openMenu === menu) closeMenu(false); else open(); });
+    trigger.addEventListener("keydown", (event) => { if (event.key === "ArrowDown" && openMenu !== menu) { event.preventDefault(); open(); } });
+    for (const [format, label] of exportFormats) {
+      const item = cell("button", "btn btn-sm btn-ghost download-menu-item", label);
+      item.type = "button"; item.tabIndex = -1; item.setAttribute("role", "menuitem");
+      item.setAttribute("aria-label", "Download " + label + " for this list: " + group.title);
+      item.addEventListener("click", () => { closeMenu(true); downloadExport(format, group.exportScope, statusLine, trigger); });
+      items.push(item);
+    }
+    list.addEventListener("keydown", (event) => {
+      const current = items.indexOf(document.activeElement);
+      const next = { ArrowDown: items[(current + 1) % items.length], ArrowUp: items[(current - 1 + items.length) % items.length], Home: items[0], End: items[items.length - 1] }[event.key];
+      if (next) { event.preventDefault(); next.focus(); }
+      else if (event.key === "Escape") { event.preventDefault(); closeMenu(true); }
+      else if (event.key === "Tab") closeMenu(false);
+    });
+    list.append(...items); wrap.append(trigger, list);
+    return wrap;
+  }
   function renderGroup(group, index, open) {
     const section = cell("section", "result-group"), head = cell("div", "result-group-head"), summary = cell("div", "result-group-summary");
     summary.append(cell("h3", "subsection-heading result-group-title", group.title), cell("p", "group-detail", group.description));
     head.append(summary);
-    if (group.exportScope) {
-      const actions = cell("div", "result-actions group-export-actions"), statusLine = cell("span", "result-view-status group-export-status");
-      statusLine.setAttribute("role", "status"); statusLine.setAttribute("aria-live", "polite");
-      for (const [format, label] of [["json", "JSON"], ["markdown", "Markdown"], ["pdf", "PDF"]]) {
-        const button = cell("button", "btn btn-sm btn-outline", "Download " + label);
-        button.type = "button";
-        button.setAttribute("aria-label", "Download " + label + " for this list: " + group.title);
-        button.title = "Download the complete " + label + " for this scope; it works collapsed, expanded or filtered.";
-        button.addEventListener("click", () => downloadExport(format, group.exportScope, statusLine, button));
-        actions.append(button);
-      }
-      actions.append(statusLine);
-      head.append(actions);
-    }
     section.append(head);
+    if (group.exportScope) {
+      const actions = cell("div", "result-actions group-export-actions"), statusLine = cell("p", "result-view-status group-export-status");
+      statusLine.setAttribute("role", "status"); statusLine.setAttribute("aria-live", "polite");
+      actions.append(downloadMenu(group, index, statusLine));
+      head.append(actions);
+      section.append(statusLine);
+    }
     if (!group.checks.length) { summary.append(cell("p", "group-detail", "No individual findings were returned for this group.")); return { section, checks:[], built:null, expanded:false, priorExpanded:false, setExpanded:()=>{}, setFilter:()=>{} }; }
-    summary.append(outcomeChips(group.checks));
     const body = cell("div", "result-group-body"), toggle = cell("button", "btn btn-outline btn-md result-group-toggle");
-    const view = { section, body, toggle, checks: group.checks, built: null, expanded: open, priorExpanded: open, filter: null, setExpanded: null, setFilter: null };
+    const view = { section, body, toggle, checks: group.checks, chips: [], built: null, expanded: open, priorExpanded: open, chipOpened: false, filter: null, setExpanded: null, setFilter: null };
     const ensureBuilt = () => {
       if (!view.built) { view.built = createCheckTable(view.checks); body.append(view.built.wrap); }
       if (view.filter) view.built.setFilter(view.filter);
@@ -431,7 +476,12 @@ export const auditUiScript = `
     };
     const show = (expanded) => { view.expanded = expanded; body.hidden = !expanded; toggle.setAttribute("aria-expanded", String(expanded)); toggle.textContent = expanded ? "Hide checks" : "Show checks"; if (expanded) ensureBuilt(); };
     view.setExpanded = show;
-    view.setFilter = (filter) => { view.filter = filter; if (view.built) view.built.setFilter(filter); };
+    view.setFilter = (filter) => {
+      view.filter = filter;
+      view.chips.forEach((chip) => chip.setAttribute("aria-pressed", String(chip.getAttribute("data-status") === filter)));
+      if (view.built) view.built.setFilter(filter);
+    };
+    summary.append(outcomeChips(view));
     body.id = "result-group-" + index + "-checks";
     toggle.type = "button"; toggle.setAttribute("aria-controls", body.id); toggle.addEventListener("click", () => show(!view.expanded));
     show(open); head.append(toggle); section.append(body);
@@ -459,7 +509,7 @@ export const auditUiScript = `
       if (wasNull) view.priorExpanded = view.expanded;
       const matching = view.checks.filter((item) => status ? findingPresentation.matches(item, status) : true);
       view.section.hidden = Boolean(status) && matching.length === 0;
-      view.setFilter(status);
+      view.setFilter(status); view.chipOpened = false;
       view.setExpanded(status ? true : view.priorExpanded);
       if (!view.section.hidden) { groupsShown += 1; visible += matching.length; }
     });
@@ -597,7 +647,7 @@ export const auditUiScript = `
   }
   function render(report, markdown, provenance) {
     renderProvenance(provenance);
-    filterStatus = null; filterControls = []; groupViews = [];
+    filterStatus = null; filterControls = []; groupViews = []; closeMenu(false);
     jsonCache = null; markdownCache = markdown || ""; jsonViewGeneration = -1; markdownViewGeneration = -1; jsonPreparing = false;
     latestIsReport = Array.isArray(report.results);
     const groups = groupsFor(report), checks = groups.filter((group) => !group.axis).flatMap(group => group.checks), axisChecks = groups.filter((group) => group.axis).flatMap(group => group.checks), summary = findingPresentation.summarize(checks);
