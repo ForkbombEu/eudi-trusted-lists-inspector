@@ -8,6 +8,7 @@ import {
   type TestNode,
 } from "./auditUiHarness.js";
 import { exportReport } from "./exportFixtures.js";
+import { buildExportModel, renderExportMarkdown } from "../src/report/exportModel.js";
 
 function groupFor(harness: AuditHarness, text: string): TestNode {
   const group = findAll(
@@ -171,5 +172,39 @@ describe("audit UI exports", () => {
     expect(button.disabled).toBe(false);
     expect(elementText(group)).toContain("The PDF export failed: The scope is too large.");
     expect(harness.exportedBlobs).toHaveLength(0);
+  });
+
+  it("counts and lists the same checks on screen and in the full-analysis exports", async () => {
+    const report = await exportReport();
+    report.fixtureReadiness.checks = [
+      { id: "fixture_readiness.source_reachable", category: "fetch", status: "fail", severity: "error", message: "A referenced TrustedList could not be reached." },
+    ];
+    report.fcafTrustedAuthorities.scenarios = [
+      { id: "aki_positive_match_possible", status: "partially_ready", evidence: {}, missingPrerequisites: ["No AKI-bearing certificate."] },
+    ];
+    report.negativeFixtureDescriptors = [{
+      id: "expired_rpac",
+      status: "not_checked",
+      title: "Expired RPAC",
+      sourceArtifacts: [],
+      evidence: {},
+      steps: [],
+      missingPrerequisites: ["No RPAC chain was supplied."],
+    }];
+    const harness = new AuditHarness(auditUiScript);
+    await harness.audit(report);
+    const full = buildExportModel({ report }, { kind: "full" });
+
+    for (const [status, count] of Object.entries(full.counts.byStatus)) {
+      const card = findAll(harness.el("summary"), (node) => node.getAttribute("data-status") === status)[0];
+      expect(findByClass(card, "metric-value")[0]?.textContent, status).toBe(String(count));
+    }
+    const fixtureIds = ["fixture_readiness.source_reachable", "fcaf.aki_positive_match_possible", "negative_fixture.expired_rpac"];
+    const markdown = renderExportMarkdown(full);
+    for (const id of fixtureIds) expect(markdown).toContain(`**${id}**`);
+
+    const perList = buildExportModel({ report }, { kind: "list", resultId: report.results[0].id });
+    expect(perList.fixtureGroups).toEqual([]);
+    expect(renderExportMarkdown(perList)).not.toContain("negative_fixture.expired_rpac");
   });
 });

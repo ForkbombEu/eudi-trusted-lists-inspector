@@ -104,7 +104,9 @@ export interface CheckResult {
     | "xades"
     | "services"
     | "certificates"
-    | "profile";
+    | "profile"
+    | "fcaf"
+    | "negative fixture";
   status: CheckStatus;
   severity: CheckSeverity;
   message: string;

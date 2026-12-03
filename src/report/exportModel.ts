@@ -8,8 +8,8 @@ import type {
   TrustedListAuditResult,
   Ts119602Classification,
 } from "../types.js";
-import { createResultAxisBlocks, findingPresentation } from "./findingPresentation.js";
-import type { FindingExplanation, FindingLike, ResultAxisDetail } from "./findingPresentation.js";
+import { createReportFixtureGroups, createResultAxisBlocks, findingPresentation } from "./findingPresentation.js";
+import type { FindingExplanation, FindingLike, ReportFixtureGroup, ResultAxisDetail } from "./findingPresentation.js";
 
 export const EXPORT_MODEL_VERSION = 1 as const;
 export const INLINE_EVIDENCE_LIMIT = 400;
@@ -78,6 +78,15 @@ export interface ExportAxisBlock {
   status: string;
   details: ResultAxisDetail[];
   limitations: string[];
+  counts: ExportCounts;
+  checks: ExportCheck[];
+}
+
+/** Report-level fixture-readiness, FCAF or negative-scenario group, as shown on screen. */
+export interface ExportFixtureGroup {
+  kind: ReportFixtureGroup["kind"];
+  title: string;
+  description: string;
   counts: ExportCounts;
   checks: ExportCheck[];
 }
@@ -209,6 +218,9 @@ export interface ExportModel {
   };
   parentContext?: ExportParentContext;
   artifacts: ExportArtifact[];
+  /** Full scope only: the report-level groups the screen lists beside the artifacts. */
+  fixtureGroups: ExportFixtureGroup[];
+  /** Every check in scope except the separate result axes, matching the screen totals. */
   counts: ExportCounts;
   axes: ExportAxisSummary[];
   evidenceAppendix: ExportEvidenceEntry[];
@@ -327,7 +339,16 @@ export function buildExportModel(snapshot: ExportSnapshot, scope: ExportScope): 
     const artifact = buildArtifact(result, artifactRole, index + 1, evidenceAppendix, standards);
     return artifact;
   });
-  const checks = artifacts.flatMap((artifact) => artifact.checks.map((entry) => entry.check));
+  const fixtureGroups: ExportFixtureGroup[] = scope.kind === "full" && report
+    ? createReportFixtureGroups()(report).map((group) => ({
+      kind: group.kind,
+      title: group.title,
+      description: group.description,
+      counts: countFindings(group.checks),
+      checks: buildChecksFrom(group.checks, group.kind, evidenceAppendix, "fixture", `report:${group.kind}`, 0),
+    }))
+    : [];
+  const checks = [...artifacts, ...fixtureGroups].flatMap((entry) => entry.checks.map((item) => item.check));
   const counts = countFindings(checks);
 
   const axisMap = new Map<string, ExportAxisSummary>();
@@ -371,6 +392,7 @@ export function buildExportModel(snapshot: ExportSnapshot, scope: ExportScope): 
     input,
     parentContext,
     artifacts,
+    fixtureGroups,
     counts,
     axes: [...axisMap.values()],
     evidenceAppendix,
@@ -473,7 +495,7 @@ function buildChecksFrom(
   checks: CheckResult[],
   artifactHash: string,
   evidenceAppendix: ExportEvidenceEntry[],
-  prefix: "strict" | "axis",
+  prefix: "strict" | "axis" | "fixture",
   artifactId: string,
   artifactIndex: number,
 ): ExportCheck[] {
@@ -483,7 +505,7 @@ function buildChecksFrom(
     if (check.evidence !== undefined) {
       const text = evidenceText(check.evidence);
       if (isBulkyEvidence(text)) {
-        evidenceRef = `EV-${artifactHash}-${prefix === "strict" ? "s" : "a"}-${index + 1}`;
+        evidenceRef = `EV-${artifactHash}-${prefix.charAt(0)}-${index + 1}`;
         evidenceAppendix.push({
           id: evidenceRef,
           artifactId,
@@ -701,12 +723,26 @@ export function renderExportMarkdown(model: ExportModel): string {
   lines.push("");
   renderStandards(lines, model.standards, model.applicationProfiles);
   if (model.parentContext) renderParentContext(lines, model.parentContext);
-  renderCounts(lines, "Status summary (strict ETSI findings)", model.counts);
+  renderCounts(lines, "Status summary (all checks in scope; separate result axes excluded)", model.counts);
   lines.push("");
   lines.push("## Artifacts");
   lines.push("");
   if (model.artifacts.length === 0) lines.push("No artifacts were recorded in this scope.");
   for (const artifact of model.artifacts) renderArtifact(lines, artifact);
+  if (model.fixtureGroups.length > 0) {
+    lines.push("");
+    lines.push("## Fixture readiness and test scenarios");
+    lines.push("");
+    lines.push("_Report-level groups that describe test inputs and scenarios. They are not production trust decisions._");
+    for (const group of model.fixtureGroups) {
+      lines.push("");
+      lines.push(`### ${group.title}`);
+      lines.push("");
+      lines.push(`_${group.description}_`);
+      renderCounts(lines, "Group status counts", group.counts);
+      renderChecks(lines, group.checks);
+    }
+  }
   for (const axis of model.axes) {
     lines.push("");
     lines.push(`## Separate result axis: ${axis.title}`);

@@ -120,10 +120,13 @@ export async function renderExportPdf(model: ExportModel, limits: PdfExportLimit
 }
 
 function assertModelLimits(model: ExportModel, limits: PdfExportLimits): void {
-  const entries = model.artifacts.flatMap((artifact) => [
-    ...artifact.checks,
-    ...artifact.axisBlocks.flatMap((block) => block.checks),
-  ]);
+  const entries = [
+    ...model.artifacts.flatMap((artifact) => [
+      ...artifact.checks,
+      ...artifact.axisBlocks.flatMap((block) => block.checks),
+    ]),
+    ...model.fixtureGroups.flatMap((group) => group.checks),
+  ];
   if (entries.length > limits.maxChecks) {
     throw new ExportError(
       "too_large",
@@ -177,6 +180,18 @@ async function renderDocument(doc: PDFKit.PDFDocument, model: ExportModel, limit
   for (const artifact of model.artifacts) {
     await drawArtifact(context, artifact, model);
     await yieldToEventLoop(context);
+  }
+  if (model.fixtureGroups.length > 0) {
+    writeHeading(context, "Fixture readiness and test scenarios", 1);
+    writeParagraph(context, "Report-level groups that describe test inputs and scenarios. They are not production trust decisions.");
+    for (const group of model.fixtureGroups) {
+      ensureSpace(context, 90);
+      writeHeading(context, group.title, 2);
+      writeParagraph(context, group.description, { color: colors.muted });
+      drawCountsTable(context, group.counts);
+      await drawChecks(context, group.checks, model.evidenceAppendix);
+      await yieldToEventLoop(context);
+    }
   }
 
   await drawEvidenceAppendix(context, model.evidenceAppendix);

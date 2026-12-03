@@ -1,4 +1,4 @@
-import type { CheckResult } from "../types.js";
+import type { AuditReport, CheckResult } from "../types.js";
 
 /**
  * One presentation model for check outcomes. The browser script embeds this
@@ -514,6 +514,81 @@ export function createResultAxisBlocks(): (result: Record<string, unknown>) => R
       blocks.push({ axis: mapping.axis, label: mapping.label, ...built });
     }
     return blocks;
+  };
+}
+
+export interface ReportFixtureGroup {
+  kind: "fixture" | "fcaf" | "negative";
+  title: string;
+  description: string;
+  checks: CheckResult[];
+}
+
+/**
+ * The report-level fixture-readiness, FCAF and negative-scenario groups. The
+ * screen and the full-analysis exports both list and count these checks, so
+ * they come from this one mapping. Self-contained so the browser can embed
+ * the compiled function source; keep it free of imports, template literals
+ * and outer-scope helpers.
+ */
+export function createReportFixtureGroups(): (
+  report: Partial<Pick<AuditReport, "fixtureReadiness" | "fcafTrustedAuthorities" | "negativeFixtureDescriptors">>,
+) => ReportFixtureGroup[] {
+  const statusOf = (status: string): CheckResult["status"] =>
+    status === "ready" ? "pass" : status === "partially_ready" ? "warn" : status === "not_ready" ? "fail" : "not_checked";
+  const severityOf = (status: CheckResult["status"]): CheckResult["severity"] =>
+    status === "fail" ? "error" : status === "pass" ? "info" : "warning";
+  return function reportFixtureGroups(report) {
+    const groups: ReportFixtureGroup[] = [];
+    if (report.fixtureReadiness) {
+      groups.push({
+        kind: "fixture",
+        title: "Fixture readiness",
+        description: "Fixture readiness describes test inputs; it is not a production trust decision.",
+        checks: report.fixtureReadiness.checks || [],
+      });
+    }
+    if (report.fcafTrustedAuthorities) {
+      groups.push({
+        kind: "fcaf",
+        title: "FCAF trusted authorities",
+        description: "These are fixture-readiness results, not verifier trust decisions.",
+        checks: (report.fcafTrustedAuthorities.scenarios || []).map((scenario) => {
+          const status = statusOf(scenario.status);
+          return {
+            id: "fcaf." + scenario.id,
+            category: "fcaf",
+            status,
+            severity: severityOf(status),
+            message: scenario.missingPrerequisites?.length
+              ? scenario.missingPrerequisites.join(" ")
+              : "Scenario is " + scenario.status.replace("_", " ") + ".",
+            evidence: scenario.evidence,
+          };
+        }),
+      });
+    }
+    if (report.negativeFixtureDescriptors) {
+      groups.push({
+        kind: "negative",
+        title: "Negative fixture descriptors",
+        description: "The source TrustedLists are not altered to create these scenarios.",
+        checks: report.negativeFixtureDescriptors.map((descriptor) => {
+          const status = statusOf(descriptor.status);
+          return {
+            id: "negative_fixture." + descriptor.id,
+            category: "negative fixture",
+            status,
+            severity: severityOf(status),
+            message: descriptor.missingPrerequisites?.length
+              ? descriptor.title + ": " + descriptor.missingPrerequisites.join(" ")
+              : descriptor.title + " is ready to model.",
+            evidence: descriptor.evidence,
+          };
+        }),
+      });
+    }
+    return groups;
   };
 }
 

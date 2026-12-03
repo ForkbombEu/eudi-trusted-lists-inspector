@@ -1,5 +1,5 @@
 import { chromeFooter, chromeHead, chromeTop, projectTitle, repositoryUrl } from "./chrome.js";
-import { createFindingPresentation, createResultAxisBlocks } from "../report/findingPresentation.js";
+import { createFindingPresentation, createReportFixtureGroups, createResultAxisBlocks } from "../report/findingPresentation.js";
 
 /** Credimi's JSON and code output class contract (DESIGN.md §6). */
 const codeDisplayClass =
@@ -187,7 +187,8 @@ export function renderAuditUiHtml(version: string): string {
  */
 const findingPresentationRuntime = `const __name = (target, value) => Object.defineProperty(target, "name", { value, configurable: true });
   const findingPresentation = (${createFindingPresentation.toString()})();
-  const axisBlocksFor = (${createResultAxisBlocks.toString()})();`;
+  const axisBlocksFor = (${createResultAxisBlocks.toString()})();
+  const fixtureGroupsFor = (${createReportFixtureGroups.toString()})();`;
 
 export const auditUiScript = `
 (() => {
@@ -372,15 +373,13 @@ export const auditUiScript = `
       body.append(row);
     });
     table.append(head, body); wrap.append(table);
-    const note = (runs.length === 1 ? "No other run has audited this URL or identical content yet." : runs.length + " runs of this URL or of identical content (same SHA-256), newest first.") + " Counts are the strict ETSI findings, as in the exports; the cards above also count the fixture-readiness, FCAF and negative-scenario checks.";
+    const note = (runs.length === 1 ? "No other run has audited this URL or identical content yet." : runs.length + " runs of this URL or of identical content (same SHA-256), newest first.") + " Counts cover the same checks as the cards above and the exports, without the separate result axes.";
     panel.replaceChildren(cell("p", "eyebrow", "Run history"), cell("p", "group-detail", note), wrap);
     panel.hidden = false;
   }
 
   function checksForArtifact(artifact) { return [fetchCheck(artifact), ...(artifact.ts119612?.checks || []), ...(artifact.ts119602?.checks || []), ...(artifact.referenceProfiles?.eudiRiTs119612?.checks || []), ...(artifact.referenceProfiles?.weBuildTs119612?.checks || [])].filter(Boolean); }
   function fetchCheck(artifact) { const fetch = artifact.fetch; if (!fetch) return null; const url = fetch.finalUrl || artifact.source || artifact.location; if (!fetch.attempted) return { id:"fetch.not_attempted", category:"fetch", status:"not_checked", severity:"info", message:"This TrustedList was not fetched.", evidence:url }; return { id:"fetch.url", category:"fetch", status:fetch.ok ? "pass" : "fail", severity:fetch.ok ? "info" : "error", message:fetch.ok ? "Fetched from " + url + "." : "Fetch failed for " + url + (fetch.error ? ": " + fetch.error : "."), evidence:url }; }
-  function fcafChecks(readiness) { return (readiness?.scenarios || []).map(scenario => ({ id:"fcaf." + scenario.id, category:"fcaf", status:scenario.status === "ready" ? "pass" : scenario.status === "partially_ready" ? "warn" : scenario.status === "not_ready" ? "fail" : "not_checked", message:scenario.missingPrerequisites?.length ? scenario.missingPrerequisites.join(" ") : "Scenario is " + scenario.status.replace("_", " ") + ".", evidence:scenario.evidence })); }
-  function negativeFixtureChecks(descriptors) { return (descriptors || []).map(descriptor => ({ id:"negative_fixture." + descriptor.id, category:"negative fixture", status:descriptor.status === "ready" ? "pass" : descriptor.status === "partially_ready" ? "warn" : descriptor.status === "not_ready" ? "fail" : "not_checked", message:descriptor.missingPrerequisites?.length ? descriptor.title + ": " + descriptor.missingPrerequisites.join(" ") : descriptor.title + " is ready to model.", evidence:descriptor.evidence })); }
   const categoryTitles = { fetch:"TrustedList retrieval", parse:"Content parsing", schema:"Schema validation", structure:"TrustedList structure", dates:"Date checks", signature:"Signature evidence", xades:"Advanced signature evidence", services:"Trust service details", certificates:"Certificate evidence", profile:"Profile requirements", fcaf:"FCAF trust scenario", "negative fixture":"Negative scenario readiness" };
   const phraseOverrides = { "fixture_readiness.source_reachable":"whether a referenced TrustedList can be reached", "fixture_readiness.artifact_type_detected":"whether the TrustedList type is recognised", "fixture_readiness.ts119612_checks_run":"whether applicable XML checks were run", "fixture_readiness.json_lote_checks_run":"whether applicable JSON LoTE checks were run", "fixture_readiness.access_ca_or_wrpac_role_present":"whether an Access CA or WRPAC role is present", "fixture_readiness.trust_anchor_extractable":"whether a trust anchor can be extracted", "fixture_readiness.signing_certificate_evidence":"whether signing-certificate evidence is available", "fixture_readiness.next_update_current":"whether the next update is current", "fixture_readiness.mime_type_consistency":"whether MIME type and content agree", "fixture_readiness.rpac_chain_assessed":"whether an RPAC certificate chain was assessed" };
   const words = { ts119612:"TS 119 612", ts119602:"TS 119 602", fcaf:"FCAF", eudi:"EUDI", ri:"RI", lote:"LoTE", lotl:"LoTL", rpac:"RPAC", wrpac:"WRPAC", wrprc:"WRPRC", jades:"JAdES", xades:"XAdES", uri:"URI", url:"URL", http:"HTTP", ok:"OK", ca:"CA", id:"ID", mime:"MIME", json:"JSON", xml:"XML" };
@@ -416,12 +415,11 @@ export const auditUiScript = `
     }
     return row;
   }
-  function groupDescription(kind, metadata) { return { fixture:"Fixture readiness describes test inputs; it is not a production trust decision.", fcaf:"These are fixture-readiness results, not verifier trust decisions.", negative:"The source TrustedLists are not altered to create these scenarios.", artifact:"Detected as " + metadata.format + (metadata.kind ? " / " + metadata.kind : "") + "." }[kind]; }
   function groupsFor(report) {
     const groups = [];
     const artifactGroup = (artifact, title, exportScope) => {
       const checks = checksForArtifact(artifact), format = artifact.detected?.format || "unknown", kind = artifact.detected?.artifactKind || "unknown";
-      groups.push({ title, checks, exportScope, description:groupDescription("artifact", { format, kind }) });
+      groups.push({ title, checks, exportScope, description:"Detected as " + format + " / " + kind + "." });
       for (const block of axisBlocksFor(artifact)) {
         groups.push({
           title: block.title + " — separate result axis",
@@ -433,9 +431,7 @@ export const auditUiScript = `
     };
     if (Array.isArray(report.results)) {
       if (report.lotlAssessment) artifactGroup(report.lotlAssessment, "LoTL assessment", { kind:"list", resultId:report.lotlAssessment.id });
-      if (report.fixtureReadiness) { const checks = report.fixtureReadiness.checks || []; groups.push({ title:"Fixture readiness", checks, description:groupDescription("fixture", {}) }); }
-      if (report.fcafTrustedAuthorities) { const checks = fcafChecks(report.fcafTrustedAuthorities); groups.push({ title:"FCAF trusted authorities", checks, description:groupDescription("fcaf", {}) }); }
-      if (report.negativeFixtureDescriptors) { const checks = negativeFixtureChecks(report.negativeFixtureDescriptors); groups.push({ title:"Negative fixture descriptors", checks, description:groupDescription("negative", {}) }); }
+      for (const group of fixtureGroupsFor(report)) groups.push({ title:group.title, checks:group.checks, description:group.description });
       for (const artifact of report.results) {
         const url = artifact.fetch?.finalUrl || artifact.source || artifact.location;
         artifactGroup(artifact, (artifact.fetch?.attempted ? "Fetched TrustedList: " : "TrustedList: ") + url, { kind:"list", resultId:artifact.id });

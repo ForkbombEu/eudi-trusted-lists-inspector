@@ -24,6 +24,15 @@ function normalized(text: string): string {
 describe("PDF export", () => {
   it("renders a selectable, paginated full report with first/last list and check", async () => {
     const report = await exportReport({ includeFailedFetch: true });
+    report.negativeFixtureDescriptors = [{
+      id: "expired_rpac",
+      status: "not_checked",
+      title: "Expired RPAC",
+      sourceArtifacts: [],
+      evidence: {},
+      steps: [],
+      missingPrerequisites: ["No RPAC chain was supplied."],
+    }];
     const model = buildExportModel({ report }, { kind: "full" });
     const pdf = await renderExportPdf(model);
     expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
@@ -39,6 +48,8 @@ describe("PDF export", () => {
     expect(text).toContain("Failed fetch list");
     expect(text).toContain("Service Unavailable");
     expect(text).toContain("<img src=x onerror=alert(1)>");
+    expect(text).toContain("Fixture readiness and test scenarios");
+    expect(text).toContain("ID: negative_fixture.expired_rpac");
     expect(pages.filter((page) => page.includes("Check and explanation")).length).toBeGreaterThan(1);
     expect(pages[0]).toContain("Page 1 of");
     expect(pages.at(-1)).toContain(`Page ${pages.length} of ${pages.length}`);
