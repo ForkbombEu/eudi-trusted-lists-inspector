@@ -56,3 +56,8 @@ tasks:
     desc: Run the compiled API server.
     cmds:
       - npm run api
+
+  release:
+    desc: Tag and publish the next version from Conventional Commits (run by CI on main).
+    cmds:
+      - npm run release -- {{.CLI_ARGS}}

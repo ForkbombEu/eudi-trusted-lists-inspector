@@ -23,7 +23,8 @@
     "reference-smoke-run": "scripts/optional/run-reference-smoke.sh",
     "package-reference-smoke": "scripts/optional/package-reference-smoke.sh",
     "ts119602-idunion-recheck": "scripts/optional/idunion-lote-recheck.sh",
-    "wp4-report": "node dist/report/wp4ReportCli.js"
+    "wp4-report": "node dist/report/wp4ReportCli.js",
+    "release": "npx --yes -p semantic-release@25.0.9 -p @semantic-release/git@10.0.1 -p conventional-changelog-conventionalcommits@9.3.1 -- semantic-release"
   },
   "engines": {
     "node": ">=20"

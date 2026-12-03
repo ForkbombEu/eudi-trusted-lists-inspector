@@ -32,6 +32,19 @@ docker run --rm -p 3000:3000 eudi-trust-inspector
 
 On Coolify, create an application from this repository with the **Dockerfile** build pack and set **Ports Exposes** to `3000`. To embed the deployed commit, set **Advanced → Build → Source commit availability** to **Available during build**; Coolify then passes `SOURCE_COMMIT` as a build argument (the default, *Runtime only*, leaves the revision unavailable). Coolify picks up the image health check on `/healthz`. Set the variables from `.env-example` in the application's environment; `PUBLIC_BASE_URL` (for example `https://inspector.example.org`) is optional, since the OpenAPI server URL otherwise follows the proxy's `Host` and `X-Forwarded-Proto` headers.
 
+### Releases and deployment
+
+`.github/workflows/release.yml` runs on every push to `main`. The **check** job installs the `.mise.toml` tools, `xmlsec1` and `libxml2-utils`, then runs `task format:check`, `task lint`, `task test` and `task build`. The **release** job then runs `task release` (semantic-release, configured in `.releaserc.json`), which reads the Conventional Commits since the last `vX.Y.Z` tag: `fix`/`perf` make a patch, `feat` a minor and `!` or `BREAKING CHANGE` a major version; other types make no release. A release bumps `package.json` and `package-lock.json` in a `chore(release): X.Y.Z [skip ci]` commit, tags it `vX.Y.Z` and publishes a GitHub Release with generated notes, so `/health`, reports and the UI name the released version. The **deploy** job then sets the Coolify application's Commit SHA to the release commit (`PATCH /api/v1/applications/<uuid>`) and starts a deployment (`POST /api/v1/deploy`), because Coolify's deploy endpoint otherwise builds the head of its branch.
+
+One-time setup:
+
+1. Before the workflow first runs on `main`, push the baseline tag `v0.1.0` on `4d45f7bb5b19e9479131ca251eb3b5317107562f` (the last commit published before the workflow), so the commits after it make the first release (`v0.2.0`); without any tag semantic-release would start at `1.0.0`.
+2. `main` must accept pushes from the workflow's `GITHUB_TOKEN`; a branch protection rule needs an exception for GitHub Actions.
+3. In Coolify, turn **Auto Deploy** off for the application so a push to `main` no longer deploys unreleased code, enable API access, and create an API token with the **write** and **deploy** permissions.
+4. In GitHub, create the **production** environment with the variables `COOLIFY_URL` (for example `https://coolify.example.org`) and `COOLIFY_APP_UUID` and the secret `COOLIFY_TOKEN`.
+
+To roll back, set the application's Commit SHA in Coolify to an earlier release tag's commit and redeploy. To return to tracking the branch head, set it back to `HEAD`.
+
 ## Quick GUI guide
 
 Every page opens with the Credimi Extras strip and a topbar linking Home, API docs (`/docs`), the raw OpenAPI document, and the repository, and closes with a footer whose note states that results are technical evidence only, not a legal conformance or production trust decision. The homepage's indigo hero names the task; below it, **Run an audit** lists in five points what the tool assesses and tests (input formats, pinned ETSI schemas and TS 119 602 profiles, signatures and signer trust, service certificates, LoTL pointers and reported evidence), then offers two tabs, **LoTL** and **TrustedList XML/JSON** (mouse or arrow keys). **Advanced options** sets the timeout, strict mode, JSON LoTE checks and, for LoTL audits, pointer fetching and concurrency. **Run audit** sends the request; a failure appears in a dismissible alert in the bottom-right corner.

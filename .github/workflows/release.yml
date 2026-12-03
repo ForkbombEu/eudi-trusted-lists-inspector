@@ -1,0 +1,89 @@
+name: Release
+
+# Every push to main is checked; when its Conventional Commits warrant a new
+# version, semantic-release (.releaserc.json) bumps package.json, commits it,
+# tags vX.Y.Z and publishes a GitHub Release, and Coolify deploys that commit.
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - name: Install XML signature and schema backends
+        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends xmlsec1 libxml2-utils
+      - run: task install
+      - run: task format:check
+      - run: task lint
+      - run: task test
+      - run: task build
+
+  release:
+    needs: check
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    outputs:
+      tag: ${{ steps.result.outputs.tag }}
+      sha: ${{ steps.result.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: jdx/mise-action@v5
+      - run: task release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # A release adds the chore(release) commit on top of the pushed commit
+      # and tags it; without a release HEAD is still the pushed commit.
+      - id: result
+        run: |
+          set -euo pipefail
+          if [ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ]; then
+            echo "No release for this push."
+            exit 0
+          fi
+          tag="$(git describe --tags --exact-match HEAD)"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "Released $tag."
+
+  deploy:
+    needs: release
+    if: needs.release.outputs.tag != ''
+    runs-on: ubuntu-24.04
+    environment: production
+    steps:
+      # Coolify's deploy endpoint always builds its configured branch head, so
+      # the application's Commit SHA is pinned to the release commit first.
+      - name: Deploy ${{ needs.release.outputs.tag }} to Coolify
+        env:
+          COOLIFY_URL: ${{ vars.COOLIFY_URL }}
+          COOLIFY_APP_UUID: ${{ vars.COOLIFY_APP_UUID }}
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+          RELEASE_SHA: ${{ needs.release.outputs.sha }}
+        run: |
+          set -euo pipefail
+          : "${COOLIFY_URL:?Set the COOLIFY_URL variable on the production environment}"
+          : "${COOLIFY_APP_UUID:?Set the COOLIFY_APP_UUID variable on the production environment}"
+          : "${COOLIFY_TOKEN:?Set the COOLIFY_TOKEN secret on the production environment}"
+          api="${COOLIFY_URL%/}/api/v1"
+          curl --fail-with-body --silent --show-error --request PATCH "$api/applications/$COOLIFY_APP_UUID" \
+            --header "Authorization: Bearer $COOLIFY_TOKEN" \
+            --header "Content-Type: application/json" \
+            --data "{\"git_commit_sha\":\"$RELEASE_SHA\"}"
+          curl --fail-with-body --silent --show-error --request POST "$api/deploy?uuid=$COOLIFY_APP_UUID&cancel_previous=queued" \
+            --header "Authorization: Bearer $COOLIFY_TOKEN"
