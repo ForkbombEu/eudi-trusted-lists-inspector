@@ -15,6 +15,10 @@ const flowIcons = {
     '<svg viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /><path d="M14 2v5a1 1 0 0 0 1 1h5" /><path d="M10 9H8" /><path d="M16 13H8" /><path d="M16 17H8" /></svg>',
 };
 
+/** Lucide `download` icon for every download button (DESIGN.md §9). */
+const downloadIcon =
+  '<svg viewBox="0 0 24 24"><path d="M12 15V3" /><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /></svg>';
+
 /** A dependency-free browser client for the assessment API. */
 export function renderAuditUiHtml(version: string): string {
   return `<!doctype html>
@@ -131,7 +135,7 @@ export function renderAuditUiHtml(version: string): string {
             <div class="section-intro-heading result-intro-heading">
               <h2 class="section-intro-title" id="result-title">Assessment result</h2>
               <div class="result-actions result-export-actions" id="export-actions" hidden>
-                <button class="btn btn-md btn-outline" id="download-analysis-pdf" type="button">Download analysis PDF</button>
+                <button class="btn btn-md btn-primary result-export-button" id="download-analysis-pdf" type="button"><span class="download-icon" aria-hidden="true">${downloadIcon}</span><span>Download analysis PDF</span></button>
               </div>
             </div>
             <p class="result-view-status export-status" id="export-status" role="status" aria-live="polite"></p>
@@ -172,9 +176,13 @@ export function renderAuditUiHtml(version: string): string {
 
 /**
  * The client uses the same presentation factory as the server-side reports.
- * Embedding its compiled source avoids a second mapping and a bundler.
+ * Embedding its compiled source avoids a second mapping and a bundler. When the
+ * server runs through tsx (`npm run dev:api`), esbuild's keepNames wraps named
+ * functions in `__name(...)` calls that the embedded source carries along, so
+ * the script defines esbuild's helper itself; under tsc the calls are absent.
  */
-const findingPresentationRuntime = `const findingPresentation = (${createFindingPresentation.toString()})();
+const findingPresentationRuntime = `const __name = (target, value) => Object.defineProperty(target, "name", { value, configurable: true });
+  const findingPresentation = (${createFindingPresentation.toString()})();
   const axisBlocksFor = (${createResultAxisBlocks.toString()})();`;
 
 export const auditUiScript = `
@@ -186,7 +194,7 @@ export const auditUiScript = `
   let jsonCache = null, markdownCache = "", jsonViewGeneration = -1, markdownViewGeneration = -1, jsonPreparing = false;
   const objectUrls = new Set();
   const previewLimit = 300000, rowsPerPage = 100;
-  const downloadIcon = '<svg viewBox="0 0 24 24"><path d="M12 15V3" /><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /></svg>';
+  const downloadIcon = '${downloadIcon}';
   const exportFormats = [["json", "JSON"], ["markdown", "Markdown"], ["pdf", "PDF"]];
   let openMenu = null;
   ${findingPresentationRuntime}
@@ -426,7 +434,7 @@ export const auditUiScript = `
   }
   document.addEventListener("click", (event) => { if (openMenu && !openMenu.wrap.contains(event.target)) closeMenu(false); });
   function downloadMenu(group, index, statusLine) {
-    const wrap = cell("div", "download-menu"), trigger = cell("button", "btn btn-sm btn-primary download-menu-trigger"), icon = cell("span", "download-menu-icon"), list = cell("div", "download-menu-list"), items = [];
+    const wrap = cell("div", "download-menu"), trigger = cell("button", "btn btn-md btn-primary download-menu-trigger"), icon = cell("span", "download-icon"), list = cell("div", "download-menu-list"), items = [];
     const menu = { wrap, trigger, list };
     icon.setAttribute("aria-hidden", "true"); icon.innerHTML = downloadIcon;
     trigger.type = "button"; trigger.append(icon, cell("span", "", "Download"));

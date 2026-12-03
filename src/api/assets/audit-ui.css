@@ -172,7 +172,11 @@ main {
   overflow-wrap: anywhere;
 }
 
-.result-group-toggle {
+/* "Show checks", each list's "Download" and "Download analysis PDF" share one
+   size so a row's actions line up. */
+.result-group-toggle,
+.download-menu-trigger,
+.result-export-button {
   flex: 0 0 auto;
   justify-content: center;
   min-width: 132px;
@@ -360,10 +364,12 @@ main {
   padding-right: 0;
 }
 
+/* "Download" sits 12px from "Show checks" instead of the row's 24px gap. */
 .group-export-actions {
   flex: 0 0 auto;
   gap: var(--space-1);
   margin-left: auto;
+  margin-right: calc(var(--space-3) - var(--space-6));
 }
 
 .group-export-actions .btn {
@@ -377,11 +383,11 @@ main {
   position: relative;
 }
 
-.download-menu-icon {
+.download-icon {
   display: inline-flex;
 }
 
-.download-menu-icon svg {
+.download-icon svg {
   width: var(--space-4);
   height: var(--space-4);
   fill: none;
@@ -618,10 +624,18 @@ main {
     align-items: stretch;
   }
 
-  .group-export-actions {
+  .result-group-head .group-export-actions {
     justify-content: flex-start;
     flex-wrap: wrap;
-    margin-left: 0;
+    margin: 0 0 calc(var(--space-3) - var(--space-6));
+  }
+
+  .download-menu {
+    flex: 1 1 100%;
+  }
+
+  .download-menu-trigger {
+    width: 100%;
   }
 
   .group-export-status {
