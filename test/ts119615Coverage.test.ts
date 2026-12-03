@@ -4,6 +4,7 @@ import { assessArtifactContent, runAuditFromContent } from "../src/audit.js";
 import { renderMarkdownReport } from "../src/report/markdownReport.js";
 import {
   TS119615_EXTERNAL_CREDENTIAL_VERIFIER_CONTRACT,
+  TS119615_REQUIREMENTS,
   TS119615_STANDARD,
   WE_BUILD_TS119615_CONTRACT,
   assessTs119615Consumption,
@@ -53,6 +54,19 @@ describe("ETSI TS 119 615 V1.4.1 consumption coverage", () => {
     expect(result.editionPins.substitution).toBe("none");
     expect(TS119615_STANDARD.url).toContain("119615");
     expect(WE_BUILD_TS119615_CONTRACT.note).toContain("not silently substituted");
+  });
+
+  it("points every ledger requirement at a test, symbol or fixture that exists", async () => {
+    const unresolved: string[] = [];
+    for (const pointer of TS119615_REQUIREMENTS.flatMap((requirement) => requirement.testPointers)) {
+      const [file, name] = pointer.split("#");
+      const text = await readFile(file, "utf8").catch(() => undefined);
+      const found = text !== undefined && (name === undefined || (file.startsWith("test/")
+        ? text.includes(`it("${name}"`) || text.includes(`describe("${name}"`)
+        : text.includes(`function ${name}(`)));
+      if (!found) unresolved.push(pointer);
+    }
+    expect(unresolved).toEqual([]);
   });
 
   it("does not qualify an EAA service merely because its path is valid", () => {

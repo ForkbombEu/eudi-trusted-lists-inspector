@@ -50,10 +50,10 @@ export const TS119615_REQUIREMENTS: readonly Ts119615RequirementDefinition[] = O
     evidenceScope: "mixed",
     implementation: "partial",
     testPointers: [
-      "test/ts119615Coverage.test.ts#preserves source authentication while pilot runtime refuses",
-      "src/standards/ts119612Context.ts#pointerAuthenticationFinding",
+      "test/ts119615Coverage.test.ts#keeps authentication and runtime acceptance on separate axes",
+      "test/ts119615Coverage.test.ts#does not let any TL status string count as authentication success",
     ],
-    note: "Existing TS 119 612 pointer/signature evidence is reused. A complete 615 LOTL procedure, including every source status transition, is not implemented.",
+    note: "The caller-supplied LOTL Status/Sub-Status is consumed and preserved. The audited list's own TS 119 612 pointer/signature findings are not yet reused, and a complete 615 LOTL procedure, including every source status transition, is not implemented.",
   },
   {
     id: "ts119615.authentication.tl",
@@ -90,7 +90,7 @@ export const TS119615_REQUIREMENTS: readonly Ts119615RequirementDefinition[] = O
     implementation: "implemented",
     testPointers: [
       "test/ts119615Coverage.test.ts#rejects a withdrawn service at the evaluation time",
-      "test/ts119615Coverage.test.ts#rejects a not-yet-valid current list under the pilot",
+      "test/ts119615Coverage.test.ts#compares date-times numerically and honours StatusStartingTime",
     ],
     note: "Evaluation uses the caller-supplied evaluation time; no wall clock or remote state is consulted.",
   },
@@ -103,7 +103,7 @@ export const TS119615_REQUIREMENTS: readonly Ts119615RequirementDefinition[] = O
     implementation: "implemented",
     testPointers: [
       "test/ts119615Coverage.test.ts#does not qualify an EAA service merely because its path is valid",
-      "test/aptitudeTrustContext.test.ts#requires real EAA/Q service evidence for a WE BUILD mixed index",
+      "test/aptitudeTrustContext.test.ts#requires real EAA/Q service evidence for a WE BUILD mixed index, not EUgeneric",
     ],
     note: "The exact http://uri.etsi.org/TrstSvc/Svctype/EAA/Q identifier is required. EAA is not EAA/Q and a filename or self-declared label cannot establish the role.",
   },
@@ -128,7 +128,7 @@ export const TS119615_REQUIREMENTS: readonly Ts119615RequirementDefinition[] = O
     evidenceScope: "contextual",
     implementation: "partial",
     testPointers: [
-      "test/ts119615Coverage.test.ts#labels a caller-supplied credential assertion as supplied evidence",
+      "test/ts119615Coverage.test.ts#keeps a fully supported positive flow distinct from unsupported steps and labels caller evidence",
       "test/fixtures/ts119615-credential-boundary.json",
     ],
     note: "The expected external credential-verifier input/output contract is documented. Inspector does not perform the full 4.12 credential signature/path verification.",
