@@ -407,6 +407,7 @@ async function assessArtifactBytes(
       compactJades: detected.compactJades,
       contentType,
       selection: options.profile,
+      priorArtifacts: options.context?.priorArtifacts,
     });
   }
 

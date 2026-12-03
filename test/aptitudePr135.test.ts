@@ -447,6 +447,51 @@ describe("APTITUDE PR #135 pilot profile", () => {
     expect(withdrawnResult.checks.find((check) => check.id === "aptitude.pr135.entity.0.service.0.current_operational_service")?.evidence).toMatchObject({ operational: false });
   });
 
+  it("judges a backdated PuB-EAA status by the LoTE that introduced it", () => {
+    const certificate = createTestCertificate();
+    const pubEaa = aptitudeLoteTypeProfileById("pub_eaa");
+    const serviceOf = (loTE: Record<string, unknown>) => ((((loTE.TrustedEntitiesList as unknown[])[0] as Record<string, unknown>)
+      .TrustedEntityServices as unknown[])[0] as Record<string, unknown>).ServiceInformation as Record<string, unknown>;
+    const listOf = (loTE: Record<string, unknown>) => loTE.ListAndSchemeInformation as Record<string, unknown>;
+    const prior = createPilotLoTE(pubEaa, certificate);
+    const successor = (status?: string) => {
+      const loTE = createPilotLoTE(pubEaa, certificate, { serviceStatus: status });
+      Object.assign(listOf(loTE), { LoTESequenceNumber: 2, ListIssueDateTime: "2026-12-01T10:00:00Z" });
+      return loTE;
+    };
+    const assess = (loTE: Record<string, unknown>, priors: Record<string, unknown>[]) => assessAptitudeProfile({
+      compactJades: pilotCompactJws(loTE, certificate),
+      contentType: "application/jwt",
+      selection: createSelection(certificate, pubEaa),
+      assessmentDate: ASSESSMENT_DATE,
+      priorArtifacts: priors.map((entry, index) => ({ content: pilotCompactJws(entry, certificate), source: `prior-${index}.jwt` })),
+    });
+    const id = "aptitude.pr135.entity.0.service.0.status_starting_time_publication";
+    const finding = (result: AptitudeProfileAssessment) => result.checks.find((check) => check.id === id);
+
+    const unchanged = assess(successor(), [prior]);
+    expect(unchanged.status).toBe("PROCESS_PASSED");
+    expect(finding(unchanged)).toMatchObject({ status: "pass", evidence: { unchangedStatus: true, priorSource: "prior-0.jwt" } });
+
+    const changed = assess(successor(pubEaa.allowedServiceStatuses[1]), [prior]);
+    expect(changed.status).toBe("PROCESS_FAILED");
+    expect(finding(changed)).toMatchObject({ status: "fail", evidence: { newOrChangedStatus: true, priorStatus: pubEaa.allowedServiceStatuses[0] } });
+
+    const other = createTestCertificate();
+    const withoutService = createPilotLoTE(pubEaa, other);
+    expect(finding(assess(successor(), [withoutService]))).toMatchObject({ status: "fail", evidence: { priorServicePresent: false } });
+
+    expect(finding(assess(successor(), []))).toMatchObject({ status: "not_checked", evidence: { missingInput: expect.stringContaining("earlier pilot LoTE") } });
+
+    const notImmediate = createPilotLoTE(pubEaa, certificate);
+    Object.assign(listOf(notImmediate), { LoTESequenceNumber: 0 });
+    expect(finding(assess(successor(), [notImmediate]))?.status).toBe("inconclusive");
+
+    const first = createPilotLoTE(pubEaa, certificate);
+    serviceOf(first).StatusStartingTime = "2026-10-01T10:00:00Z";
+    expect(finding(assess(first, []))).toMatchObject({ status: "fail", evidence: { introducingSequence: 1 } });
+  });
+
   it("enforces the pinned signer countryName and SchemeOperatorName constraints", () => {
     const pid = aptitudeLoteTypeProfileById("pid");
     const wrongOrganization = createTestCertificate({ organization: "Different Operator" });

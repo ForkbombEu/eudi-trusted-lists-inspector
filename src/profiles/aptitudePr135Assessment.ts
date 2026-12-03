@@ -4,6 +4,7 @@ import type {
   AptitudeProfileAssessment,
   AptitudeProfileSelection,
   CheckResult,
+  ContextArtifactInput,
 } from "../types.js";
 import {
   APTITUDE_PR135_DECLARED_DEVIATIONS,
@@ -25,6 +26,8 @@ export interface AssessAptitudeProfileInput {
   contentType?: string;
   selection: AptitudeProfileSelection;
   assessmentDate?: Date;
+  /** Earlier pilot LoTEs as compact JWS; used only as status-chronology evidence. */
+  priorArtifacts?: readonly ContextArtifactInput[];
 }
 
 interface ResultInput {
@@ -219,6 +222,10 @@ export function assessAptitudeProfile(input: AssessAptitudeProfileInput): Aptitu
       typeProfile,
       source: selection.signerMaterial?.source ?? "",
       assessmentDate,
+      predecessors: (input.priorArtifacts ?? []).flatMap((artifact, index) => {
+        const prior = parseAptitudeCompactJws(artifact.content.trim()).loTE;
+        return prior ? [{ source: artifact.source ?? `priorArtifacts[${index}]`, loTE: prior }] : [];
+      }),
     }));
   } else {
     add(

@@ -12,6 +12,20 @@ export interface AptitudeLoteCheckInput {
   /** OJA publication URI that supplied the signer set and fixed endpoint. */
   source: string;
   assessmentDate: Date;
+  /** Caller-supplied earlier pilot LoTEs; their signatures are not verified. */
+  predecessors?: readonly AptitudePilotPredecessor[];
+}
+
+export interface AptitudePilotPredecessor {
+  source: string;
+  loTE: Record<string, unknown>;
+}
+
+interface StatusChronology {
+  issue: Date | undefined;
+  sequence: unknown;
+  loteType: string;
+  predecessors: readonly AptitudePilotPredecessor[];
 }
 
 export function buildAptitudeLoteChecks(input: AptitudeLoteCheckInput): CheckResult[] {
@@ -232,8 +246,14 @@ export function buildAptitudeLoteChecks(input: AptitudeLoteCheckInput): CheckRes
       "TrustedEntitiesList is a non-empty array.",
       { present: true, itemCount: entities.length },
     );
+    const chronology: StatusChronology = {
+      issue,
+      sequence,
+      loteType: typeProfile.loteType,
+      predecessors: input.predecessors ?? [],
+    };
     entities.forEach((entity, entityIndex) => {
-      checkEntity(add, entity, entityIndex, typeProfile, issue);
+      checkEntity(add, entity, entityIndex, typeProfile, chronology);
     });
   }
   return checks;
@@ -244,7 +264,7 @@ function checkEntity(
   entity: unknown,
   entityIndex: number,
   typeProfile: AptitudeLoteTypeProfile,
-  issue: Date | undefined,
+  chronology: StatusChronology,
 ): void {
   const base = `aptitude.pr135.entity.${entityIndex}`;
   if (!isRecord(entity)) {
@@ -278,7 +298,7 @@ function checkEntity(
   }
   add(`${base}.services`, "pass", "info", "TrustedEntityServices is a non-empty array.", { itemCount: services.length });
   services.forEach((service, serviceIndex) => {
-    checkService(add, service, `${base}.service.${serviceIndex}`, typeProfile, issue);
+    checkService(add, service, `${base}.service.${serviceIndex}`, typeProfile, chronology);
   });
 }
 
@@ -287,7 +307,7 @@ function checkService(
   service: unknown,
   base: string,
   typeProfile: AptitudeLoteTypeProfile,
-  issue: Date | undefined,
+  chronology: StatusChronology,
 ): void {
   if (!isRecord(service)) {
     add(`${base}.structure`, "fail", "error", "The trusted entity service is not an object.");
@@ -339,16 +359,9 @@ function checkService(
       starting ? "StatusStartingTime uses the strict UTC date-time form." : "StatusStartingTime is absent or invalid for a PuB-EAA service.",
       { observed: startingValue },
     );
-    if (starting && issue && starting.getTime() < issue.getTime()) {
-      add(
-        `${base}.status_starting_time_publication`,
-        "fail",
-        "error",
-        "StatusStartingTime is before the ListIssueDateTime that introduces the status.",
-        { startingTime: starting.toISOString(), issue: issue.toISOString() },
-      );
-    } else if (starting && issue) {
-      add(`${base}.status_starting_time_publication`, "pass", "info", "StatusStartingTime is not before the ListIssueDateTime.", { startingTime: starting.toISOString(), issue: issue.toISOString() });
+    if (starting && chronology.issue) {
+      const outcome = statusStartPublication(starting, chronology.issue, chronology, information);
+      add(`${base}.status_starting_time_publication`, outcome.status, outcome.severity, outcome.message, outcome.evidence);
     }
     if (statusValid && statusValue === typeProfile.allowedServiceStatuses[1]) {
       add(
@@ -381,6 +394,141 @@ function checkService(
   checkServiceExtensions(add, information, base, typeProfile);
   checkServiceSupplyPoints(add, information, base, typeProfile);
   checkServiceHistory(add, service, base, typeProfile);
+}
+
+interface CheckOutcome {
+  status: CheckResult["status"];
+  severity: CheckResult["severity"];
+  message: string;
+  evidence: Record<string, unknown>;
+}
+
+type PriorServiceState =
+  | { kind: "same" | "changed"; status: unknown; start: unknown }
+  | { kind: "absent" };
+
+/**
+ * Pilot rule (APTITUDE PR #135 topic:291): StatusStartingTime must not precede
+ * the ListIssueDateTime of the LoTE that introduces the status. A carried-over
+ * status keeps its date, so only the immediately preceding pilot LoTE of the
+ * same type can show whether this publication introduced it.
+ */
+function statusStartPublication(
+  starting: Date,
+  issue: Date,
+  chronology: StatusChronology,
+  information: Record<string, unknown>,
+): CheckOutcome {
+  const evidence: Record<string, unknown> = { startingTime: starting.toISOString(), issue: issue.toISOString() };
+  if (starting.getTime() >= issue.getTime()) {
+    return { status: "pass", severity: "info", message: "StatusStartingTime is not before the ListIssueDateTime.", evidence };
+  }
+  const { sequence } = chronology;
+  if (sequence === 1) {
+    return {
+      status: "fail",
+      severity: "error",
+      message: "StatusStartingTime is before the ListIssueDateTime of LoTESequenceNumber 1, which introduces every status it lists.",
+      evidence: { ...evidence, introducingSequence: 1 },
+    };
+  }
+  const comparable = chronology.predecessors.filter((entry) => listInformation(entry.loTE)?.LoTEType === chronology.loteType);
+  const chronologyEvidence = { ...evidence, predecessorCount: comparable.length, predecessorSignatureVerified: false };
+  if (comparable.length === 0) {
+    return {
+      status: "not_checked",
+      severity: "warning",
+      message: "StatusStartingTime is before the ListIssueDateTime, but no earlier pilot LoTE of this type was supplied to show whether this publication introduced the status.",
+      evidence: { ...chronologyEvidence, missingInput: "earlier pilot LoTE of the same LoTEType with the immediately preceding LoTESequenceNumber" },
+    };
+  }
+  if (!Number.isInteger(sequence)) {
+    return {
+      status: "inconclusive",
+      severity: "warning",
+      message: "StatusStartingTime is before the ListIssueDateTime, but LoTESequenceNumber is invalid, so the immediately preceding LoTE cannot be identified.",
+      evidence: { ...chronologyEvidence, missingInput: "valid current LoTESequenceNumber" },
+    };
+  }
+  const previous = Number(sequence) - 1;
+  const immediate = comparable.filter((entry) => listInformation(entry.loTE)?.LoTESequenceNumber === previous);
+  if (immediate.length === 0) {
+    return {
+      status: "inconclusive",
+      severity: "warning",
+      message: `StatusStartingTime is before the ListIssueDateTime, but no supplied pilot LoTE has LoTESequenceNumber ${previous}, so the introducing publication cannot be identified.`,
+      evidence: { ...chronologyEvidence, missingInput: `pilot LoTE with LoTESequenceNumber ${previous}` },
+    };
+  }
+  const laterPredecessor = immediate.some((entry) => {
+    const priorIssue = parseTs119602UtcDateTime(listInformation(entry.loTE)?.ListIssueDateTime);
+    return !priorIssue || priorIssue.getTime() >= issue.getTime();
+  });
+  const identities = certificateValues(information.ServiceDigitalIdentity);
+  const states = immediate.map((entry) => priorServiceState(entry.loTE, information.ServiceTypeIdentifier, identities, information.ServiceStatus, starting));
+  if (laterPredecessor || identities.length === 0 || new Set(states.map((state) => JSON.stringify(state))).size > 1) {
+    return {
+      status: "inconclusive",
+      severity: "warning",
+      message: "StatusStartingTime is before the ListIssueDateTime, but the supplied predecessor evidence is not earlier, cannot be matched by certificate, or disagrees, so no introducing publication is chosen.",
+      evidence: { ...chronologyEvidence, contradictoryHistory: true, predecessorSources: immediate.map((entry) => entry.source) },
+    };
+  }
+  const state = states[0];
+  const priorEvidence = {
+    ...chronologyEvidence,
+    priorSource: immediate[0].source,
+    priorServicePresent: state.kind !== "absent",
+    priorStatus: state.kind === "absent" ? null : state.status,
+    priorStatusStart: state.kind === "absent" ? null : state.start,
+  };
+  if (state.kind === "same") {
+    return {
+      status: "pass",
+      severity: "info",
+      message: "StatusStartingTime is before the ListIssueDateTime but unchanged from the immediately preceding pilot LoTE, which introduced the status.",
+      evidence: { ...priorEvidence, unchangedStatus: true },
+    };
+  }
+  return {
+    status: "fail",
+    severity: "error",
+    message: "This LoTE introduces a new or changed status whose StatusStartingTime is before its ListIssueDateTime.",
+    evidence: { ...priorEvidence, newOrChangedStatus: true },
+  };
+}
+
+function priorServiceState(
+  loTE: Record<string, unknown>,
+  serviceType: unknown,
+  identities: readonly string[],
+  status: unknown,
+  starting: Date,
+): PriorServiceState {
+  const entities = Array.isArray(loTE.TrustedEntitiesList) ? loTE.TrustedEntitiesList : [];
+  for (const entity of entities) {
+    const services = isRecord(entity) && Array.isArray(entity.TrustedEntityServices) ? entity.TrustedEntityServices : [];
+    for (const service of services) {
+      const information = isRecord(service) && isRecord(service.ServiceInformation) ? service.ServiceInformation : undefined;
+      if (!information || information.ServiceTypeIdentifier !== serviceType) continue;
+      if (!certificateValues(information.ServiceDigitalIdentity).some((value) => identities.includes(value))) continue;
+      const priorStart = parseTs119602UtcDateTime(information.StatusStartingTime);
+      const unchanged = information.ServiceStatus === status && priorStart?.getTime() === starting.getTime();
+      return { kind: unchanged ? "same" : "changed", status: information.ServiceStatus, start: information.StatusStartingTime };
+    }
+  }
+  return { kind: "absent" };
+}
+
+function certificateValues(identity: unknown): string[] {
+  const certificates = isRecord(identity) && Array.isArray(identity.X509Certificates) ? identity.X509Certificates : [];
+  return certificates
+    .map((entry) => (isRecord(entry) && typeof entry.val === "string" ? entry.val.replace(/\s+/g, "") : ""))
+    .filter((value) => value.length > 0);
+}
+
+function listInformation(loTE: Record<string, unknown>): Record<string, unknown> | undefined {
+  return isRecord(loTE.ListAndSchemeInformation) ? loTE.ListAndSchemeInformation : undefined;
 }
 
 function checkServiceExtensions(
