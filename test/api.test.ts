@@ -1127,9 +1127,8 @@ describe("API server", () => {
     expect(css.headers["content-type"]).toContain("text/css");
     expect(css.body).toContain(".credimi-extras-bar");
     expect(script.headers["content-type"]).toContain("application/javascript");
-    expect(script.body).toContain("/api/audit/lotl");
+    expect(script.body).toContain("/api/v1/runs");
     expect(script.body).toContain("choose an XML or JSON file");
-    expect(script.body).toContain("/api/audit/artifact");
     expect(script.body).toContain("Fixture readiness");
     expect(script.body).toContain("FCAF trusted authorities");
     expect(script.body).toContain("Negative fixture descriptors");
@@ -1240,11 +1239,21 @@ async function renderLotlFindingGroups(script: string, report: AuditReport, mark
   element("json-checks").checked = true;
   element("fetch-pointers").checked = true;
   element("concurrency").value = "4";
-  const request = async () => new Response(JSON.stringify({ report, markdown }), {
+  const run = {
+    id: "run-api-test-000000001",
+    createdAt: "2026-12-03T09:00:00.000Z",
+    target: "lotl",
+    source: { kind: "url", url: "https://example.test/lotl.json" },
+    tool: { version: "0.0.0-test", revision: null },
+    counts: { total: 0, byStatus: {}, unresolved: 0 },
+    response: { report, markdown },
+  };
+  const request = async (url: string) => new Response(JSON.stringify(url.endsWith("/history") ? { runs: [run] } : { run }), {
     status: 200,
     headers: { "content-type": "application/json" },
   });
-  new Function("document", "fetch", "navigator", script)(document, request, {});
+  const window = { location: { pathname: "/", origin: "http://api.test" }, history: { pushState: () => {} }, addEventListener: () => {} };
+  new Function("document", "window", "fetch", "navigator", script)(document, window, request, {});
   await element("audit-form").listeners.get("submit")?.({ preventDefault: () => {} });
   const groups = element("findings-result").children
     .filter((group) => group.className.split(" ").includes("result-group"));

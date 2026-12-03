@@ -142,6 +142,10 @@ export class RunStore {
     return { formatVersion: RUN_FORMAT_VERSION, ...summary, request, response: run.response };
   }
 
+  async exists(id: string): Promise<boolean> {
+    return (await this.record(id)) !== null;
+  }
+
   async get(id: string): Promise<StoredRun | null> {
     const record = await this.record(id);
     if (!record) return null;

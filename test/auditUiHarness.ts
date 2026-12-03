@@ -64,6 +64,10 @@ export interface HarnessOptions {
   /** Replaces the dynamic import used by the optional Shiki highlighter. */
   fakeImport?: (url: string) => Promise<unknown>;
   exportFailure?: { status: number; code: string; message: string };
+  /** The page address the script starts on, for example a /runs/<id> link. */
+  path?: string;
+  /** Runs the run API already holds when the page loads. */
+  savedRuns?: Array<Record<string, unknown> & { id: string }>;
 }
 
 export class AuditHarness {
@@ -77,6 +81,14 @@ export class AuditHarness {
   exportedBlobs: Blob[] = [];
   revokedUrls: string[] = [];
   exportRequests: Array<{ url: string; body: string }> = [];
+  /** Saved runs in creation order, as the run API would keep them. */
+  readonly runs: Array<Record<string, unknown> & { id: string }> = [];
+  runRequests: Array<{ method: string; url: string; body?: Record<string, unknown> }> = [];
+  /** The SHA-256 the next created run reports for its audited content. */
+  nextContentSha256 = "a".repeat(64);
+  readonly location: { pathname: string; origin: string };
+  readonly pushedPaths: string[] = [];
+  readonly windowNode = new TestNode("#window");
   private nextReport: unknown = null;
   private nextMarkdown = "";
   private objectUrlCounter = 0;
@@ -85,6 +97,8 @@ export class AuditHarness {
   constructor(script: string, options: HarnessOptions = {}) {
     this.clipboardFails = Boolean(options.clipboardFails);
     this.exportFailure = options.exportFailure;
+    this.location = { pathname: options.path ?? "/", origin: "http://harness.test" };
+    this.runs.push(...(options.savedRuns ?? []));
     const document = {
       body: new TestNode("body"),
       getElementById: (id: string) => this.el(id),
@@ -92,8 +106,22 @@ export class AuditHarness {
       addEventListener: (type: string, listener: Listener) => this.documentNode.addEventListener(type, listener),
       createElement: (tag: string) => this.createElement(tag),
     };
-    const fetchImpl = async (input: string, init?: { body?: unknown }) => {
+    const fetchImpl = async (input: string, init?: { method?: string; body?: unknown }) => {
       const url = String(input);
+      const json = (body: unknown, status = 200) =>
+        new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+      if (url.startsWith("/api/v1/runs")) {
+        const method = init?.method ?? "GET";
+        const body = typeof init?.body === "string" ? (JSON.parse(init.body) as Record<string, unknown>) : undefined;
+        this.runRequests.push({ method, url, body });
+        const [, id, action] = /^\/api\/v1\/runs(?:\/([^/]+))?(?:\/([a-z]+))?$/.exec(url) ?? [];
+        if (!id) return json({ run: this.createRun(body ?? {}) }, 201);
+        const run = this.runs.find((candidate) => candidate.id === decodeURIComponent(id));
+        if (!run) return json({ error: { code: "run_not_found", message: "No saved run has this ID." } }, 404);
+        if (action === "history") return json({ runs: [...this.runs].reverse().map(({ response: _response, request: _request, ...summary }) => summary) });
+        if (action === "rerun") return json({ run: this.createRun(run.request as Record<string, unknown>) }, 201);
+        return json({ run });
+      }
       if (url.includes("/api/v1/report/export")) {
         this.exportRequests.push({ url, body: String(init?.body ?? "") });
         if (this.exportFailure) {
@@ -113,12 +141,7 @@ export class AuditHarness {
           },
         });
       }
-      const value = this.nextReport as { provenance?: unknown } | null;
-      const resultMode = url.includes("/api/audit/artifact") || url.includes("/api/v1/artifact/");
-      const payload = resultMode
-        ? { result: value, provenance: value?.provenance, markdown: "" }
-        : { report: value, markdown: this.nextMarkdown };
-      return new Response(JSON.stringify(payload), { status: 200, headers: { "content-type": "application/json" } });
+      return json({ error: { code: "unexpected_request", message: `The harness has no route for ${url}.` } }, 500);
     };
     const navigator = {
       clipboard: {
@@ -146,8 +169,19 @@ export class AuditHarness {
       throw new Error("dynamic import is not configured in this harness");
     };
     const code = script.replaceAll("import(", "__import(");
-    new Function("document", "fetch", "navigator", "URL", "Blob", "__import", code)(
+    const window = {
+      location: this.location,
+      history: {
+        pushState: (_state: unknown, _title: string, path: string) => {
+          this.location.pathname = path;
+          this.pushedPaths.push(path);
+        },
+      },
+      addEventListener: (type: string, listener: Listener) => this.windowNode.addEventListener(type, listener),
+    };
+    new Function("document", "window", "fetch", "navigator", "URL", "Blob", "__import", code)(
       document,
+      window,
       fetchImpl,
       navigator,
       url,
@@ -169,6 +203,27 @@ export class AuditHarness {
     created.id = id;
     this.nodes.set(id, created);
     return created;
+  }
+
+  /** A run as POST /api/v1/runs returns it, carrying the next prepared report. */
+  private createRun(request: Record<string, unknown>): Record<string, unknown> & { id: string } {
+    const { content, ...saved } = request;
+    const sequence = this.runs.length + 1;
+    const run = {
+      formatVersion: 1,
+      id: `run-${String(sequence).padStart(18, "0")}`,
+      createdAt: new Date(Date.UTC(2026, 11, 3, 9, sequence)).toISOString(),
+      target: saved.target,
+      source: saved.url ? { kind: "url", url: saved.url } : { kind: "content", fileName: saved.fileName, contentType: saved.contentType },
+      contentSha256: this.nextContentSha256,
+      contentBytes: typeof content === "string" ? content.length : undefined,
+      tool: { version: "0.0.0-test", revision: null },
+      counts: { total: 0, byStatus: {}, unresolved: 0 },
+      request: saved,
+      response: saved.target === "lotl" ? { report: this.nextReport, markdown: this.nextMarkdown } : { result: this.nextReport },
+    };
+    this.runs.push(run);
+    return run;
   }
 
   private createElement(tag: string): TestNode {

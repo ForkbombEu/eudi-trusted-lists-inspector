@@ -139,6 +139,13 @@ export async function registerRoutes(
     return renderAuditUiHtml(options.build.version);
   });
 
+  // A run link opens the same page; the script loads the run, and an unknown ID answers 404.
+  app.get<{ Params: { id: string } }>("/runs/:id", { schema: runIdSchema }, async (request, reply) => {
+    reply.type("text/html; charset=utf-8");
+    if (!(await options.runStore.exists(request.params.id))) reply.status(404);
+    return renderAuditUiHtml(options.build.version);
+  });
+
   app.get("/assets/audit-ui.css", async (_request, reply) => {
     reply.type("text/css; charset=utf-8");
     return readFile(new URL("./assets/audit-ui.css", import.meta.url), "utf8");

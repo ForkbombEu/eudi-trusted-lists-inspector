@@ -142,6 +142,24 @@ main {
   overflow-wrap: anywhere;
 }
 
+/* A saved run under the result title: when it ran, what it audited and, for an
+   upload, the stored file. */
+.run-meta {
+  color: var(--fg-muted);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+/* Runs of the same URL or identical content, newest first, in the provenance
+   panel's frame; a content change between two runs is flagged in place. */
+.run-history-table td {
+  overflow-wrap: anywhere;
+}
+
+.run-content-changed {
+  margin-left: var(--space-2);
+}
+
 /* Each assessed list is one row on the result section (DESIGN.md §8): its
    title, one description line and the outcome pills, with a "Show checks"
    button at the end that reveals the list's table. Rows are divided by

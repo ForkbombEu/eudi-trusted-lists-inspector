@@ -96,6 +96,20 @@ describe("saved audit runs", () => {
     await app.close();
   });
 
+  it("serves the run page for a saved run and 404 for an unknown one", async () => {
+    const lotl = await readFile("test/fixtures/lotl.json", "utf8");
+    const { app } = await serverWithStore();
+    const run = (await app.inject({ method: "POST", url: "/api/v1/runs", payload: { target: "lotl", content: lotl, options: { fetch: false } } })).json().run;
+    const page = await app.inject({ method: "GET", url: `/runs/${run.id}` });
+    expect(page.statusCode).toBe(200);
+    expect(page.headers["content-type"]).toContain("text/html");
+    expect(page.body).toContain('id="run-history"');
+    const missing = await app.inject({ method: "GET", url: "/runs/AAAAAAAAAAAAAAAAAAAAAA" });
+    expect(missing.statusCode).toBe(404);
+    expect(missing.body).toContain('id="form-alert"');
+    await app.close();
+  });
+
   it("answers run_not_found for unknown, malformed and path-traversal IDs", async () => {
     const { app } = await serverWithStore();
     for (const id of ["AAAAAAAAAAAAAAAAAAAAAA", "not-a-run", "..%2F..%2Fpackage.json"]) {

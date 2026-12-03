@@ -135,14 +135,18 @@ export function renderAuditUiHtml(version: string): string {
             <div class="section-intro-heading result-intro-heading">
               <h2 class="section-intro-title" id="result-title">Assessment result</h2>
               <div class="result-actions result-export-actions" id="export-actions" hidden>
+                <button class="btn btn-md btn-outline result-export-button" id="copy-run-link" type="button">Copy link</button>
+                <button class="btn btn-md btn-outline result-export-button" id="rerun" type="button">Run again</button>
                 <button class="btn btn-md btn-primary result-export-button" id="download-analysis-pdf" type="button"><span class="download-icon" aria-hidden="true">${downloadIcon}</span><span>Download analysis PDF</span></button>
               </div>
             </div>
             <p class="result-view-status export-status" id="export-status" role="status" aria-live="polite"></p>
+            <p class="run-meta" id="run-meta" hidden></p>
             <div class="section-intro-description"><p>Findings are grouped by assessed list; every check keeps its machine status and, for non-final results, an explanation of what is missing and whose action is needed.</p></div>
           </header>
           <div id="summary" class="metric-grid"></div>
           <div id="provenance" class="provenance-panel" hidden></div>
+          <div id="run-history" class="provenance-panel run-history" hidden></div>
           <div class="tabs result-tabs" id="result-tabs" role="tablist" aria-label="Result views">
             <button class="tab-btn" id="findings-tab" type="button" role="tab" aria-selected="true" aria-controls="findings-result">Findings</button>
             <button class="tab-btn" id="json-tab" type="button" role="tab" aria-selected="false" aria-controls="json-panel" tabindex="-1">JSON</button>
@@ -164,7 +168,7 @@ export function renderAuditUiHtml(version: string): string {
     </main>
     <div class="alert alert-destructive alert-floating" id="form-alert" role="alert" hidden>
       <svg class="alert-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /><path d="M12 9v4" /><path d="M12 17h.01" /></svg>
-      <div><p class="alert-title">Audit failed</p><p class="alert-body" id="form-alert-body"></p></div>
+      <div><p class="alert-title" id="form-alert-title">Audit failed</p><p class="alert-body" id="form-alert-body"></p></div>
       <button class="btn btn-sm btn-ghost" id="form-alert-dismiss" type="button">Dismiss</button>
     </div>
     ${chromeFooter()}
@@ -189,7 +193,7 @@ export const auditUiScript = `
 (() => {
   const $ = (id) => document.getElementById(id);
   const form = $("audit-form"), result = $("result"), alertBox = $("form-alert"), submit = $("submit");
-  let activePanel = "lotl", latest = null, latestIsReport = false, filterStatus = null;
+  let activePanel = "lotl", latest = null, latestIsReport = false, filterStatus = null, currentRun = null;
   let groupViews = [], filterControls = [], renderGeneration = 0;
   let jsonCache = null, markdownCache = "", jsonViewGeneration = -1, markdownViewGeneration = -1, jsonPreparing = false;
   const objectUrls = new Set();
@@ -237,7 +241,7 @@ export const auditUiScript = `
     else if (tab === $("markdown-tab")) ensureMarkdownView();
   });
 
-  function showError(text) { $("form-alert-body").textContent = text; alertBox.hidden = false; }
+  function showError(text, title = "Audit failed") { $("form-alert-title").textContent = title; $("form-alert-body").textContent = text; alertBox.hidden = false; }
   $("form-alert-dismiss").addEventListener("click", () => { alertBox.hidden = true; });
   const options = () => ({ timeoutMs: Number($("timeout-ms").value), strict: $("strict").checked, includeJsonLoteChecks: $("json-checks").checked });
   const profileSelection = () => {
@@ -249,7 +253,9 @@ export const auditUiScript = `
   const contentType = (file) => file.type || (file.name.endsWith(".xml") ? "application/xml" : "application/json");
   async function read(file) { return file.text(); }
   function error(text) { throw new Error(text); }
-  async function request(url, payload) { const response = await fetch(url, { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify(payload) }); const body = await response.json().catch(() => ({})); if (!response.ok) error(body.error?.message || "The audit request failed."); return body; }
+  function failure(body, fallback) { const cause = new Error(body.error?.message || fallback); cause.code = body.error?.code; return cause; }
+  async function request(url, payload) { const response = await fetch(url, { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify(payload) }); const body = await response.json().catch(() => ({})); if (!response.ok) throw failure(body, "The audit request failed."); return body; }
+  async function getJson(url) { const response = await fetch(url); const body = await response.json().catch(() => ({})); if (!response.ok) throw failure(body, "The request failed."); return body; }
 
   function invalidatePendingWork() {
     renderGeneration += 1; jsonCache = null; markdownCache = ""; jsonPreparing = false;
@@ -259,27 +265,27 @@ export const auditUiScript = `
     $("export-actions").hidden = true; $("export-status").textContent = "";
     $("download-analysis-pdf").disabled = false;
   }
+
+  /** The saved-run request for the active input: a URL, an uploaded file or pasted content. */
+  async function runRequest() {
+    if (activePanel === "lotl") {
+      const url = $("lotl-url").value.trim(), file = $("lotl-file").files[0];
+      const lotlOptions = { ...options(), concurrency:Number($("concurrency").value), fetch:$("fetch-pointers").checked };
+      if (url) return { target:"lotl", url, options:lotlOptions, profile:profileSelection() };
+      if (file) return { target:"lotl", content:await read(file), fileName:file.name, contentType:contentType(file), options:lotlOptions, profile:profileSelection() };
+      error("Provide a LoTL URL or choose an XML or JSON file.");
+    }
+    const url = $("artifact-url").value.trim(), file = $("artifact-file").files[0], content = $("artifact-content").value.trim();
+    if (url) return { target:"artifact", url, options:options(), profile:profileSelection() };
+    if (file) return { target:"artifact", content:await read(file), fileName:file.name, contentType:contentType(file), options:options(), profile:profileSelection() };
+    if (content) return { target:"artifact", content, options:options(), profile:profileSelection() };
+    error("Provide a TrustedList URL, choose a file, or paste TrustedList XML or JSON.");
+  }
   form.addEventListener("submit", async (event) => {
     event.preventDefault(); alertBox.hidden = true; submit.disabled = true; submit.textContent = "Running audit…"; invalidatePendingWork();
     try {
-      let response;
-      if (activePanel === "lotl") {
-        const url = $("lotl-url").value.trim(), file = $("lotl-file").files[0];
-        if (url) response = await request("/api/audit/lotl", { url, options:{...options(), concurrency:Number($("concurrency").value), fetch:$("fetch-pointers").checked}, profile:profileSelection() });
-        else if (file) response = await request("/api/audit/lotl", { content:await read(file), options:{...options(), concurrency:Number($("concurrency").value), fetch:$("fetch-pointers").checked}, profile:profileSelection() });
-        else error("Provide a LoTL URL or choose an XML or JSON file.");
-        latest = response.report;
-        render(response.report, response.markdown, response.report.provenance);
-      } else {
-        const url = $("artifact-url").value.trim(), file = $("artifact-file").files[0], content = $("artifact-content").value.trim();
-        if (url) response = await request("/api/v1/artifact/assess-url", { url, options:options(), profile:profileSelection() });
-        else if (file) response = await request("/api/audit/artifact", { content:await read(file), source:file.name, contentType:contentType(file), options:options(), profile:profileSelection() });
-        else if (content) response = await request("/api/audit/artifact", { content, source:"browser-paste", options:options(), profile:profileSelection() });
-        else error("Provide a TrustedList URL, choose a file, or paste TrustedList XML or JSON.");
-        latest = response.result;
-        render(response.result, "", response.provenance);
-      }
-      result.hidden = false;
+      const { run } = await request("/api/v1/runs", await runRequest());
+      openRun(run, true);
       result.scrollIntoView({behavior:"smooth", block:"start"});
     } catch (cause) {
       showError(cause instanceof Error ? cause.message : "The audit could not be started.");
@@ -288,6 +294,88 @@ export const auditUiScript = `
       submit.textContent = "Run audit";
     }
   });
+
+  /** Show a saved run; push its /runs/<id> address when it was just created. */
+  function openRun(run, push) {
+    invalidatePendingWork();
+    currentRun = run;
+    const response = run.response;
+    if (response.report) { latest = response.report; render(response.report, response.markdown, response.report.provenance); }
+    else { latest = response.result; render(response.result, "", response.result.provenance); }
+    renderRunMeta(run);
+    result.hidden = false;
+    if (push) window.history.pushState({ runId: run.id }, "", runHref(run.id));
+    loadHistory(run);
+  }
+  const runHref = (id) => "/runs/" + encodeURIComponent(id);
+  /** Run IDs are base64url, so the path segment is used as it is. */
+  function runIdFromLocation() {
+    const path = window.location.pathname;
+    return path.startsWith("/runs/") ? path.slice("/runs/".length).replace(/[/]$/, "") : null;
+  }
+  async function loadFromLocation() {
+    const id = runIdFromLocation();
+    if (!id) { currentRun = null; result.hidden = true; return; }
+    try {
+      const { run } = await getJson("/api/v1/runs/" + encodeURIComponent(id));
+      openRun(run, false);
+      result.scrollIntoView({behavior:"smooth", block:"start"});
+    } catch (cause) {
+      currentRun = null; result.hidden = true;
+      if (cause.code === "run_not_found") showError("This link does not match a saved run. Check that it was copied completely.", "Run not found");
+      else showError(cause instanceof Error ? cause.message : "The saved run could not be loaded.", "Run could not be loaded");
+    }
+  }
+  window.addEventListener("popstate", () => { alertBox.hidden = true; loadFromLocation(); });
+
+  const pad = (value) => String(value).padStart(2, "0");
+  function formatTime(iso) { const date = new Date(iso); return pad(date.getDate()) + "/" + pad(date.getMonth() + 1) + "/" + date.getFullYear() + " " + pad(date.getHours()) + ":" + pad(date.getMinutes()); }
+  function formatBytes(bytes) { return bytes < 1024 ? bytes + " B" : bytes < 1048576 ? (bytes / 1024).toFixed(1) + " KB" : (bytes / 1048576).toFixed(1) + " MB"; }
+  const sourceLabel = (run) => run.source.kind === "url" ? run.source.url : (run.source.fileName || "pasted content");
+  function renderRunMeta(run) {
+    const meta = $("run-meta");
+    meta.replaceChildren(cell("span", "", "Saved run of " + formatTime(run.createdAt) + " · " + (run.target === "lotl" ? "LoTL" : "TrustedList") + " "));
+    if (run.source.kind === "url") {
+      const link = cell("a", "", run.source.url);
+      link.href = run.source.url; link.target = "_blank"; link.rel = "noopener noreferrer";
+      meta.append(link);
+    } else {
+      meta.append(cell("span", "", sourceLabel(run) + " (" + formatBytes(run.contentBytes) + ") · "));
+      const download = cell("a", "", "Download uploaded file");
+      download.href = "/api/v1/runs/" + encodeURIComponent(run.id) + "/content";
+      meta.append(download);
+    }
+    meta.hidden = false;
+  }
+
+  /** Runs of the same URL or of byte-identical content, newest first. */
+  async function loadHistory(run) {
+    const panel = $("run-history"), generation = renderGeneration;
+    panel.hidden = true; panel.replaceChildren();
+    let runs;
+    try { runs = (await getJson("/api/v1/runs/" + encodeURIComponent(run.id) + "/history")).runs; }
+    catch (cause) { if (generation === renderGeneration) { panel.replaceChildren(cell("p", "eyebrow", "Run history"), cell("p", "group-detail", "The run history could not be loaded: " + cause.message)); panel.hidden = false; } return; }
+    if (generation !== renderGeneration) return;
+    const wrap = cell("div", "test-table-wrap"), table = cell("table", "test-table run-history-table"), head = cell("thead"), headRow = cell("tr"), body = cell("tbody");
+    for (const label of ["When", "Source", "Tool", "Failed", "Warnings", "Passed", "Unresolved", "Content SHA-256"]) headRow.append(cell("th", "", label));
+    head.append(headRow);
+    runs.forEach((entry, index) => {
+      const row = cell("tr"), when = cell("td"), content = cell("td", "data");
+      if (entry.id === run.id) { row.setAttribute("aria-current", "page"); when.append(cell("strong", "", formatTime(entry.createdAt) + " (this run)")); }
+      else { const link = cell("a", "", formatTime(entry.createdAt)); link.href = runHref(entry.id); when.append(link); }
+      const older = runs[index + 1];
+      content.append(cell("span", "", entry.contentSha256 ? entry.contentSha256.slice(0, 12) : "not recorded"));
+      if (older && entry.contentSha256 && older.contentSha256 && entry.contentSha256 !== older.contentSha256) content.append(cell("span", "status-chip check-warn run-content-changed", "changed"));
+      row.append(when, cell("td", "", sourceLabel(entry)), cell("td", "data", entry.tool.version + (entry.tool.revision ? " (" + entry.tool.revision.slice(0, 7) + ")" : "")));
+      for (const count of [entry.counts.byStatus.fail, entry.counts.byStatus.warn, entry.counts.byStatus.pass, entry.counts.unresolved]) row.append(cell("td", "data", String(count || 0)));
+      row.append(content);
+      body.append(row);
+    });
+    table.append(head, body); wrap.append(table);
+    const note = (runs.length === 1 ? "No other run has audited this URL or identical content yet." : runs.length + " runs of this URL or of identical content (same SHA-256), newest first.") + " Counts are the strict ETSI findings, as in the exports; the cards above also count the fixture-readiness, FCAF and negative-scenario checks.";
+    panel.replaceChildren(cell("p", "eyebrow", "Run history"), cell("p", "group-detail", note), wrap);
+    panel.hidden = false;
+  }
 
   function checksForArtifact(artifact) { return [fetchCheck(artifact), ...(artifact.ts119612?.checks || []), ...(artifact.ts119602?.checks || []), ...(artifact.referenceProfiles?.eudiRiTs119612?.checks || []), ...(artifact.referenceProfiles?.weBuildTs119612?.checks || [])].filter(Boolean); }
   function fetchCheck(artifact) { const fetch = artifact.fetch; if (!fetch) return null; const url = fetch.finalUrl || artifact.source || artifact.location; if (!fetch.attempted) return { id:"fetch.not_attempted", category:"fetch", status:"not_checked", severity:"info", message:"This TrustedList was not fetched.", evidence:url }; return { id:"fetch.url", category:"fetch", status:fetch.ok ? "pass" : "fail", severity:fetch.ok ? "info" : "error", message:fetch.ok ? "Fetched from " + url + "." : "Fetch failed for " + url + (fetch.error ? ": " + fetch.error : "."), evidence:url }; }
@@ -729,5 +817,30 @@ export const auditUiScript = `
   $("download-analysis-pdf").addEventListener("click", () => downloadExport("pdf", latestIsReport ? { kind:"full" } : { kind:"artifact" }, $("export-status"), $("download-analysis-pdf")));
   $("download-json").addEventListener("click", downloadJson);
   $("copy-json").addEventListener("click", copyJson);
+  $("rerun").addEventListener("click", async () => {
+    if (!currentRun) return;
+    const button = $("rerun");
+    button.disabled = true; button.textContent = "Running again…"; alertBox.hidden = true;
+    try {
+      const { run } = await request("/api/v1/runs/" + encodeURIComponent(currentRun.id) + "/rerun", {});
+      openRun(run, true);
+    } catch (cause) {
+      showError(cause instanceof Error ? cause.message : "The audit could not be run again.");
+    } finally {
+      button.disabled = false; button.textContent = "Run again";
+    }
+  });
+  $("copy-run-link").addEventListener("click", async () => {
+    if (!currentRun) return;
+    const link = window.location.origin + runHref(currentRun.id), status = $("export-status");
+    try {
+      if (!navigator.clipboard || !navigator.clipboard.writeText) throw new Error("clipboard unavailable");
+      await navigator.clipboard.writeText(link);
+      status.textContent = "Copied the link to this run: " + link;
+    } catch {
+      status.textContent = "Copy this link to share the run: " + link;
+    }
+  });
+  loadFromLocation();
 })();
 `;

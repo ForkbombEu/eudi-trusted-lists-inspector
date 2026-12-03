@@ -313,3 +313,75 @@ describe("audit UI report provenance", () => {
     }
   });
 });
+
+describe("audit UI saved runs", () => {
+  const checks: CheckResult[] = [{ id: "a.fail.1", category: "structure", status: "fail", severity: "error", message: "fail a1" }];
+  const historyRows = (harness: AuditHarness) => findAll(harness.el("run-history"), (node) => node.tagName === "TR" && node.children[0]?.tagName === "TD");
+
+  it("saves each audit as a run, moves to its link and lists the source's history", async () => {
+    const harness = new AuditHarness(auditUiScript, { fakeImport: fakeShikiImport });
+    await harness.audit(reportWithGroups([{ checks }]));
+    const [created] = harness.runRequests;
+    expect(created).toMatchObject({ method: "POST", url: "/api/v1/runs", body: { target: "lotl", url: "https://example.test/lotl.json", options: { fetch: true, concurrency: 4 } } });
+    const run = harness.runs[0];
+    expect(harness.pushedPaths).toEqual([`/runs/${run.id}`]);
+    expect(harness.el("result").hidden).toBe(false);
+    expect(elementText(harness.el("run-meta"))).toContain("https://example.test/lotl.json");
+    expect(rowsWithStatus(harness, "fail")).toHaveLength(1);
+    expect(historyRows(harness)).toHaveLength(1);
+    expect(elementText(harness.el("run-history"))).toContain("(this run)");
+
+    await harness.el("copy-run-link").click();
+    expect(harness.clipboardText).toBe(`http://harness.test/runs/${run.id}`);
+
+    harness.nextContentSha256 = "b".repeat(64);
+    await harness.el("rerun").click();
+    await harness.flush();
+    const rerun = harness.runRequests.find((request) => request.url.endsWith("/rerun"));
+    expect(rerun?.url).toBe(`/api/v1/runs/${run.id}/rerun`);
+    expect(harness.pushedPaths).toEqual([`/runs/${run.id}`, `/runs/${harness.runs[1].id}`]);
+    const rows = historyRows(harness);
+    expect(rows).toHaveLength(2);
+    expect(elementText(rows[0])).toContain("(this run)");
+    expect(elementText(rows[0])).toContain("changed");
+    expect(findAll(rows[1], (node) => node.tagName === "A")[0]).toMatchObject({ href: `/runs/${run.id}` });
+  });
+
+  it("sends pasted content and links the stored upload", async () => {
+    const harness = new AuditHarness(auditUiScript, { fakeImport: fakeShikiImport });
+    harness.el("artifact-tab").setAttribute("data-panel", "artifact");
+    await harness.el("artifact-tab").click();
+    harness.el("artifact-content").value = "<TrustServiceStatusList/>";
+    await harness.audit(artifactWithChecks(checks));
+    expect(harness.runRequests[0].body).toMatchObject({ target: "artifact", content: "<TrustServiceStatusList/>" });
+    const run = harness.runs[0];
+    const download = findAll(harness.el("run-meta"), (node) => node.tagName === "A")[0];
+    expect(download).toMatchObject({ textContent: "Download uploaded file", href: `/api/v1/runs/${run.id}/content` });
+    expect(elementText(harness.el("run-meta"))).toContain("pasted content");
+  });
+
+  it("opens a run link without running the audit again", async () => {
+    const seed = new AuditHarness(auditUiScript, { fakeImport: fakeShikiImport });
+    await seed.audit(reportWithGroups([{ checks }]));
+    const run = seed.runs[0];
+
+    const harness = new AuditHarness(auditUiScript, { fakeImport: fakeShikiImport, path: `/runs/${run.id}`, savedRuns: [run] });
+    await harness.flush();
+    expect(harness.runRequests.map((request) => `${request.method} ${request.url}`)).toEqual([
+      `GET /api/v1/runs/${run.id}`,
+      `GET /api/v1/runs/${run.id}/history`,
+    ]);
+    expect(harness.pushedPaths).toEqual([]);
+    expect(harness.el("result").hidden).toBe(false);
+    expect(rowsWithStatus(harness, "fail")).toHaveLength(1);
+  });
+
+  it("explains an unknown run link instead of showing an empty result", async () => {
+    const harness = new AuditHarness(auditUiScript, { fakeImport: fakeShikiImport, path: "/runs/AAAAAAAAAAAAAAAAAAAAAA" });
+    await harness.flush();
+    expect(harness.el("result").hidden).toBe(true);
+    expect(harness.el("form-alert").hidden).toBe(false);
+    expect(harness.el("form-alert-title").textContent).toBe("Run not found");
+    expect(harness.el("form-alert-body").textContent).toContain("does not match a saved run");
+  });
+});
