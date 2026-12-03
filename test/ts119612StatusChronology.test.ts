@@ -107,6 +107,26 @@ describe("ETSI TS 119 612 clause 5.5.5 status-start chronology", () => {
     });
   });
 
+  it("fails a backdated service whose type is absent from the immediate predecessor (clause 5.5.5)", async () => {
+    const [prior, current] = await Promise.all([snapshot(EAA_PRIOR), readFile(EAA_CURRENT, "utf8")]);
+    const newType = current.replace(
+      "<ServiceTypeIdentifier>http://uri.etsi.org/TrstSvc/Svctype/EAA<",
+      "<ServiceTypeIdentifier>http://uri.etsi.org/TrstSvc/Svctype/EAA/Pub-EAA<",
+    );
+    const finding = await statusStart(newType, [prior]);
+
+    expect(finding).toMatchObject({
+      status: "fail",
+      severity: "error",
+      evidence: expect.objectContaining({
+        predecessorRelation: "immediate_predecessor",
+        newOrChangedStatus: true,
+        priorServicePresent: false,
+        priorSource: EAA_PRIOR,
+      }),
+    });
+  });
+
   it("reports inconclusive when the predecessor has no comparably identified service of the same type", async () => {
     const [priorXml, current] = await Promise.all([readFile(EAA_PRIOR, "utf8"), readFile(EAA_CURRENT, "utf8")]);
     const priorWithoutIdentity = withServiceInformation(priorXml, (service) => service.replace(

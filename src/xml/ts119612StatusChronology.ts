@@ -359,10 +359,10 @@ function matchedState(
     && entry.identityKeys.some((key) => current.identityKeys.includes(key))
   ));
   if (!match) {
+    // No same-type service at all is a newly appearing service; an
+    // identity-less same-type entry leaves the predecessor state unknown.
     return {
-      kind: sameType.length > 0 && sameType.every((entry) => entry.identityKeys.length > 0)
-        ? "absent"
-        : "unmatched_identity",
+      kind: sameType.every((entry) => entry.identityKeys.length > 0) ? "absent" : "unmatched_identity",
       snapshot,
       state: {},
     };
