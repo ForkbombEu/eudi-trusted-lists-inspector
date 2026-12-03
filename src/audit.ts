@@ -105,6 +105,9 @@ export async function runAudit(options: CliOptions, tool: string | BuildInfo): P
   const ts119615 = options.ts119615Evidence
     ? JSON.parse(await readFile(options.ts119615Evidence, "utf8")) as TrustListContextOptions["ts119615"]
     : undefined;
+  if (ts119615 && typeof ts119615.target?.source !== "string") {
+    throw new Error("Invalid TS 119 615 evidence: target.source must name the audited artifact");
+  }
   const runtime = options.runtimeEvidence
     ? JSON.parse(await readFile(options.runtimeEvidence, "utf8")) as unknown
     : undefined;
@@ -518,21 +521,27 @@ function attachPilotResultAxes(
   result: TrustedListAuditResult,
   options: Pick<AuditCoreOptions, "context" | "profile">,
 ): TrustedListAuditResult {
+  const describes = (location: string) => [result.source, result.location, result.fetch.finalUrl].includes(location);
   const evidence = options.context?.aptitudeTrustContext;
   if (evidence && options.profile) {
-    const targetMatches = evidence.target.source === result.source || evidence.target.source === result.location;
     const typeMatches = options.profile.requestedLoteType === evidence.target.requestedLoteType;
     const profileMatches = options.profile.id === evidence.target.profileId;
-    if (targetMatches && typeMatches && profileMatches) {
+    if (describes(evidence.target.source) && typeMatches && profileMatches) {
       result.aptitudeTrustContext = assessAptitudeTrustContext(deriveTrustEvidence(evidence, result));
     }
   }
   const ts119615 = options.context?.ts119615;
-  if (ts119615 || options.profile) {
-    result.ts119615Coverage = assessTs119615Consumption(ts119615 ?? { listOnly: true });
+  if (ts119615?.target && describes(ts119615.target.source)) {
+    result.ts119615Coverage = assessTs119615Consumption(ts119615);
+  } else if (options.profile) {
+    result.ts119615Coverage = assessTs119615Consumption({ listOnly: true });
   }
   const runtime = options.context?.runtime;
-  if (runtime && options.profile) result.aptitudeRuntime = assessAptitudeRuntimeTransition(runtime);
+  if (runtime && options.profile && describes(runtime.candidate.artifactLocation)) {
+    result.aptitudeRuntime = assessAptitudeRuntimeTransition(runtime, undefined, {
+      audited: { sha256: result.fetch.sha256, payloadSha256: result.aptitudeProfile?.payload.sha256 },
+    });
+  }
   return result;
 }
 

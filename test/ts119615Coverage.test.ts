@@ -349,19 +349,21 @@ describe("ETSI TS 119 615 V1.4.1 consumption coverage", () => {
 
   it("attaches the edition-pinned ledger to an audit and renders it in Markdown", async () => {
     const content = await readFile("test/fixtures/json-lote.json", "utf8");
-    const result = await assessArtifactContent({
+    const audit = (target: string) => assessArtifactContent({
       content,
       source: "local-json-lote",
       contentType: "application/json",
       strict: false,
       includeJsonLoteChecks: true,
-      context: { ts119615: { listOnly: true, evaluationTime: "2026-12-02T12:00:00Z" } },
+      context: { ts119615: { target: { source: target }, listOnly: true, evaluationTime: "2026-12-02T12:00:00Z" } },
     });
+    const result = await audit("local-json-lote");
     expect(result.ts119615Coverage).toMatchObject({
       standard: { version: "V1.4.1" },
       editionPins: { substitution: "none" },
       axes: { qeaaDetermination: { outcome: "not_checked", pilotOnly: true } },
     });
+    expect((await audit("https://lists.example.test/another-list")).ts119615Coverage).toBeUndefined();
 
     const lotl = await readFile("test/fixtures/lotl.json", "utf8");
     const report = await runAuditFromContent(lotl, {

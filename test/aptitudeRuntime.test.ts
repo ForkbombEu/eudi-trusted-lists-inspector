@@ -401,26 +401,41 @@ describe("APTITUDE runtime persistence boundaries", () => {
 });
 
 describe("APTITUDE runtime result integration", () => {
-  it("attaches the deterministic runtime result to an audit without changing strict findings", async () => {
+  const profile = { id: "aptitude-pr135-1941b7f", requestedLoteType: "http://uri.etsi.org/19602/LoTEType/EUPIDProvidersList" } as const;
+  const auditWith = async (runtime?: AptitudeRuntimeEvidence) => {
     const content = await readFile("test/fixtures/json-lote.json", "utf8");
-    const base = {
+    return assessArtifactContent({
       content,
       source: "local-json-lote",
       contentType: "application/json",
       strict: false,
       includeJsonLoteChecks: true,
-    } as const;
-    const withoutRuntime = await assessArtifactContent({ ...base, context: {} });
-    const withRuntime = await assessArtifactContent({
-      ...base,
-      profile: { id: "aptitude-pr135-1941b7f", requestedLoteType: "http://uri.etsi.org/19602/LoTEType/EUPIDProvidersList" },
-      context: { runtime: evidence() },
+      ...(runtime ? { profile, context: { runtime } } : { context: {} }),
     });
+  };
+  const forAudited = (artifactSha256: string) => {
+    const base = evidence();
+    return evidence({ candidate: { ...base.candidate, artifactLocation: "local-json-lote", artifactSha256 } });
+  };
+
+  it("attaches the deterministic runtime result to an audit without changing strict findings", async () => {
+    const sha256 = createHash("sha256").update(await readFile("test/fixtures/json-lote.json")).digest("hex");
+    const withoutRuntime = await auditWith();
+    const withRuntime = await auditWith(forAudited(sha256));
     expect(withRuntime.aptitudeRuntime).toMatchObject({ status: "accepted", scopeKey: runtimeScopeKey(identity()) });
+    expect(status(withRuntime.aptitudeRuntime!, "aptitude.runtime.artifact_binding")).toBe("pass");
     expect(withoutRuntime.aptitudeRuntime).toBeUndefined();
     expect(withRuntime.ts119602.checks.map((entry) => [entry.id, entry.status])).toEqual(
       withoutRuntime.ts119602.checks.map((entry) => [entry.id, entry.status]),
     );
+  });
+
+  it("does not attach evidence about another list and refuses evidence about other bytes", async () => {
+    expect((await auditWith(evidence())).aptitudeRuntime).toBeUndefined();
+
+    const mismatch = (await auditWith(forAudited("f".repeat(64)))).aptitudeRuntime;
+    expect(mismatch).toMatchObject({ status: "refused", subStatus: "RUNTIME_EVIDENCE_ARTIFACT_MISMATCH" });
+    expect(status(mismatch!, "aptitude.runtime.artifact_binding")).toBe("fail");
   });
 });
 

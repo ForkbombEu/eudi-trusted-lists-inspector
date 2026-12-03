@@ -51,9 +51,13 @@ A LoTE signed-content digest is the SHA-256 of the exact JWS payload octets; the
 
 Logical scope is profile/type/territory/requested type/logical list identity, not the fetch location, so an authenticated location update keeps rollback protection. Archived LOTL pivots stay outside current freshness and high-water checks and never substitute for an operational list. Removal/withdrawal and missing predecessor evidence do not establish historical entitlement. The pinned draft's `LOTE_PROFILE_VIOLATION` versus `LOTE_NOT_YET_VALID` choice for a future issue time is recorded as an ambiguity; the chosen primary sub-status and the preserved cause are both visible.
 
+Runtime evidence describes one artifact. It is attached only to the result whose source, location or final URL equals `candidate.artifactLocation`, and runtime use is refused (`RUNTIME_EVIDENCE_ARTIFACT_MISMATCH`) when the candidate's `artifactSha256` or JWS payload digest differs from the audited bytes. It is never copied onto sibling or child lists.
+
 ### ETSI TS 119 615 V1.4.1 consumption coverage
 
 The `ts119615Coverage` result is edition-pinned to ETSI TS 119 615 V1.4.1 (01.04.01, 2026-05). A separately selected WE BUILD V1.3.1 contract is retained as its own edition identity and is not substituted for the ETSI edition. The machine-readable ledger lists each bounded requirement with its clause/procedure identifier, evidence scope, real test pointers and a dynamic `implemented`, `partial`, `missing_input` or `not_implemented` status. This is a bounded consumption assessment, not a complete TS 119 615 implementation or certification.
+
+Caller-supplied TS 119 615 evidence names the artifact it describes in `target.source` and is attached only to that result. When a pilot profile is selected, every other result receives the list-only ledger, never another list's evidence.
 
 The evaluator keeps the source-defined LOTL/TL Status and Sub-Status separate from pilot runtime acceptance. `EUTL_VERIFICATION_PASSED` and `WARNING_EUTL_NEXTUPDATE_PASSED` may coexist with a pilot runtime refusal for an overdue current TL; the authentication outcome is not rewritten to make the combined result red. Certificate-to-service matching keeps a direct identity match separate from an issuing-CA path; CA anchor rules are not imposed on a direct list signer or non-CA identity. Service type/status is evaluated at the caller-supplied evaluation time. Only the exact `http://uri.etsi.org/TrstSvc/Svctype/EAA/Q` service type supports a QEAA determination; `EAA`, a generic declaration, a filename or a valid generic certificate path does not.
 

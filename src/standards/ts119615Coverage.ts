@@ -240,6 +240,8 @@ export interface Ts119615HistoryEvidence {
 }
 
 export interface Ts119615ConsumptionEvidence {
+  /** The audited artifact (source, location or final URL) the evidence describes; required by API and CLI. */
+  target?: { source: string };
   listOnly?: boolean;
   evaluationTime?: string;
   requestedServiceType?: "EAA" | "EAA/Q";

@@ -299,11 +299,15 @@ export function deriveXmlSignedContentDigest(
   };
 }
 
-/** Pure deterministic transition assessment. `now` is the evaluation clock. */
+/**
+ * Pure deterministic transition assessment. `now` is the evaluation clock.
+ * `audited` holds the hashes of the artifact this result is attached to; the
+ * evidence is refused when its candidate names different bytes.
+ */
 export function assessAptitudeRuntimeTransition(
   evidence: AptitudeRuntimeEvidence,
   now: Date = new Date(evidence.evaluationTime),
-  options: { deferStateCommit?: boolean } = {},
+  options: { deferStateCommit?: boolean; audited?: { sha256?: string; payloadSha256?: string } } = {},
 ): AptitudeRuntimeAssessment {
   const checks: CheckResult[] = [];
   const add = (id: string, status: CheckResult["status"], severity: CheckResult["severity"], message: string, detail?: unknown) => {
@@ -318,6 +322,33 @@ export function assessAptitudeRuntimeTransition(
     return result;
   }
   const evaluationIso = evaluation.toISOString();
+
+  const { audited } = options;
+  if (audited) {
+    const candidateSha = evidence.candidate.artifactSha256?.toLowerCase();
+    const digest = evidence.candidate.signedContentDigest;
+    const candidatePayload = digest?.source === "jws_payload_octets" ? digest.value?.toLowerCase() : undefined;
+    const comparisons = [
+      { field: "artifactSha256", evidence: candidateSha, audited: audited.sha256?.toLowerCase() },
+      { field: "signedContentDigest", evidence: candidatePayload, audited: audited.payloadSha256?.toLowerCase() },
+    ].filter((entry) => entry.evidence !== undefined && entry.audited !== undefined);
+    const mismatches = comparisons.filter((entry) => entry.evidence !== entry.audited);
+    if (mismatches.length > 0) {
+      const result = baseAssessment(evidence, scopeKey, "refused", checks);
+      result.subStatus = "RUNTIME_EVIDENCE_ARTIFACT_MISMATCH";
+      add("aptitude.runtime.artifact_binding", "fail", "critical", "The runtime evidence names different bytes from the audited artifact, so it cannot accept them.", { mismatches });
+      return result;
+    }
+    add(
+      "aptitude.runtime.artifact_binding",
+      comparisons.length > 0 ? "pass" : "not_checked",
+      comparisons.length > 0 ? "info" : "warning",
+      comparisons.length > 0
+        ? "The runtime evidence names the audited bytes."
+        : "The runtime evidence names the audited location but no artifact or payload digest, so it is bound by location only.",
+      { matched: comparisons.map((entry) => entry.field) },
+    );
+  }
 
   if (evidence.candidate.role === "archived_lotl_pivot") {
     const result = baseAssessment(evidence, scopeKey, "not_applicable", checks);

@@ -436,8 +436,15 @@ const ts119615CredentialAssertion = {
 
 const ts119615ConsumptionEvidence = {
   type: "object",
+  required: ["target"],
   additionalProperties: false,
   properties: {
+    target: {
+      type: "object",
+      required: ["source"],
+      additionalProperties: false,
+      properties: { source: { type: "string", minLength: 1, maxLength: 2000 } },
+    },
     listOnly: { type: "boolean" },
     evaluationTime: { type: "string", format: "date-time" },
     requestedServiceType: { type: "string", enum: ["EAA", "EAA/Q"] },

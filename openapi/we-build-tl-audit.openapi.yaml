@@ -960,11 +960,19 @@ components:
         ts119615:
           type: object
           additionalProperties: true
+          required: [target]
+          properties:
+            target:
+              type: object
+              required: [source]
+              properties:
+                source: { type: string, minLength: 1, maxLength: 2000 }
+              description: The audited artifact this evidence describes, by source, location or final URL. The evidence is attached only to that result.
           description: Bounded ETSI TS 119 615 V1.4.1 consumption evidence for LOTL/TL authentication, certificate-to-service matching, service type/status at evaluation time, the 4.12 attestation-content gate and caller-supplied credential validation. A list-only input reports 4.12 as not assessed.
         runtime:
           type: object
           additionalProperties: true
-          description: Caller-supplied Aptitude runtime evidence (evaluation clock, prior accepted state, candidate sequence/digest, refresh and state-commit outcomes). Inspector stays stateless; no accepted state is shared across requests.
+          description: Caller-supplied Aptitude runtime evidence (evaluation clock, prior accepted state, candidate sequence/digest, refresh and state-commit outcomes). Inspector stays stateless; no accepted state is shared across requests. The result is attached only to the result whose source, location or final URL equals candidate.artifactLocation, and is refused when the candidate's artifactSha256 or JWS payload digest differs from the audited bytes.
         maxDereferences: { type: integer, minimum: 1, maximum: 32, default: 16 }
         maxBytesPerArtifact: { type: integer, minimum: 1, maximum: 20971520, default: 5242880 }
         concurrency: { type: integer, minimum: 1, maximum: 32, default: 4 }
