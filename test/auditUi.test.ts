@@ -292,4 +292,18 @@ describe("audit UI report provenance", () => {
     expect(elementText(unpinned.el("provenance"))).toContain("ETSI TS 119 612 2.4.1");
     expect(elementText(unpinned.el("provenance"))).toContain("no build revision, so no link to the pinned schemas");
   });
+
+  it("shows the build revision alone, and explains only a missing one", async () => {
+    const standards = await loadAppliedStandardsProvenance();
+    const checks: CheckResult[] = [{ id: "a.pass.1", category: "profile", status: "pass", severity: "info", message: "pass" }];
+    for (const [tool, expected] of [
+      [createBuildInfo({ version: "0.0.0-test", env: { BUILD_REVISION: "4d45f7bb5b19e9479131ca251eb3b5317107562f" } }), "4d45f7bb5b19e9479131ca251eb3b5317107562f"],
+      [createBuildInfo({ version: "0.0.0-test" }), "not available (no embedded or configured build revision)"],
+    ] as const) {
+      const harness = new AuditHarness(auditUiScript, { fakeImport: fakeShikiImport });
+      await harness.audit({ ...reportWithGroups([{ checks }]), provenance: createAuditProvenance({ tool, assessmentTime: "2026-12-03T00:00:00.000Z", standards }) });
+      const row = findByClass(harness.el("provenance"), "provenance-row").find((item) => item.children[0].textContent === "Build revision");
+      expect(row?.children[1].textContent).toBe(expected);
+    }
+  });
 });

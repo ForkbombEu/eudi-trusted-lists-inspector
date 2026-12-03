@@ -563,8 +563,7 @@ export const auditUiScript = `
     const panel = $("provenance"), tool = provenance && provenance.tool;
     if (!tool) { panel.hidden = true; panel.replaceChildren(); return; }
     const row = (label, value) => { const item = cell("div", "provenance-row"); item.append(cell("span", "provenance-label", label), typeof value === "string" ? cell("span", "provenance-value", value) : value); return item; };
-    const source = { embedded_build:"embedded in the build", environment:"configured with BUILD_REVISION", unavailable:"no embedded or configured build revision" }[tool.revisionSource] || "source not recorded";
-    const revision = tool.revision ? tool.revision + " (" + source + ")" : "not available (" + source + ")";
+    const revision = tool.revision || "not available (no embedded or configured build revision)";
     const standards = provenance.standards || [], schemas = cell("span", "provenance-value");
     standards.forEach((standard, index) => {
       const label = standard.standard + " " + standard.version;

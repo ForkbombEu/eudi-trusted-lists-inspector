@@ -196,7 +196,6 @@ describe("report provenance", () => {
     expect(auditUiScript).toContain("function renderProvenance(provenance)");
     expect(auditUiScript).toContain('"Report provenance"');
     expect(auditUiScript).toContain("not available (");
-    expect(auditUiScript).toContain("embedded in the build");
     expect(auditUiScript).not.toMatch(/verified revision/i);
   });
 });
