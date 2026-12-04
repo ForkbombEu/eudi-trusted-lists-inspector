@@ -74,6 +74,8 @@ export interface AuthorisedSignerSet {
   /** True only when the certificate set itself was authenticated outside the OJA page. */
   materialIndependentlyAuthenticated: boolean;
   origin: string;
+  /** SHA-256 of the OJA publication this set was taken from. */
+  publicationSha256?: string;
 }
 
 export interface PointerContextEvidence {
@@ -708,6 +710,17 @@ function assessSignerAuthorisation(
       evidence: { signer, materialSource: set.materialSource, ojaPublication },
     };
   }
+  const ojaSha256 = ojaPublication.observedSha256 ?? ojaPublication.pinnedSha256;
+  const setSha256 = set.publicationSha256?.toLowerCase();
+  const setMatchesOja = setSha256 && ojaSha256 ? setSha256 === ojaSha256 : null;
+  if (authority === "pilot_bootstrap_only" && setMatchesOja === false) {
+    return {
+      outcome: "fail",
+      detail: "The signer matches an OJA signer set, but that set was taken from a different OJA publication than the one assessed; a set from another OJA version is not accepted.",
+      authority: "not_established",
+      evidence: { signer, materialSource: set.materialSource, setPublicationSha256: setSha256, ojaPublicationSha256: ojaSha256 },
+    };
+  }
   if (authority === "pilot_bootstrap_only") {
     checks.push({
       id: "aptitude.trust.signer.bootstrap_only",
@@ -715,7 +728,7 @@ function assessSignerAuthorisation(
       status: "pass",
       severity: "warning",
       message: "The signer matches the configured OJA signer set. This authorises the list under the pilot bootstrap assumption only; it does not authenticate OJA.",
-      evidence: { signer, materialSource: set.materialSource, origin: set.origin },
+      evidence: { signer, materialSource: set.materialSource, origin: set.origin, setPublicationSha256: setSha256 ?? null, ojaPublicationSha256: ojaSha256 ?? null, setMatchesOja },
     });
   }
   return {

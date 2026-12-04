@@ -177,6 +177,35 @@ describe("APTITUDE scoped trust context", () => {
     expect(JSON.stringify(createResultAxisBlocks()({ aptitudeTrustContext: changed }))).toContain(`mismatch; pinned ${pinned}; captured `);
   });
 
+  it("refuses an OJA signer set taken from a different OJA publication than the one assessed", () => {
+    const publication = Buffer.from("OJA publication as reviewed\n");
+    const current = createHash("sha256").update(publication).digest("hex");
+    const older = "0".repeat(64);
+    const assess = (setSha256: string | undefined, oja: Partial<AptitudeTrustContextEvidence["oja"]>, independent = false) => assessAptitudeTrustContext(baseEvidence({
+      oja: { ...baseEvidence().oja, ...oja },
+      authorisedSigners: [signerSet({ publicationSha256: setSha256, materialIndependentlyAuthenticated: independent })],
+    }));
+    const bootstrap = (result: AptitudeTrustContextAssessment) => result.checks.find((entry) => entry.id === "aptitude.trust.signer.bootstrap_only");
+
+    // The capture is the reference when supplied; otherwise the pinned hash.
+    const sameVersion = assess(current.toUpperCase(), { publicationBase64: publication.toString("base64") });
+    expect(axis(sameVersion, "signerAuthorisation")).toMatchObject({ outcome: "pass", authority: "pilot_bootstrap_only" });
+    expect(bootstrap(sameVersion)?.evidence).toMatchObject({ setMatchesOja: true, ojaPublicationSha256: current });
+
+    const olderSet = assess(older, { publicationBase64: publication.toString("base64") });
+    expect(axis(olderSet, "signerAuthorisation")).toMatchObject({ outcome: "fail", authority: "not_established" });
+    expect(axis(olderSet, "signerAuthorisation").detail).toContain("different OJA publication");
+    expect(axis(assess(older, { publicationSha256: current }), "signerAuthorisation").outcome).toBe("fail");
+
+    // Without an OJA hash to compare against, the set's version is recorded but not judged.
+    const unknownVersion = assess(older, {});
+    expect(axis(unknownVersion, "signerAuthorisation").outcome).toBe("pass");
+    expect(bootstrap(unknownVersion)?.evidence).toMatchObject({ setMatchesOja: null, setPublicationSha256: older });
+
+    // A set authenticated outside OJA does not depend on the OJA version.
+    expect(axis(assess(older, { publicationSha256: current }, true), "signerAuthorisation").outcome).toBe("pass");
+  });
+
   it("authorises an index child only through an authenticated parent or explicit caller policy", () => {
     const authenticated = assessAptitudeTrustContext(baseEvidence({
       discovery: "index_child",

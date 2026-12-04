@@ -291,6 +291,7 @@ const aptitudeTrustContextEvidence = {
           materialSource: { type: "string", minLength: 1 },
           materialIndependentlyAuthenticated: { type: "boolean" },
           origin: { type: "string", minLength: 1 },
+          publicationSha256: { type: "string", pattern: "^[A-Fa-f0-9]{64}$" },
         },
       },
     },
