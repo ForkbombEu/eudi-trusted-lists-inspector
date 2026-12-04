@@ -133,6 +133,47 @@ describe("APTITUDE PR #135 pilot profile", () => {
     }));
   });
 
+  it("dispatches the APTITUDE EAA type as an unsupported custom profile in the strict assessment", async () => {
+    const certificate = createTestCertificate();
+    const eaa = aptitudeLoteTypeProfileById("eaa");
+    expect(eaa.loteType).toBe("http://aptitude-consortium.github.io/LoTEType/EAAProvidersList");
+    const content = pilotCompactJws(createPilotLoTE(eaa, certificate), certificate);
+    const strict = (profile?: AptitudeProfileSelection) => assessArtifactContent({
+      content,
+      contentType: "application/jwt",
+      strict: false,
+      includeJsonLoteChecks: true,
+      profile,
+    });
+
+    const withoutProfile = await strict();
+    expect(withoutProfile.ts119602.checks).toContainEqual(expect.objectContaining({
+      id: "ts119602.profile.dispatch",
+      status: "unsupported",
+      evidence: expect.objectContaining({
+        embeddedType: eaa.loteType,
+        applicationProfile: "custom_or_unregistered",
+        applicationProfileConformance: "not_established",
+      }),
+    }));
+    // Not mistaken for an Annex D-I list: no Annex profile is selected and no Annex profile finding is produced.
+    expect(withoutProfile.ts119602.checks).toContainEqual(expect.objectContaining({
+      id: "ts119602.profile.selection",
+      status: "not_checked",
+      message: "No Annex D-I profile is selected from the embedded LoTE type.",
+    }));
+    const generic = ["ts119602.profile.dispatch", "ts119602.profile.selection"];
+    expect(withoutProfile.ts119602.checks.filter((check) => check.id.startsWith("ts119602.profile.") && !generic.includes(check.id))).toEqual([]);
+    expect(withoutProfile.ts119602.conformanceLevel).not.toBe("conformant");
+
+    // Selecting the pilot adds its own result and leaves the strict findings unchanged.
+    const withProfile = await strict(createSelection(certificate, eaa));
+    expect(withProfile.aptitudeProfile?.status).toBe("PROCESS_PASSED");
+    expect(withProfile.ts119602.checks.map((check) => [check.id, check.status])).toEqual(
+      withoutProfile.ts119602.checks.map((check) => [check.id, check.status]),
+    );
+  });
+
   it("produces one valid fixture for every pilot type", () => {
     const certificate = createTestCertificate();
     const results = APTITUDE_PR135_LOTE_TYPES.map((typeProfile) => ({
