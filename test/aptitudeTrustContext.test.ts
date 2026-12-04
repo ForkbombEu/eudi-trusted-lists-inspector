@@ -21,7 +21,8 @@ import {
   type TrustActorCertificate,
 } from "../src/profiles/aptitudeTrustContext.js";
 import { APTITUDE_PR135_PROFILE_ID, aptitudeLoteTypeProfileById } from "../src/profiles/aptitudePr135.js";
-import { createPilotLoTE, createSelection, createTestCertificate, pilotCompactJws } from "./helpers/aptitudeFixtures.js";
+import { createPilotLoTE, createSelection, createTestCertificate, pilotCompactJws, type TestCertificate } from "./helpers/aptitudeFixtures.js";
+import type { AptitudeProfileSelection } from "../src/types.js";
 
 const PID_TYPE = aptitudeLoteTypeProfileById("pid").loteType;
 const EAA_Q = "http://uri.etsi.org/TrstSvc/Svctype/EAA/Q";
@@ -293,6 +294,64 @@ describe("APTITUDE scoped trust context", () => {
     expect(pid.routing.eaaType).toBe("eu_provider_list");
     expect(route(pid)).toBe("pass");
     expect(axis(pid, "serviceEligibility").outcome).toBe("pass");
+  });
+});
+
+describe("APTITUDE trust context over a genuinely signed pilot LoTE", () => {
+  const pid = aptitudeLoteTypeProfileById("pid");
+  const issuer = createTestCertificate({ commonName: "PID List Signer" });
+  // Same subject, different key: only the certificate fingerprint tells them apart.
+  const rogue = createTestCertificate({ commonName: "PID List Signer" });
+  const target: ArtifactScope = { ...scope, source: "signed-pid.jwt" };
+  const scopedSet = (certificate: TestCertificate, overrides: Partial<AuthorisedSignerSet> = {}) => signerSet({
+    scope: target,
+    signers: [{ role: "list_signer", subject: certificate.subject, certificateFingerprintSha256: certificate.fingerprintSha256 }],
+    ...overrides,
+  });
+  const signedBy = (certificate: TestCertificate) => pilotCompactJws(createPilotLoTE(pid, certificate), certificate);
+  const audit = async (
+    content: string,
+    evidence: Partial<AptitudeTrustContextEvidence>,
+    profile: AptitudeProfileSelection = createSelection(issuer, pid),
+  ) => (await assessArtifactContent({
+    content,
+    source: "signed-pid.jwt",
+    contentType: "application/jwt",
+    strict: false,
+    includeJsonLoteChecks: true,
+    profile,
+    // The caller's own signature claim is deliberately wrong; the Inspector's verification replaces it.
+    context: { aptitudeTrustContext: baseEvidence({ target, signature: { integrity: "invalid" }, authorisedSigners: [scopedSet(issuer)], ...evidence }) },
+  })).aptitudeTrustContext!;
+
+  it("authorises a direct signed LoTE only from the Inspector's verification and the scoped signer set", async () => {
+    const correct = await audit(signedBy(issuer), {});
+    expect(axis(correct, "signatureIntegrity")).toMatchObject({ outcome: "pass", source: "inspector" });
+    expect(axis(correct, "signerAuthorisation")).toMatchObject({ outcome: "pass", authority: "pilot_bootstrap_only" });
+    expect(correct.pilotAuthority).toBe("not_established");
+
+    const wrongScopedSigner = await audit(signedBy(issuer), { authorisedSigners: [scopedSet(rogue)] });
+    expect(axis(wrongScopedSigner, "signatureIntegrity").outcome).toBe("pass");
+    expect(axis(wrongScopedSigner, "signerAuthorisation").outcome).toBe("fail");
+
+    const rogueKey = await audit(signedBy(rogue), {}, createSelection(rogue, pid));
+    expect(axis(rogueKey, "signatureIntegrity").outcome).toBe("pass");
+    expect(axis(rogueKey, "signerAuthorisation").outcome).toBe("fail");
+
+    const [header, payload, signature] = signedBy(issuer).split(".");
+    const flipped = `${signature.slice(0, 10)}${signature[10] === "A" ? "B" : "A"}${signature.slice(11)}`;
+    const tampered = await audit(`${header}.${payload}.${flipped}`, {});
+    expect(axis(tampered, "signatureIntegrity")).toMatchObject({ outcome: "fail", source: "inspector" });
+
+    const noCertificateMaterial = await audit(signedBy(issuer), {
+      signature: { integrity: "valid", signer: { role: "list_signer", subject: issuer.subject, certificateFingerprintSha256: issuer.fingerprintSha256 } },
+    }, { id: APTITUDE_PR135_PROFILE_ID, requestedLoteType: pid.loteType });
+    expect(axis(noCertificateMaterial, "signatureIntegrity").outcome).not.toBe("pass");
+    expect(axis(noCertificateMaterial, "signerAuthorisation").outcome).toBe("not_checked");
+
+    const noBootstrapSet = await audit(signedBy(issuer), { authorisedSigners: [] });
+    expect(axis(noBootstrapSet, "signatureIntegrity").outcome).toBe("pass");
+    expect(axis(noBootstrapSet, "signerAuthorisation").outcome).toBe("not_checked");
   });
 });
 
