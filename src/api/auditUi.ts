@@ -444,11 +444,21 @@ export const auditUiScript = `
   }
   function cell(tag, className, text) { const node = document.createElement(tag); if (className) node.className = className; if (text !== undefined) node.textContent = text; return node; }
 
+  // Evidence shows as indented JSON, also when it arrives as a JSON string. It is
+  // built only when "View evidence" opens, so long evidence costs nothing until read.
+  const evidenceLimit = 20000;
+  function clipEvidence(text) {
+    return text.length > evidenceLimit ? text.slice(0, evidenceLimit - 1) + "… (truncated here; the complete evidence remains in the JSON result)" : text;
+  }
   function evidencePreview(value) {
+    let data = value;
+    if (typeof value === "string") {
+      if (!/^\\s*[[{]/.test(value)) return clipEvidence(value);
+      try { data = JSON.parse(value); } catch { return clipEvidence(value); }
+    }
     let text;
-    try { text = typeof value === "string" ? value : JSON.stringify(value); } catch { text = String(value); }
-    if (text === undefined) text = String(value);
-    return text.length > 4000 ? text.slice(0, 3999) + "… (truncated here; the complete evidence remains in the JSON result)" : text;
+    try { text = JSON.stringify(data, null, 2); } catch { text = undefined; }
+    return clipEvidence(text === undefined ? String(value) : text);
   }
   function explanationTerms(explanation) {
     const list = cell("dl", "check-explanation-list");
@@ -477,8 +487,9 @@ export const auditUiScript = `
       message.append(details);
     }
     if (item.evidence !== undefined) {
-      const details = cell("details", "check-evidence");
-      details.append(cell("summary", "", "View evidence"), cell("pre", "check-evidence-pre", evidencePreview(item.evidence)));
+      const details = cell("details", "check-evidence"), pre = cell("pre", "check-evidence-pre");
+      details.append(cell("summary", "", "View evidence"), pre);
+      details.addEventListener("toggle", () => { if (details.open && !pre.textContent) pre.textContent = evidencePreview(item.evidence); });
       message.append(details);
     }
     row.append(name, state, message);

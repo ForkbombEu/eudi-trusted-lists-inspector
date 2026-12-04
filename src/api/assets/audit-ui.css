@@ -225,6 +225,7 @@ main {
 .findings-table-wrap {
   max-height: 480px;
   overflow: auto;
+  scrollbar-gutter: stable;
   background: linear-gradient(var(--brand-secondary-strong) 40px, var(--bg) 40px);
 }
 
@@ -761,6 +762,16 @@ main {
 .check-explanation-list dd {
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+/* Opened evidence and explanations take the message column's width without
+   adding to it: a zero intrinsic width keeps the table's column sizes where
+   they were, and long evidence scrolls inside its own box. */
+.check-explanation-list,
+.check-evidence-pre {
+  box-sizing: border-box;
+  width: 0;
+  min-width: 100%;
 }
 
 .check-evidence-pre {

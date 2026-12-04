@@ -123,6 +123,31 @@ describe("audit UI status model", () => {
     expect(rowsWithStatus(harness, "pass").every((row) => row.hidden === false)).toBe(true);
   });
 
+  it("shows evidence as indented JSON once View evidence is opened", async () => {
+    const object = { results: [{ path: "/a", outcome: "invalid" }], checkedCount: 1 };
+    const checks: CheckResult[] = [
+      { id: "e.object", category: "structure", status: "fail", severity: "error", message: "object", evidence: object },
+      { id: "e.json_string", category: "structure", status: "fail", severity: "error", message: "json text", evidence: JSON.stringify(object) },
+      { id: "e.plain", category: "structure", status: "fail", severity: "error", message: "plain", evidence: "https://example.test/{not json" },
+    ];
+    const harness = new AuditHarness(auditUiScript, { fakeImport: fakeShikiImport });
+    await harness.audit(reportWithGroups([{ checks }]));
+    await summaryFilter(harness, "fail").click();
+
+    const evidence = async (id: string) => {
+      const details = findByClass(rowFor(harness, id), "check-evidence")[0]!;
+      const pre = findByClass(details, "check-evidence-pre")[0]!;
+      expect(pre.textContent).toBe("");
+      (details as TestNode & { open?: boolean }).open = true;
+      await details.dispatch("toggle");
+      return pre.textContent;
+    };
+    const indented = JSON.stringify(object, null, 2);
+    expect(await evidence("e.object")).toBe(indented);
+    expect(await evidence("e.json_string")).toBe(indented);
+    expect(await evidence("e.plain")).toBe("https://example.test/{not json");
+  });
+
   it("filters and opens only the group whose pill was pressed", async () => {
     const groupA: CheckResult[] = [
       { id: "a.pass.1", category: "profile", status: "pass", severity: "info", message: "pass a1" },
@@ -201,7 +226,10 @@ describe("audit UI status model", () => {
     expect(elementText(rowFor(harness, "ts119612.coverage.complete"))).toContain("Family counts are not additional check records");
     expect(elementText(rowFor(harness, "ts119612.coverage.complete"))).toContain("45 partial");
     expect(elementText(rowFor(harness, "ts119612.signature.revocation"))).toContain("not the same as 'not revoked'");
-    expect(elementText(rowFor(harness, "signature.signer_trust"))).toContain('"signer":"embedded-only"');
+    const signerEvidence = findByClass(rowFor(harness, "signature.signer_trust"), "check-evidence")[0] as TestNode & { open?: boolean };
+    signerEvidence.open = true;
+    await signerEvidence.dispatch("toggle");
+    expect(elementText(rowFor(harness, "signature.signer_trust"))).toContain('"signer": "embedded-only"');
 
     await summaryFilter(harness, "inconclusive").click();
     expect(elementText(rowFor(harness, "ts119612.service.1.1.certificate_role"))).toContain("Rule not implemented by the Inspector");
