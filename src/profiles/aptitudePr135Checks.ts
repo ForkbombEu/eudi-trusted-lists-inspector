@@ -470,16 +470,24 @@ function statusStartPublication(
     const priorIssue = parseTs119602UtcDateTime(listInformation(entry.loTE)?.ListIssueDateTime);
     return !priorIssue || priorIssue.getTime() >= issue.getTime();
   });
+  const contradiction = (message: string): CheckOutcome => ({
+    status: "inconclusive",
+    severity: "warning",
+    message: `StatusStartingTime is before the ListIssueDateTime, but ${message}, so no introducing publication is chosen.`,
+    evidence: { ...chronologyEvidence, contradictoryHistory: true, predecessorSources: immediate.map((entry) => entry.source) },
+  });
+  if (laterPredecessor) return contradiction("a supplied preceding pilot LoTE is not issued earlier than this one");
   const identities = certificateValues(information.ServiceDigitalIdentity);
-  const states = immediate.map((entry) => priorServiceState(entry.loTE, information.ServiceTypeIdentifier, identities, information.ServiceStatus, starting));
-  if (laterPredecessor || identities.length === 0 || new Set(states.map((state) => JSON.stringify(state))).size > 1) {
+  if (identities.length === 0) {
     return {
       status: "inconclusive",
       severity: "warning",
-      message: "StatusStartingTime is before the ListIssueDateTime, but the supplied predecessor evidence is not earlier, cannot be matched by certificate, or disagrees, so no introducing publication is chosen.",
-      evidence: { ...chronologyEvidence, contradictoryHistory: true, predecessorSources: immediate.map((entry) => entry.source) },
+      message: "StatusStartingTime is before the ListIssueDateTime, but the current service has no X.509 certificate to match against the preceding pilot LoTE, so no introducing publication is chosen.",
+      evidence: { ...chronologyEvidence, missingInput: "ServiceDigitalIdentity certificate of the current service", predecessorSources: immediate.map((entry) => entry.source) },
     };
   }
+  const states = immediate.map((entry) => priorServiceState(entry.loTE, information.ServiceTypeIdentifier, identities, information.ServiceStatus, starting));
+  if (new Set(states.map((state) => JSON.stringify(state))).size > 1) return contradiction("the supplied preceding pilot LoTEs disagree about this service");
   const state = states[0];
   const priorEvidence = {
     ...chronologyEvidence,

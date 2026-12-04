@@ -511,6 +511,28 @@ describe("APTITUDE PR #135 pilot profile", () => {
     Object.assign(listOf(notImmediate), { LoTESequenceNumber: 0 });
     expect(finding(assess(successor(), [notImmediate]))?.status).toBe("inconclusive");
 
+    // A current service with no certificate is missing input, not contradictory history.
+    const noCertificate = successor();
+    serviceOf(noCertificate).ServiceDigitalIdentity = { X509Certificates: [] };
+    const unmatched = finding(assess(noCertificate, [prior]));
+    expect(unmatched).toMatchObject({ status: "inconclusive", evidence: { missingInput: "ServiceDigitalIdentity certificate of the current service" } });
+    expect(unmatched?.evidence).not.toHaveProperty("contradictoryHistory");
+
+    const issuedLater = createPilotLoTE(pubEaa, certificate);
+    Object.assign(listOf(issuedLater), { ListIssueDateTime: "2026-12-02T10:00:00Z" });
+    expect(finding(assess(successor(), [issuedLater]))).toMatchObject({
+      status: "inconclusive",
+      message: expect.stringContaining("not issued earlier than this one"),
+      evidence: { contradictoryHistory: true },
+    });
+
+    const disagreeing = createPilotLoTE(pubEaa, certificate, { serviceStatus: pubEaa.allowedServiceStatuses[1] });
+    expect(finding(assess(successor(), [prior, disagreeing]))).toMatchObject({
+      status: "inconclusive",
+      message: expect.stringContaining("disagree about this service"),
+      evidence: { contradictoryHistory: true },
+    });
+
     const first = createPilotLoTE(pubEaa, certificate);
     serviceOf(first).StatusStartingTime = "2026-10-01T10:00:00Z";
     expect(finding(assess(first, []))).toMatchObject({ status: "fail", evidence: { introducingSequence: 1 } });
