@@ -8,7 +8,7 @@ import { assessJsonLote } from "./json/loteChecks.js";
 import { assessAptitudeProfile } from "./profiles/aptitudePr135Assessment.js";
 import { assessAptitudeTrustContext, type QeaaRouteRequest, type TrustIndexEntry } from "./profiles/aptitudeTrustContext.js";
 import { assessTs119615Consumption } from "./standards/ts119615Coverage.js";
-import { assessAptitudeRuntimeTransition } from "./profiles/aptitudeRuntime.js";
+import { assessAptitudeRuntimeTransition, deriveXmlSignedContentDigest, type RuntimeDigest } from "./profiles/aptitudeRuntime.js";
 import { emptyPointerEvidence, parseLotl, parseLotlJson } from "./lotl.js";
 import type { LotlFormat } from "./lotl.js";
 import { assessWeBuildProfile } from "./profiles/weBuild.js";
@@ -471,7 +471,7 @@ async function assessArtifactBytes(
         },
       };
     }
-    return attachPilotResultAxes(finalizeTs119602Coverage(await applyTs119612Context(result, bytes, contentType, options)), options);
+    return attachPilotResultAxes(finalizeTs119602Coverage(await applyTs119612Context(result, bytes, contentType, options)), bytes, options);
   }
 
   if (detected.artifactKind === "xml_lote") {
@@ -483,7 +483,7 @@ async function assessArtifactBytes(
       {},
       base.ts119602Classification.evidence.declaredProfile,
     ));
-    return attachPilotResultAxes(await applyContext(result, bytes, contentType, options), options);
+    return attachPilotResultAxes(await applyContext(result, bytes, contentType, options), bytes, options);
   }
 
   if (detected.artifactKind === "json_lote" || detected.artifactKind === "json_lotl") {
@@ -495,7 +495,7 @@ async function assessArtifactBytes(
       trustedSignerFingerprintsSha256: options.context?.trustedSignerFingerprintsSha256,
       profile: options.profile,
     });
-    return attachPilotResultAxes(await applyContext(mergeResult(base, assessed), bytes, contentType, options), options);
+    return attachPilotResultAxes(await applyContext(mergeResult(base, assessed), bytes, contentType, options), bytes, options);
   }
 
   const reason =
@@ -513,7 +513,7 @@ async function assessArtifactBytes(
     mandatoryFailures: [],
     warnings: [],
   };
-  return attachPilotResultAxes(base, options);
+  return attachPilotResultAxes(base, bytes, options);
 }
 
 async function applyContext(
@@ -541,6 +541,7 @@ async function applyContext(
 
 function attachPilotResultAxes(
   result: TrustedListAuditResult,
+  bytes: Buffer,
   options: Pick<AssessArtifactContentOptions, "context" | "profile" | "indexEntries">,
 ): TrustedListAuditResult {
   const describes = (location: string) => [result.source, result.location, result.fetch.finalUrl].includes(location);
@@ -561,10 +562,24 @@ function attachPilotResultAxes(
   const runtime = options.context?.runtime;
   if (runtime && options.profile && describes(runtime.candidate.artifactLocation)) {
     result.aptitudeRuntime = assessAptitudeRuntimeTransition(runtime, undefined, {
-      audited: { sha256: result.fetch.sha256, payloadSha256: result.aptitudeProfile?.payload.sha256 },
+      audited: { sha256: result.fetch.sha256, signedContentDigest: auditedSignedContentDigest(result, bytes) },
     });
   }
   return result;
+}
+
+/**
+ * The signed-content digest of the audited bytes, from the Inspector's own
+ * evidence: the exact JWS payload octets, or the root XMLDSig reference digest
+ * only when the Inspector's own xmlsec1 verification of this document passed.
+ */
+function auditedSignedContentDigest(result: TrustedListAuditResult, bytes: Buffer): RuntimeDigest | undefined {
+  const payloadSha256 = result.aptitudeProfile?.payload.sha256;
+  if (payloadSha256) return { source: "jws_payload_octets", algorithm: "sha256", value: payloadSha256 };
+  if (result.detected.format !== "xml") return undefined;
+  const verification = [...result.ts119612.checks, ...result.ts119602.checks]
+    .find((entry) => entry.id === "signature.cryptographic_verification_result");
+  return deriveXmlSignedContentDigest(bytes.toString("utf8"), { referenceCryptographicallyValidated: verification?.status === "pass" });
 }
 
 function deriveTrustEvidence(

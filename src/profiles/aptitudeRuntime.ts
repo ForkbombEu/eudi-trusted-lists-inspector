@@ -301,13 +301,15 @@ export function deriveXmlSignedContentDigest(
 
 /**
  * Pure deterministic transition assessment. `now` is the evaluation clock.
- * `audited` holds the hashes of the artifact this result is attached to; the
- * evidence is refused when its candidate names different bytes.
+ * `audited` holds the Inspector's own hashes of the artifact this result is
+ * attached to: its file SHA-256 and the signed-content digest the Inspector
+ * derived from its own signature verification. The evidence is refused when
+ * its candidate names different bytes or different signed content.
  */
 export function assessAptitudeRuntimeTransition(
   evidence: AptitudeRuntimeEvidence,
   now: Date = new Date(evidence.evaluationTime),
-  options: { deferStateCommit?: boolean; audited?: { sha256?: string; payloadSha256?: string } } = {},
+  options: { deferStateCommit?: boolean; audited?: { sha256?: string; signedContentDigest?: RuntimeDigest } } = {},
 ): AptitudeRuntimeAssessment {
   const checks: CheckResult[] = [];
   const add = (id: string, status: CheckResult["status"], severity: CheckResult["severity"], message: string, detail?: unknown) => {
@@ -325,18 +327,27 @@ export function assessAptitudeRuntimeTransition(
 
   const { audited } = options;
   if (audited) {
-    const candidateSha = evidence.candidate.artifactSha256?.toLowerCase();
-    const digest = evidence.candidate.signedContentDigest;
-    const candidatePayload = digest?.source === "jws_payload_octets" ? digest.value?.toLowerCase() : undefined;
+    const candidateDigest = evidence.candidate.signedContentDigest;
+    const auditedDigest = audited.signedContentDigest;
     const comparisons = [
-      { field: "artifactSha256", evidence: candidateSha, audited: audited.sha256?.toLowerCase() },
-      { field: "signedContentDigest", evidence: candidatePayload, audited: audited.payloadSha256?.toLowerCase() },
+      { field: "artifactSha256", evidence: evidence.candidate.artifactSha256?.toLowerCase(), audited: audited.sha256?.toLowerCase() },
+      {
+        field: "signedContentDigest",
+        evidence: candidateDigest?.value === undefined ? undefined : `${candidateDigest.source}:${candidateDigest.value.toLowerCase()}`,
+        audited: auditedDigest?.value === undefined ? undefined : `${auditedDigest.source}:${auditedDigest.value.toLowerCase()}`,
+      },
     ].filter((entry) => entry.evidence !== undefined && entry.audited !== undefined);
     const mismatches = comparisons.filter((entry) => entry.evidence !== entry.audited);
     if (mismatches.length > 0) {
       const result = baseAssessment(evidence, scopeKey, "refused", checks);
       result.subStatus = "RUNTIME_EVIDENCE_ARTIFACT_MISMATCH";
-      add("aptitude.runtime.artifact_binding", "fail", "critical", "The runtime evidence names different bytes from the audited artifact, so it cannot accept them.", { mismatches });
+      add(
+        "aptitude.runtime.artifact_binding",
+        "fail",
+        "critical",
+        "The runtime evidence names different bytes or signed content from the audited artifact, so it cannot accept them.",
+        { mismatches, auditedSignedContentDigest: auditedDigest },
+      );
       return result;
     }
     add(
@@ -345,8 +356,8 @@ export function assessAptitudeRuntimeTransition(
       comparisons.length > 0 ? "info" : "warning",
       comparisons.length > 0
         ? "The runtime evidence names the audited bytes."
-        : "The runtime evidence names the audited location but no artifact or payload digest, so it is bound by location only.",
-      { matched: comparisons.map((entry) => entry.field) },
+        : "The runtime evidence names the audited location but no artifact or signed-content digest the Inspector could compare, so it is bound by location only.",
+      { matched: comparisons.map((entry) => entry.field), auditedSignedContentDigest: auditedDigest },
     );
   }
 

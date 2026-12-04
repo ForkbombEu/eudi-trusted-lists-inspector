@@ -426,6 +426,47 @@ describe("APTITUDE runtime result integration", () => {
     expect(mismatch).toMatchObject({ status: "refused", subStatus: "RUNTIME_EVIDENCE_ARTIFACT_MISMATCH" });
     expect(status(mismatch!, "aptitude.runtime.artifact_binding")).toBe("fail");
   });
+
+  it("binds an XML candidate digest to the Inspector's own xmlsec1-verified reference digest", async () => {
+    const xml = await readFile("test/fixtures/ts119602-pub-eaa-signed.xml", "utf8");
+    const declared = Buffer.from("nfU7VLfLN+l2KUUQhg51QcdjTqpFGQEwrvB0c7ry8A0=", "base64").toString("hex");
+    const auditXml = async (content: string, value: string) => {
+      const base = evidence();
+      const runtime = evidence({
+        candidate: {
+          ...base.candidate,
+          artifactLocation: "local-xml-lote",
+          artifactSha256: undefined,
+          signedContentDigest: { source: "validated_xml_reference", algorithm: "sha256", value },
+        },
+      });
+      return (await assessArtifactContent({
+        content,
+        source: "local-xml-lote",
+        contentType: "application/xml",
+        strict: false,
+        includeJsonLoteChecks: true,
+        profile,
+        context: { runtime },
+      })).aptitudeRuntime!;
+    };
+    const binding = (result: Awaited<ReturnType<typeof auditXml>>) => result.checks.find((check) => check.id === "aptitude.runtime.artifact_binding");
+
+    const verified = await auditXml(xml, declared);
+    expect(binding(verified)).toMatchObject({
+      status: "pass",
+      evidence: { matched: ["signedContentDigest"], auditedSignedContentDigest: { source: "validated_xml_reference", value: declared } },
+    });
+
+    const otherContent = await auditXml(xml, "e".repeat(64));
+    expect(otherContent).toMatchObject({ status: "refused", subStatus: "RUNTIME_EVIDENCE_ARTIFACT_MISMATCH" });
+
+    const tampered = await auditXml(xml.replace("<LoTESequenceNumber>7<", "<LoTESequenceNumber>8<"), declared);
+    expect(binding(tampered)).toMatchObject({
+      status: "not_checked",
+      evidence: { matched: [], auditedSignedContentDigest: { source: "unsupported", reference: { cryptographicallyValidated: false } } },
+    });
+  });
 });
 
 class MemoryStore implements RuntimeStateStore {
