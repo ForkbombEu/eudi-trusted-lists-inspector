@@ -353,6 +353,25 @@ describe("APTITUDE trust context over a genuinely signed pilot LoTE", () => {
     expect(axis(noBootstrapSet, "signatureIntegrity").outcome).toBe("pass");
     expect(axis(noBootstrapSet, "signerAuthorisation").outcome).toBe("not_checked");
   });
+
+  it("refuses an index child signed with a key the authenticated parent did not delegate", async () => {
+    const child = {
+      discovery: "index_child" as const,
+      pointer: parentPointer({ declaredScope: target }),
+      authorisedSigners: [scopedSet(issuer, { materialSource: "https://index.example/lotl", origin: "parent pointer ServiceDigitalIdentity" })],
+    };
+
+    const delegated = await audit(signedBy(issuer), child);
+    expect(axis(delegated, "pointerConsistency").outcome).toBe("pass");
+    expect(axis(delegated, "signatureIntegrity")).toMatchObject({ outcome: "pass", source: "inspector" });
+    expect(axis(delegated, "signerAuthorisation")).toMatchObject({ outcome: "pass", authority: "caller_authenticated_parent" });
+
+    // The child is internally consistent: it verifies against its own certificate, but that key is not the delegated one.
+    const wrongChildKey = await audit(signedBy(rogue), child, createSelection(rogue, pid));
+    expect(axis(wrongChildKey, "pointerConsistency").outcome).toBe("pass");
+    expect(axis(wrongChildKey, "signatureIntegrity").outcome).toBe("pass");
+    expect(axis(wrongChildKey, "signerAuthorisation")).toMatchObject({ outcome: "fail", authority: "not_established" });
+  });
 });
 
 describe("APTITUDE QEAA dispatch", () => {
