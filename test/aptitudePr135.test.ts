@@ -494,6 +494,8 @@ describe("APTITUDE PR #135 pilot profile", () => {
     const unchanged = assess(successor(), [prior]);
     expect(unchanged.status).toBe("PROCESS_PASSED");
     expect(finding(unchanged)).toMatchObject({ status: "pass", evidence: { unchangedStatus: true, priorSource: "prior-0.jwt" } });
+    // Only the current LoTE is ruled out: the predecessor may itself have carried the status over.
+    expect(finding(unchanged)?.message).toContain("this LoTE did not introduce the status; that LoTE or an earlier one did");
 
     const changed = assess(successor(pubEaa.allowedServiceStatuses[1]), [prior]);
     expect(changed.status).toBe("PROCESS_FAILED");

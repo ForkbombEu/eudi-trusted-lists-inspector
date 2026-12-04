@@ -492,7 +492,7 @@ function statusStartPublication(
     return {
       status: "pass",
       severity: "info",
-      message: "StatusStartingTime is before the ListIssueDateTime but unchanged from the immediately preceding pilot LoTE, which introduced the status.",
+      message: "StatusStartingTime is before the ListIssueDateTime but unchanged from the immediately preceding pilot LoTE, so this LoTE did not introduce the status; that LoTE or an earlier one did.",
       evidence: { ...priorEvidence, unchangedStatus: true },
     };
   }
