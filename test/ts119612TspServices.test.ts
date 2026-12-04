@@ -117,7 +117,7 @@ describe("ETSI TS 119 612 TSP and current service information", () => {
       severity: "warning",
       evidence: expect.objectContaining({
         statusTransitionHistoryChecked: false,
-        missingInput: expect.stringContaining("prior TS 119 612 TL"),
+        missingInput: expect.stringContaining("prior version of this TS 119 612 TL"),
       }),
     });
 

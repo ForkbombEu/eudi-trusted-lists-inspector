@@ -127,6 +127,23 @@ describe("ETSI TS 119 612 clause 5.5.5 status-start chronology", () => {
     });
   });
 
+  it("does not take a sibling list with the same type and territory as the predecessor", async () => {
+    const [eaaPrior, qeaaCurrent, eaaPriorXml, eaaCurrent] = await Promise.all([
+      snapshot(EAA_PRIOR),
+      readFile(QEAA_CURRENT, "utf8"),
+      readFile(EAA_PRIOR, "utf8"),
+      readFile(EAA_CURRENT, "utf8"),
+    ]);
+    expect(await statusStart(qeaaCurrent, [eaaPrior])).toMatchObject({
+      status: "not_checked",
+      evidence: expect.objectContaining({ comparablePredecessorCount: 0, missingInput: expect.stringContaining("prior version of this TS 119 612 TL") }),
+    });
+
+    const withoutDistributionPoints = (xml: string) => xml.replace(/<DistributionPoints>[\s\S]*?<\/DistributionPoints>/, "");
+    const finding = await statusStart(withoutDistributionPoints(eaaCurrent), [snapshotXml(withoutDistributionPoints(eaaPriorXml), "eaa-without-distribution-points.xml")]);
+    expect(finding).toMatchObject({ status: "pass", evidence: expect.objectContaining({ unchangedStatus: true }) });
+  });
+
   it("reports inconclusive when the predecessor has no comparably identified service of the same type", async () => {
     const [priorXml, current] = await Promise.all([readFile(EAA_PRIOR, "utf8"), readFile(EAA_CURRENT, "utf8")]);
     const priorWithoutIdentity = withServiceInformation(priorXml, (service) => service.replace(
@@ -246,7 +263,7 @@ describe("ETSI TS 119 612 clause 5.5.5 status-start chronology", () => {
       severity: "warning",
       evidence: expect.objectContaining({
         statusTransitionHistoryChecked: false,
-        missingInput: expect.stringContaining("comparable prior TS 119 612 TL"),
+        missingInput: expect.stringContaining("prior version of this TS 119 612 TL"),
       }),
     });
   });
@@ -275,7 +292,7 @@ describe("ETSI TS 119 612 clause 5.5.5 status-start chronology", () => {
       status: "not_checked",
       evidence: expect.objectContaining({
         predecessorCount: 0,
-        missingInput: expect.stringContaining("comparable prior TS 119 612 TL"),
+        missingInput: expect.stringContaining("prior version of this TS 119 612 TL"),
       }),
     });
   });

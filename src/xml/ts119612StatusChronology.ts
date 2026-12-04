@@ -23,10 +23,19 @@ export interface Ts119612ServiceStatusSnapshot {
   history: Ts119612StatusState[];
 }
 
+/** What makes two publications versions of the same list, beyond TSLType and SchemeTerritory. */
+export interface Ts119612ListIdentity {
+  /** SchemeInformation/DistributionPoints URIs: where the list is published. */
+  distributionPoints: string[];
+  /** SchemeInformation/SchemeOperatorName values, whitespace-normalised. */
+  operatorNames: string[];
+}
+
 export interface Ts119612StatusSnapshot {
   source: string;
   tslType?: string;
   schemeTerritory?: string;
+  identity: Ts119612ListIdentity;
   sequenceNumber?: number;
   issueDateTime?: string;
   services: Ts119612ServiceStatusSnapshot[];
@@ -35,6 +44,7 @@ export interface Ts119612StatusSnapshot {
 export interface Ts119612StatusChronologyContext {
   tslType?: string;
   schemeTerritory?: string;
+  identity: Ts119612ListIdentity;
   sequenceNumber?: number;
   issueDateTime?: string;
   predecessors: readonly Ts119612StatusSnapshot[];
@@ -78,6 +88,7 @@ export function extractTs119612StatusSnapshot(
     source,
     tslType: value(child(scheme, "TSLType", namespace)),
     schemeTerritory: value(child(scheme, "SchemeTerritory", namespace)),
+    identity: extractTs119612ListIdentity(scheme),
     sequenceNumber: sequenceText && /^[0-9]+$/.test(sequenceText) && Number.isSafeInteger(Number(sequenceText))
       ? Number(sequenceText)
       : undefined,
@@ -96,6 +107,21 @@ export function extractTs119612StatusSnapshots(
       artifact.source ?? `prior-artifact-${index + 1}`,
     ))
     .filter((snapshot): snapshot is Ts119612StatusSnapshot => Boolean(snapshot));
+}
+
+/**
+ * Several lists can share a TSLType and SchemeTerritory (for example an EAA and
+ * a QEAA list of one operator). A shared DistributionPoints URI identifies the
+ * same list; without DistributionPoints on both sides, the SchemeOperatorName
+ * must match.
+ */
+export function extractTs119612ListIdentity(scheme: Element | undefined): Ts119612ListIdentity {
+  const entries = (name: string) => (scheme ? directChildren(scheme) : [])
+    .filter((element) => (element.localName || element.nodeName.split(":").at(-1)) === name)
+    .flatMap(directChildren)
+    .map((element) => (element.textContent ?? "").replace(/\s+/g, " ").trim())
+    .filter((text) => text.length > 0);
+  return { distributionPoints: entries("DistributionPoints"), operatorNames: entries("SchemeOperatorName") };
 }
 
 /** Snapshot one current ServiceInformation for matching against predecessors. */
@@ -209,9 +235,13 @@ export function assessTs119612StatusStart(input: {
     };
   }
 
+  const { identity } = context;
   const comparable = context.predecessors.filter((entry) => (
     entry.tslType === context.tslType
     && entry.schemeTerritory === context.schemeTerritory
+    && (entry.identity.distributionPoints.length > 0 && identity.distributionPoints.length > 0
+      ? entry.identity.distributionPoints.some((uri) => identity.distributionPoints.includes(uri))
+      : entry.identity.operatorNames.some((name) => identity.operatorNames.includes(name)))
   ));
   const chronologyEvidence: Record<string, unknown> = {
     ...baseEvidence,
@@ -223,10 +253,10 @@ export function assessTs119612StatusStart(input: {
     return {
       status: "not_checked",
       severity: "warning",
-      message: "StatusStartingTime predates ListIssueDateTime, but no comparable prior TS 119 612 TL was supplied to establish whether this list introduced the status.",
+      message: "StatusStartingTime predates ListIssueDateTime, but no earlier version of this list was supplied to establish whether this list introduced the status.",
       evidence: {
         ...chronologyEvidence,
-        missingInput: "comparable prior TS 119 612 TL artifact (same TSLType and SchemeTerritory)",
+        missingInput: "prior version of this TS 119 612 TL (same TSLType and SchemeTerritory, and a shared DistributionPoints URI or the same SchemeOperatorName)",
       },
     };
   }

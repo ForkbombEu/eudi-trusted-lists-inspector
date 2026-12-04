@@ -13,6 +13,7 @@ import type { ArtifactKind, CertificateSummary, CheckResult } from "../types.js"
 import {
   assessTs119612StatusStart,
   extractServiceStatusSnapshot,
+  extractTs119612ListIdentity,
   type Ts119612StatusChronologyContext,
   type Ts119612StatusSnapshot,
 } from "./ts119612StatusChronology.js";
@@ -69,6 +70,7 @@ export function assessTs119612TspServices(
   const statusChronology: Ts119612StatusChronologyContext = {
     tslType,
     schemeTerritory: territory,
+    identity: extractTs119612ListIdentity(scheme),
     sequenceNumber: sequenceText && /^[0-9]+$/.test(sequenceText) && Number.isSafeInteger(Number(sequenceText))
       ? Number(sequenceText)
       : undefined,
