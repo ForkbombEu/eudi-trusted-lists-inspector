@@ -275,6 +275,14 @@ describe("ETSI TS 119 615 V1.4.1 consumption coverage", () => {
     expect(incomplete.ledger.missingInput).toBeGreaterThan(0);
   });
 
+  it("does not qualify an EAA/Q service whose current status is not granted (PRO-4.6.4-09)", () => {
+    const notified = "http://uri.etsi.org/TrstSvc/TrustedList/Svcstatus/notified";
+    const [service] = base().services!;
+    const result = assessTs119615Consumption(base({ services: [{ ...service!, serviceStatus: notified }] }));
+    expect(result.axes.serviceEligibility.outcome).toBe("pass");
+    expect(result.axes.qeaaDetermination).toMatchObject({ outcome: "fail", reason: "service_status_not_granted" });
+  });
+
   it("does not pass QEAA without a resolved certificate-to-service match", () => {
     const result = assessTs119615Consumption(base({
       services: [{

@@ -105,8 +105,9 @@ export const TS119615_REQUIREMENTS: readonly Ts119615RequirementDefinition[] = O
     testPointers: [
       "test/ts119615Coverage.test.ts#does not qualify an EAA service merely because its path is valid",
       "test/aptitudeTrustContext.test.ts#requires real EAA/Q service evidence for a WE BUILD mixed index, not EUgeneric",
+      "test/ts119615Coverage.test.ts#does not qualify an EAA/Q service whose current status is not granted (PRO-4.6.4-09)",
     ],
-    note: "The exact http://uri.etsi.org/TrstSvc/Svctype/EAA/Q identifier is required. EAA is not EAA/Q and a filename or self-declared label cannot establish the role.",
+    note: "The exact http://uri.etsi.org/TrstSvc/Svctype/EAA/Q identifier is required. EAA is not EAA/Q and a filename or self-declared label cannot establish the role. Only a granted status at the evaluation time is Qualified (PRO-4.6.4-09).",
   },
   {
     id: "ts119615.qeaa.attestation_content",
@@ -338,6 +339,7 @@ const REQUIREMENT_EXTRA_CHECK_IDS: Record<string, readonly string[]> = {
 
 const EAA_SERVICE = "http://uri.etsi.org/TrstSvc/Svctype/EAA";
 const ALLOWED_CURRENT_SERVICE_STATUS = /(?:^|\/)(?:granted|notified)$/i;
+const GRANTED_SERVICE_STATUS = /(?:^|\/)granted$/i;
 const STATUS_PASSED = /(?:passed|granted|notified)/i;
 const STATUS_FAILED = /(?:failed|failure|withdrawn|revoked|expired|invalid|terminated)/i;
 const EAA_Q_SERVICE = "http://uri.etsi.org/TrstSvc/Svctype/EAA/Q";
@@ -932,6 +934,19 @@ function assessQeaa(args: {
       detail: historicalEntitlement
         ? "The current service is withdrawn, but authenticated history establishes an earlier entitlement; current QEAA status is still not asserted."
         : "The service is withdrawn or not current at the evaluation time, and no authenticated historical entitlement was established.",
+      serviceTypeOutcome,
+      serviceTypeDetail,
+      attestationOutcome,
+      attestationDetail,
+      historicalEntitlement,
+    };
+  }
+  // PRO-4.6.4-09: only a granted status at Date-time is Qualified; any other current status is Not_Qualified.
+  if (!GRANTED_SERVICE_STATUS.test(args.primary?.serviceStatus?.trim() ?? "")) {
+    return {
+      outcome: "fail",
+      reason: "service_status_not_granted",
+      detail: `The EAA/Q service status at the evaluation time is ${args.primary?.serviceStatus}, not granted; TS 119 615 V1.4.1 PRO-4.6.4-09 makes that Not_Qualified.`,
       serviceTypeOutcome,
       serviceTypeDetail,
       attestationOutcome,
