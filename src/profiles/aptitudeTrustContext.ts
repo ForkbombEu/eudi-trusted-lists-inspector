@@ -189,6 +189,10 @@ export interface AptitudeTrustContextAssessment {
     source: "caller_supplied" | "inspector_not_implemented";
     detail: string;
   };
+  /** Route decisions made by the Inspector from the scope and supplied evidence. */
+  routing: {
+    eaaType: EaaTypeRoute;
+  };
   pilotAuthority: "not_established";
   checks: CheckResult[];
   limitations: string[];
@@ -254,6 +258,9 @@ export interface QeaaDispatchAssessment {
   qeaaEstablished: boolean;
   checks: CheckResult[];
 }
+
+/** How the requested LoTEType routes: the APTITUDE EAA type is never a QEAA route. */
+export type EaaTypeRoute = "aptitude_eaa_non_qualified" | "eu_provider_list" | "unknown";
 
 export interface PivotPolicyAssessment {
   lotePivots: "disabled";
@@ -346,7 +353,32 @@ export function assessAptitudeTrustContext(evidence: AptitudeTrustContextEvidenc
   const runtime = assessRuntimeAcceptance(evidence.runtime);
   add("aptitude.trust.runtime.acceptance", runtime.outcome, runtime.outcome === "fail" ? "error" : "info", runtime.detail, runtime.evidence);
 
-  const service = assessServiceEligibility(evidence.service);
+  const eaaType = classifyEaaTypeRoute(evidence.target.requestedLoteType);
+  const qualifiedClaimed = evidence.service?.serviceTypeRole === "eaa_q" || evidence.service?.serviceTypeIdentifier === QEAA_SERVICE_TYPE;
+  const nonQualifiedList = eaaType === "aptitude_eaa_non_qualified";
+  add(
+    "aptitude.trust.route.eaa_type",
+    nonQualifiedList && qualifiedClaimed ? "fail" : eaaType === "unknown" ? "not_checked" : "pass",
+    nonQualifiedList && qualifiedClaimed ? "error" : eaaType === "unknown" ? "warning" : "info",
+    nonQualifiedList
+      ? qualifiedClaimed
+        ? "The APTITUDE EAA LoTEType is a non-qualified pilot list type and not a QEAA route, so a qualified EAA/Q service cannot be established from it."
+        : "The APTITUDE EAA LoTEType is a non-qualified pilot list type: it is not an EU registered provider-list type and not a QEAA route."
+      : eaaType === "eu_provider_list"
+        ? "The requested LoTEType is an EU registered provider-list type."
+        : "The requested LoTEType is neither the APTITUDE EAA type nor an EU registered provider-list type.",
+    { requestedLoteType: evidence.target.requestedLoteType, route: eaaType, qualifiedServiceClaimed: qualifiedClaimed },
+  );
+
+  const assessedService = assessServiceEligibility(evidence.service);
+  const service: TrustAxis = nonQualifiedList && assessedService.outcome === "pass"
+    ? {
+      ...assessedService,
+      outcome: "fail",
+      detail: "EAA/Q service evidence was supplied for the APTITUDE EAA LoTEType, which is a non-qualified list type and not a QEAA route.",
+      authority: "not_established",
+    }
+    : assessedService;
   add("aptitude.trust.service.eligibility", service.outcome, service.outcome === "fail" ? "error" : "info", service.detail, service.evidence);
 
   const institutional: TrustAxis = evidence.institutionalAuthority?.outcome === "caller_supplied_reference"
@@ -426,6 +458,7 @@ export function assessAptitudeTrustContext(evidence: AptitudeTrustContextEvidenc
     processResult: { ...processResult },
     pathResult,
     credentialValidity,
+    routing: { eaaType },
     pilotAuthority: "not_established",
     checks,
     limitations: [
@@ -1081,7 +1114,7 @@ export function isEuRegisteredProviderListType(value: string | undefined): boole
   return typeof value === "string" && value.startsWith(EU_REGISTERED_LOTE_TYPE_PREFIX);
 }
 
-export function classifyEaaTypeRoute(value: string | undefined): "aptitude_eaa_non_qualified" | "eu_provider_list" | "unknown" {
+export function classifyEaaTypeRoute(value: string | undefined): EaaTypeRoute {
   if (value === APTITUDE_EAA_LOTE_TYPE) return "aptitude_eaa_non_qualified";
   if (isEuRegisteredProviderListType(value)) return "eu_provider_list";
   return "unknown";

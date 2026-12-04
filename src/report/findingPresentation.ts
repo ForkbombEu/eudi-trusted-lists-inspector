@@ -221,6 +221,7 @@ export function createResultAxisBlocks(): (result: Record<string, unknown>) => R
         const pathResult = (assessment.pathResult || {}) as Record<string, unknown>;
         const credentialValidity = (assessment.credentialValidity || {}) as Record<string, unknown>;
         const roles = (assessment.roles || {}) as Record<string, Record<string, unknown>>;
+        const routing = (assessment.routing || {}) as Record<string, unknown>;
         const status = text(processResult.status) === "not recorded" ? "not_checked" : text(processResult.status);
         const rawChecks = Array.isArray(assessment.checks) ? (assessment.checks as FindingLike[]) : [];
         const checks: FindingLike[] = rawChecks.map((check) => ({
@@ -290,6 +291,7 @@ export function createResultAxisBlocks(): (result: Record<string, unknown>) => R
                 "; service identity " +
                 text(roles.serviceIdentity?.subject),
             },
+            { label: "Routing", value: "EAA type " + text(routing.eaaType) },
           ],
         };
       },

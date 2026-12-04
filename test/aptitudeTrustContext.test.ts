@@ -269,6 +269,30 @@ describe("APTITUDE scoped trust context", () => {
     }));
     expect(axis(direct, "serviceEligibility").outcome).toBe("pass");
   });
+
+  it("routes the APTITUDE EAA LoTEType as non-qualified in the assessed trust context", () => {
+    const qualifiedService = {
+      serviceTypeIdentifier: EAA_Q,
+      serviceTypeRole: "eaa_q" as const,
+      status: "http://uri.etsi.org/TrstSvc/TrustedList/Svcstatus/granted",
+      evaluatedAt: "2026-12-02T12:00:00Z",
+      directIdentityMatched: true,
+    };
+    const route = (result: AptitudeTrustContextAssessment) => result.checks.find((check) => check.id === "aptitude.trust.route.eaa_type")?.status;
+
+    const pilotEaa = assessAptitudeTrustContext(baseEvidence({
+      target: { ...baseEvidence().target, requestedLoteType: APTITUDE_EAA_LOTE_TYPE },
+      service: qualifiedService,
+    }));
+    expect(pilotEaa.routing.eaaType).toBe("aptitude_eaa_non_qualified");
+    expect(route(pilotEaa)).toBe("fail");
+    expect(axis(pilotEaa, "serviceEligibility").outcome).toBe("fail");
+
+    const pid = assessAptitudeTrustContext(baseEvidence({ service: qualifiedService }));
+    expect(pid.routing.eaaType).toBe("eu_provider_list");
+    expect(route(pid)).toBe("pass");
+    expect(axis(pid, "serviceEligibility").outcome).toBe("pass");
+  });
 });
 
 describe("APTITUDE QEAA dispatch", () => {
