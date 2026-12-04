@@ -473,6 +473,8 @@ export function createResultAxisBlocks(): (result: Record<string, unknown>) => R
         const refresh = (assessment.refresh || {}) as Record<string, unknown>;
         const freshness = (assessment.freshness || {}) as Record<string, unknown>;
         const rollback = (assessment.rollback || {}) as Record<string, unknown>;
+        const signedContent = (assessment.signedContentDigest || {}) as Record<string, unknown>;
+        const digest = (signedContent.digest || {}) as Record<string, unknown>;
         const stateCommit = (assessment.stateCommit || {}) as Record<string, unknown>;
         const membership = (assessment.membership || {}) as Record<string, unknown>;
         const authentication = (assessment.authentication || {}) as Record<string, unknown>;
@@ -538,6 +540,16 @@ export function createResultAxisBlocks(): (result: Record<string, unknown>) => R
                 text(freshness.listIssueDateTime) +
                 "; next update " +
                 text(freshness.nextUpdate),
+            },
+            {
+              label: "Signed-content digest",
+              value:
+                "from " +
+                text(signedContent.source) +
+                "; " +
+                text(digest.source) +
+                " " +
+                (digest.value ? text(digest.value) : text(digest.limitation)),
             },
             {
               label: "Rollback",

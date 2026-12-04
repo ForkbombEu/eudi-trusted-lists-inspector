@@ -10,9 +10,11 @@ import {
   type AptitudeRuntimeAssessment,
   type AptitudeRuntimeEvidence,
   type RuntimeAcceptedState,
+  type RuntimeDigest,
   type RuntimeStateStore,
 } from "../src/profiles/aptitudeRuntime.js";
 import { assessArtifactContent } from "../src/audit.js";
+import { createResultAxisBlocks } from "../src/report/findingPresentation.js";
 import {
   createTestCertificate,
   signCompactJws,
@@ -427,45 +429,61 @@ describe("APTITUDE runtime result integration", () => {
     expect(status(mismatch!, "aptitude.runtime.artifact_binding")).toBe("fail");
   });
 
-  it("binds an XML candidate digest to the Inspector's own xmlsec1-verified reference digest", async () => {
-    const xml = await readFile("test/fixtures/ts119602-pub-eaa-signed.xml", "utf8");
-    const declared = Buffer.from("nfU7VLfLN+l2KUUQhg51QcdjTqpFGQEwrvB0c7ry8A0=", "base64").toString("hex");
-    const auditXml = async (content: string, value: string) => {
-      const base = evidence();
-      const runtime = evidence({
-        candidate: {
-          ...base.candidate,
-          artifactLocation: "local-xml-lote",
-          artifactSha256: undefined,
-          signedContentDigest: { source: "validated_xml_reference", algorithm: "sha256", value },
-        },
-      });
-      return (await assessArtifactContent({
-        content,
-        source: "local-xml-lote",
-        contentType: "application/xml",
-        strict: false,
-        includeJsonLoteChecks: true,
-        profile,
-        context: { runtime },
-      })).aptitudeRuntime!;
-    };
-    const binding = (result: Awaited<ReturnType<typeof auditXml>>) => result.checks.find((check) => check.id === "aptitude.runtime.artifact_binding");
+  const signedXml = () => readFile("test/fixtures/ts119602-pub-eaa-signed.xml", "utf8");
+  const declaredXmlDigest = Buffer.from("nfU7VLfLN+l2KUUQhg51QcdjTqpFGQEwrvB0c7ry8A0=", "base64").toString("hex");
+  const xmlDigest = (value: string) => ({ source: "validated_xml_reference" as const, algorithm: "sha256" as const, value });
+  const auditXml = async (content: string, candidateDigest: RuntimeDigest | undefined, overrides: Partial<AptitudeRuntimeEvidence> = {}) => {
+    const base = evidence();
+    const runtime = evidence({
+      candidate: { ...base.candidate, artifactLocation: "local-xml-lote", artifactSha256: undefined, signedContentDigest: candidateDigest },
+      ...overrides,
+    });
+    return (await assessArtifactContent({
+      content,
+      source: "local-xml-lote",
+      contentType: "application/xml",
+      strict: false,
+      includeJsonLoteChecks: true,
+      profile,
+      context: { runtime },
+    })).aptitudeRuntime!;
+  };
+  const check = (result: AptitudeRuntimeAssessment, id: string) => result.checks.find((entry) => entry.id === id);
 
-    const verified = await auditXml(xml, declared);
-    expect(binding(verified)).toMatchObject({
+  it("binds an XML candidate digest to the Inspector's own xmlsec1-verified reference digest", async () => {
+    const xml = await signedXml();
+    const verified = await auditXml(xml, xmlDigest(declaredXmlDigest));
+    expect(check(verified, "aptitude.runtime.artifact_binding")).toMatchObject({
       status: "pass",
-      evidence: { matched: ["signedContentDigest"], auditedSignedContentDigest: { source: "validated_xml_reference", value: declared } },
+      evidence: { matched: ["signedContentDigest"], auditedSignedContentDigest: { source: "validated_xml_reference", value: declaredXmlDigest } },
     });
 
-    const otherContent = await auditXml(xml, "e".repeat(64));
+    const otherContent = await auditXml(xml, xmlDigest("e".repeat(64)));
     expect(otherContent).toMatchObject({ status: "refused", subStatus: "RUNTIME_EVIDENCE_ARTIFACT_MISMATCH" });
 
-    const tampered = await auditXml(xml.replace("<LoTESequenceNumber>7<", "<LoTESequenceNumber>8<"), declared);
-    expect(binding(tampered)).toMatchObject({
+    const tampered = await auditXml(xml.replace("<LoTESequenceNumber>7<", "<LoTESequenceNumber>8<"), xmlDigest(declaredXmlDigest));
+    expect(check(tampered, "aptitude.runtime.artifact_binding")).toMatchObject({
       status: "not_checked",
       evidence: { matched: [], auditedSignedContentDigest: { source: "unsupported", reference: { cryptographicallyValidated: false } } },
     });
+  });
+
+  it("compares the same sequence with the Inspector's digest and never with an unconfirmed caller claim", async () => {
+    const xml = await signedXml();
+    const sameSequence = { accepted: acceptedState({ sequence: 6, signedContentDigest: xmlDigest(declaredXmlDigest) }) };
+
+    const unchanged = await auditXml(xml, undefined, sameSequence);
+    expect(unchanged.signedContentDigest).toEqual({ source: "inspector", digest: expect.objectContaining(xmlDigest(declaredXmlDigest)) });
+    expect(unchanged.rollback.outcome).toBe("unchanged_same_sequence");
+    expect(check(unchanged, "aptitude.runtime.signed_content_digest")?.status).toBe("pass");
+    expect(JSON.stringify(createResultAxisBlocks()({ aptitudeRuntime: unchanged }))).toContain(
+      `from inspector; validated_xml_reference ${declaredXmlDigest}`,
+    );
+
+    const tampered = await auditXml(xml.replace("<LoTESequenceNumber>7<", "<LoTESequenceNumber>8<"), xmlDigest(declaredXmlDigest), sameSequence);
+    expect(tampered.signedContentDigest).toMatchObject({ source: "inspector", digest: { source: "unsupported" } });
+    expect(check(tampered, "aptitude.runtime.signed_content_digest")?.status).toBe("not_checked");
+    expect(tampered).toMatchObject({ status: "refused", subStatus: "CONTENT_COMPARISON_UNSUPPORTED" });
   });
 });
 

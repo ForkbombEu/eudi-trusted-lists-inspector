@@ -133,6 +133,11 @@ export interface AptitudeRuntimeAssessment {
     listIssueDateTime?: string;
     nextUpdate?: string;
   };
+  /** The candidate signed-content digest used for rollback, and who produced it. */
+  signedContentDigest: {
+    source: "inspector" | "caller_supplied" | "not_available";
+    digest?: RuntimeDigest;
+  };
   rollback: {
     outcome: RollbackOutcome;
     detail: string;
@@ -361,8 +366,26 @@ export function assessAptitudeRuntimeTransition(
     );
   }
 
+  const inspectorDigest = audited?.signedContentDigest;
+  const signedContent: AptitudeRuntimeAssessment["signedContentDigest"] = inspectorDigest
+    ? { source: "inspector", digest: inspectorDigest }
+    : callerSignedContent(evidence);
+  if (inspectorDigest) {
+    add(
+      "aptitude.runtime.signed_content_digest",
+      inspectorDigest.value ? "pass" : "not_checked",
+      inspectorDigest.value ? "info" : "warning",
+      inspectorDigest.value
+        ? "Rollback and high-water comparisons use the signed-content digest the Inspector derived from the audited artifact."
+        : `The Inspector could not derive a comparable signed-content digest from the audited artifact (${inspectorDigest.limitation ?? "no limitation recorded"}); a caller-supplied digest is not used in its place.`,
+      { inspector: inspectorDigest, callerSupplied: evidence.candidate.signedContentDigest ?? null },
+    );
+  }
+  const candidate: AptitudeRuntimeCandidate = { ...evidence.candidate, signedContentDigest: signedContent.digest };
+
   if (evidence.candidate.role === "archived_lotl_pivot") {
     const result = baseAssessment(evidence, scopeKey, "not_applicable", checks);
+    result.signedContentDigest = signedContent;
     add(
       "aptitude.runtime.archived_pivot",
       "pass",
@@ -386,6 +409,7 @@ export function assessAptitudeRuntimeTransition(
   );
 
   const result = baseAssessment(evidence, scopeKey, "refused", checks);
+  result.signedContentDigest = signedContent;
   result.refresh = {
     required: refreshDecision.required,
     reasons: refreshDecision.reasons,
@@ -481,7 +505,7 @@ export function assessAptitudeRuntimeTransition(
     return result;
   }
 
-  const rollback = assessRollback(evidence.candidate, accepted);
+  const rollback = assessRollback(candidate, accepted);
   result.rollback = rollback;
   add(
     "aptitude.runtime.rollback",
@@ -519,7 +543,7 @@ export function assessAptitudeRuntimeTransition(
     result.subStatus = rollback.outcome === "unchanged_same_sequence" ? "UNCHANGED_SAME_SEQUENCE" : "ACCEPTED";
     return result;
   }
-  const commit = assessStateCommit(evidence.stateCommit, rollback.outcome, evidence.candidate);
+  const commit = assessStateCommit(evidence.stateCommit, rollback.outcome, candidate);
   result.stateCommit = commit;
   add(
     "aptitude.runtime.state_commit",
@@ -661,7 +685,13 @@ function baseAssessment(
       "A successful transition is not an institutional qualification or a complete TS 119 615 result.",
     ],
     evidenceProvenance: evidence.provenance,
+    signedContentDigest: callerSignedContent(evidence),
   };
+}
+
+function callerSignedContent(evidence: AptitudeRuntimeEvidence): AptitudeRuntimeAssessment["signedContentDigest"] {
+  const digest = evidence.candidate.signedContentDigest;
+  return digest ? { source: "caller_supplied", digest } : { source: "not_available" };
 }
 
 function refreshDue(

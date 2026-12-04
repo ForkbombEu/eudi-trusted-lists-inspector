@@ -228,6 +228,8 @@ function renderAptitudeRuntime(
   lines.push(`- Result: ${assessment.status}${assessment.subStatus ? ` (${assessment.subStatus})` : ""}; operational=${assessment.operational ? "yes" : "no"}`);
   lines.push(`- Refresh: required=${assessment.refresh.required}; reasons=${assessment.refresh.reasons.join(", ") || "none"}; attempted=${assessment.refresh.attempted}; outcome=${assessment.refresh.outcome}; nextDue=${value(assessment.refresh.nextDueAt)}`);
   lines.push(`- Freshness: evaluation=${assessment.freshness.evaluationTime}; overdue=${assessment.freshness.overdue}; notYetValid=${assessment.freshness.notYetValid}; currentAtEvaluation=${assessment.freshness.candidateCurrentAtEvaluation}`);
+  const digest = assessment.signedContentDigest.digest;
+  lines.push(`- Signed-content digest: from ${assessment.signedContentDigest.source}; ${value(digest?.source)} ${value(digest?.value ?? digest?.limitation)}`);
   lines.push(`- Rollback: ${assessment.rollback.outcome}; acceptedSequence=${value(assessment.rollback.acceptedSequence)}; candidateSequence=${assessment.rollback.candidateSequence}; ${assessment.rollback.detail}`);
   lines.push(`- State commit: ${assessment.stateCommit.outcome}; acceptedStateUpdated=${assessment.stateCommit.acceptedStateUpdated}; ${assessment.stateCommit.detail}`);
   lines.push(`- Membership: ${assessment.membership.state}; historicalEligibility=${assessment.membership.historicalEligibility}; ${assessment.membership.detail}`);
