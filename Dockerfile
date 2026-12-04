@@ -13,8 +13,10 @@ COPY tsconfig.json ./
 COPY src ./src
 # Deployed revision embedded in dist/build-revision.json; both empty means unavailable.
 # Declared after `npm ci` so a new commit only invalidates the build layer.
-ARG BUILD_REVISION=
-ARG SOURCE_COMMIT=
+# No `=` default: Coolify injects `ARG SOURCE_COMMIT=<sha>` after FROM, and an
+# empty default here would reset that value before the build reads it.
+ARG BUILD_REVISION
+ARG SOURCE_COMMIT
 RUN npm run build
 
 FROM node:${NODE_VERSION}-bookworm-slim AS runtime
