@@ -589,7 +589,7 @@ async function drawTable(context: PdfContext, columns: TableColumn[], rows: stri
         .font(column.mono ? "mono" : "body")
         .fontSize(fontSize)
         .fillColor(colors.ink)
-        .text(softWrap(cell.text, column.mono ? 34 : 52), x + padding, y + padding, {
+        .text(cell.text, x + padding, y + padding, {
           width: column.width - padding * 2,
           height: cell.height - padding * 2,
         })
@@ -608,7 +608,8 @@ async function drawTable(context: PdfContext, columns: TableColumn[], rows: stri
   let rowIndex = 0;
   for (const row of rows) {
     rowIndex += 1;
-    let remaining = row.slice();
+    // Wrap once, so the measured text is exactly the rendered text and each token is shaped once.
+    let remaining = row.map((cell, index) => softWrap(cell, columns[index].mono ? 34 : 52));
     while (remaining.some((cell) => cell.length > 0)) {
       const available = contentBottom() - doc.y;
       if (available < 30) {
@@ -616,12 +617,10 @@ async function drawTable(context: PdfContext, columns: TableColumn[], rows: stri
         drawHeader();
         continue;
       }
-      const cellHeights = remaining.map((text, index) => {
-        if (!text) return padding * 2;
-        const measured = doc.font(columns[index].mono ? "mono" : "body").fontSize(fontSize).heightOfString(text, { width: columns[index].width - padding * 2 });
-        return Math.min(measured, available - padding * 2) + padding * 2;
-      });
-      const rowHeight = Math.max(...cellHeights);
+      const measured = remaining.map((text, index) => (
+        text ? doc.font(columns[index].mono ? "mono" : "body").fontSize(fontSize).heightOfString(text, { width: columns[index].width - padding * 2 }) : 0
+      ));
+      const rowHeight = Math.max(...measured.map((height) => Math.min(height, available - padding * 2) + padding * 2));
       if (doc.y + rowHeight > contentBottom()) {
         doc.addPage();
         drawHeader();
@@ -629,8 +628,9 @@ async function drawTable(context: PdfContext, columns: TableColumn[], rows: stri
       }
       const cells = remaining.map((text, index) => {
         const maxTextHeight = rowHeight - padding * 2;
-        const fits = doc.font(columns[index].mono ? "mono" : "body").fontSize(fontSize).heightOfString(text, { width: columns[index].width - padding * 2 }) <= maxTextHeight;
-        const [head, tail] = fits ? [text, ""] : splitTextToHeight(doc, text, columns[index].width - padding * 2, maxTextHeight, columns[index].mono ? "mono" : "body");
+        const [head, tail] = measured[index] <= maxTextHeight
+          ? [text, ""]
+          : splitTextToHeight(doc, text, columns[index].width - padding * 2, maxTextHeight, columns[index].mono ? "mono" : "body");
         return { text: head, height: rowHeight, tail };
       });
       drawCells(
