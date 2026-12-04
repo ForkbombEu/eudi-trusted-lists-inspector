@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { create as createFont, type Font } from "fontkit";
 import PDFDocument from "pdfkit";
 import { appliedStandardsLabel, ExportError } from "./exportModel.js";
 import type {
@@ -25,8 +26,22 @@ export const DEFAULT_PDF_LIMITS: PdfExportLimits = {
   timeoutMs: 45_000,
 };
 
-const bodyFont = readFileSync(new URL("../api/assets/fonts/InterVariable.ttf", import.meta.url));
-const monoFont = readFileSync(new URL("../api/assets/fonts/SourceCodeProVariable.ttf", import.meta.url));
+const bodyFont = reportFont(new URL("../api/assets/fonts/InterVariable.ttf", import.meta.url));
+const monoFont = reportFont(new URL("../api/assets/fonts/SourceCodeProVariable.ttf", import.meta.url));
+
+/**
+ * Parse a bundled font once per process and shape it without contextual
+ * alternates. On report text dense with identifiers, hashes and URLs, Inter's
+ * `calt` lookups took about half of the PDF render time while only restyling
+ * glyphs such as arrows and punctuation next to capitals. Every other default
+ * feature (kerning, ligatures, composition, mark positioning) still applies.
+ */
+function reportFont(path: URL): Font {
+  const font = createFont(readFileSync(path)) as Font;
+  const layout = font.layout.bind(font);
+  font.layout = (text, features, script, language, direction) => layout(text, features ?? { calt: false }, script, language, direction);
+  return font;
+}
 
 const pageMargin = 48;
 const footerHeight = 30;
@@ -80,8 +95,9 @@ export async function renderExportPdf(model: ExportModel, limits: PdfExportLimit
       Keywords: `EUDI trusted list, ${model.scope.kind}, export model v${model.exportVersion}`,
     },
   });
-  doc.registerFont("body", bodyFont);
-  doc.registerFont("mono", monoFont);
+  // PDFKit accepts a parsed fontkit font at runtime; its type declarations list only paths and bytes.
+  doc.registerFont("body", bodyFont as unknown as PDFKit.Mixins.PDFFontSource);
+  doc.registerFont("mono", monoFont as unknown as PDFKit.Mixins.PDFFontSource);
 
   const chunks: Buffer[] = [];
   doc.on("data", (chunk: Buffer) => chunks.push(chunk));
