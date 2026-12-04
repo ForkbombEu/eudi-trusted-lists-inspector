@@ -841,56 +841,6 @@ function parseRuntimeDate(value: string | undefined): Date | undefined {
   return Number.isNaN(parsed.getTime()) ? undefined : parsed;
 }
 
-/** Bounded CLI input validation for caller-supplied runtime evidence. */
-export function validateAptitudeRuntimeEvidence(value: unknown): string[] {
-  const errors: string[] = [];
-  if (!isRecord(value)) return ["runtime evidence must be a JSON object"];
-  if (typeof value.evaluationTime !== "string" || !Number.isFinite(Date.parse(value.evaluationTime))) {
-    errors.push("evaluationTime must be a valid date-time");
-  }
-  const candidate = value.candidate;
-  if (!isRecord(candidate)) {
-    errors.push("candidate must be an object");
-  } else {
-    if (typeof candidate.artifactLocation !== "string" || candidate.artifactLocation.length === 0) errors.push("candidate.artifactLocation is required");
-    if (!isRecord(candidate.identity) || typeof candidate.identity.logicalListId !== "string" || typeof candidate.identity.listType !== "string") {
-      errors.push("candidate.identity requires logicalListId and listType");
-    }
-    if (!["current_lote", "current_lotl", "current_tl", "archived_lotl_pivot"].includes(String(candidate.role))) errors.push("candidate.role is invalid");
-    if (!Number.isInteger(candidate.sequence) || Number(candidate.sequence) < 0) errors.push("candidate.sequence must be a non-negative integer");
-    for (const field of ["listIssueDateTime", "nextUpdate"] as const) {
-      if (candidate[field] !== undefined && (typeof candidate[field] !== "string" || !Number.isFinite(Date.parse(candidate[field] as string)))) {
-        errors.push(`candidate.${field} must be a valid date-time`);
-      }
-    }
-    if (!isRecord(candidate.provenance)) errors.push("candidate.provenance is required");
-  }
-  const refresh = value.refresh;
-  if (!isRecord(refresh) || typeof refresh.attempted !== "boolean" || !["success", "failure", "not_attempted"].includes(String(refresh.outcome))) {
-    errors.push("refresh requires attempted and outcome");
-  }
-  if (!isRecord(value.provenance)
-    || typeof value.provenance.source !== "string"
-    || typeof value.provenance.origin !== "string"
-    || !["caller_supplied", "integration_harness"].includes(String(value.provenance.observedBy))
-    || typeof value.provenance.observedAt !== "string"
-    || !Number.isFinite(Date.parse(value.provenance.observedAt))) {
-    errors.push("provenance requires source, origin, observedBy and observedAt");
-  }
-  if (value.accepted !== undefined) {
-    if (!isRecord(value.accepted) || !isRecord(value.accepted.identity) || typeof value.accepted.identity.logicalListId !== "string") {
-      errors.push("accepted.identity is invalid");
-    } else if (!Number.isInteger(value.accepted.sequence) || !isRecord(value.accepted.signedContentDigest)) {
-      errors.push("accepted.sequence and accepted.signedContentDigest are required");
-    }
-  }
-  return errors;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function directChild(parent: Element, localName: string): Element | undefined {
   return directChildren(parent, localName)[0];
 }

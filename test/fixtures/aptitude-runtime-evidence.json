@@ -20,8 +20,8 @@
     "nextUpdate": "2027-01-01T00:00:00Z"
   },
   "candidate": {
-    "artifactLocation": "https://lists.example.test/pid/it-v6",
-    "artifactSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "artifactLocation": "test/fixtures/aptitude-pilot-pid.jwt",
+    "artifactSha256": "b4ca4b2e87296e16b482a6116a3e669cad91a2f4a8367e178ad8342830000285",
     "identity": {
       "logicalListId": "aptitude-pid-it",
       "profileId": "aptitude-pr135-1941b7f",
@@ -34,10 +34,10 @@
     "signedContentDigest": {
       "source": "jws_payload_octets",
       "algorithm": "sha256",
-      "value": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      "value": "1f8c40879e362e924228b7fabd180e56061c35dd985f33e4350a7804218aee31"
     },
-    "listIssueDateTime": "2026-12-01T00:00:00Z",
-    "nextUpdate": "2027-01-01T00:00:00Z",
+    "listIssueDateTime": "2026-12-01T10:00:00Z",
+    "nextUpdate": "2027-06-01T10:00:00Z",
     "authenticationOutcome": "PROCESS_PASSED",
     "provenance": {
       "source": "local fixture",
@@ -66,11 +66,11 @@
       "signedContentDigest": {
         "source": "jws_payload_octets",
         "algorithm": "sha256",
-        "value": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        "value": "1f8c40879e362e924228b7fabd180e56061c35dd985f33e4350a7804218aee31"
       },
       "acceptedAt": "2026-12-02T12:00:00Z",
-      "location": "https://lists.example.test/pid/it-v6",
-      "nextUpdate": "2027-01-01T00:00:00Z"
+      "location": "test/fixtures/aptitude-pilot-pid.jwt",
+      "nextUpdate": "2027-06-01T10:00:00Z"
     }
   },
   "provenance": {

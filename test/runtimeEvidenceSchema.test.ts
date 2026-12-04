@@ -44,4 +44,35 @@ describe("runtime evidence API schema", () => {
     expect(response.json().result.aptitudeRuntime).toMatchObject({ status: "accepted" });
     await app.close();
   });
+
+  it("attaches every checked-in example evidence file to the pilot LoTE through the artifact API", async () => {
+    const app = await buildServer({ build: createBuildInfo({ version: "0.0.0-test" }) });
+    const json = async (path: string) => JSON.parse(await readFile(path, "utf8")) as unknown;
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/audit/artifact",
+      payload: {
+        content: await readFile("test/fixtures/aptitude-pilot-pid.jwt", "utf8"),
+        source: "test/fixtures/aptitude-pilot-pid.jwt",
+        contentType: "application/jwt",
+        profile: {
+          id: "aptitude-pr135-1941b7f",
+          requestedLoteType: "http://uri.etsi.org/19602/LoTEType/EUPIDProvidersList",
+          signerMaterial: await json("test/fixtures/aptitude-pilot-pid-signer-material.json"),
+        },
+        context: {
+          aptitudeTrustContext: await json("test/fixtures/aptitude-trust-context.json"),
+          ts119615: await json("test/fixtures/ts119615-credential-boundary.json"),
+          runtime: await json("test/fixtures/aptitude-runtime-evidence.json"),
+        },
+      },
+    });
+    expect(response.statusCode).toBe(200);
+    const { result } = response.json();
+    expect(result.aptitudeProfile.checks.find((check: { id: string }) => check.id === "aptitude.pr135.signature.verification").status).toBe("pass");
+    expect(result.aptitudeTrustContext).toBeDefined();
+    expect(result.ts119615Coverage.input.evaluationTime).toBe("2026-12-02T12:00:00Z");
+    expect(result.aptitudeRuntime).toMatchObject({ status: "accepted" });
+    await app.close();
+  });
 });

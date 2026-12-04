@@ -519,17 +519,11 @@ export interface CliOptions {
   includeJsonLoteChecks: boolean;
   fetch: boolean;
   rpacChain?: string;
-  contextual: boolean;
-  priorLote?: string;
   generateNegativeFixtures?: boolean;
   /** Explicit named pilot-profile selection; never inferred from hostname or MIME type. */
   profile?: AptitudeProfileSelection;
-  /** JSON file carrying scoped APTITUDE trust-source evidence. */
-  trustContext?: string;
-  /** JSON file carrying bounded TS 119 615 consumption evidence. */
-  ts119615Evidence?: string;
-  /** JSON file carrying caller-supplied Aptitude runtime evidence. */
-  runtimeEvidence?: string;
+  /** Caller evidence, loaded by the CLI and validated against the API `context` schema. */
+  context?: TrustListContextOptions;
 }
 
 export interface FixtureReadiness {

@@ -1,0 +1,10 @@
+{
+  "profileId": "aptitude-pr135-1941b7f",
+  "requestedLoteType": "http://uri.etsi.org/19602/LoTEType/EUPIDProvidersList",
+  "source": "https://oja.aptitude.example/publications/pid-providers",
+  "origin": "public test certificate generated for the repository examples; no private key is stored",
+  "independentlyAuthenticated": false,
+  "certificates": [
+    "MIIBqzCCAVKgAwIBAgIBATAKBggqhkjOPQQDAjBNMQswCQYDVQQGEwJFVTEfMB0GA1UECgwWQVBUSVRVREUgVGVzdCBPcGVyYXRvcjEdMBsGA1UEAwwUQVBUSVRVREUgVGVzdCBTaWduZXIwIBcNMjAwMTAxMDAwMDAwWhgPMjEyMDAxMDEwMDAwMDBaME0xCzAJBgNVBAYTAkVVMR8wHQYDVQQKDBZBUFRJVFVERSBUZXN0IE9wZXJhdG9yMR0wGwYDVQQDDBRBUFRJVFVERSBUZXN0IFNpZ25lcjBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABLpr544sXOfixGT/kyc9VA1XDuJGNi+klX7F+34JRJ1mq4C1NFduafHp3lf1AZNYKsyVKLWI8nyJsxdyPJ0gO0GjITAfMB0GA1UdDgQWBBQYa3vsaN6ym1Bzpx85hNHqsNzVujAKBggqhkjOPQQDAgNHADBEAiAwfGKWfQXCSh/ElYsO4eCmc6ErMdQ9njiIfypLGYykKwIgYAS8j8ltUBiwoDEzOT0PvItE+FTPk9JqywqPLqYoQcA="
+  ]
+}

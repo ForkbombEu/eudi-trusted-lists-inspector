@@ -3,23 +3,22 @@
     "profileId": "aptitude-pr135-1941b7f",
     "requestedLoteType": "http://uri.etsi.org/19602/LoTEType/EUPIDProvidersList",
     "territory": "IT",
-    "source": "test/fixtures/lote-local.jwt"
+    "source": "test/fixtures/aptitude-pilot-pid.jwt"
   },
   "discovery": "direct",
   "signature": {
     "integrity": "valid",
     "signer": {
       "role": "list_signer",
-      "subject": "CN=APTITUDE Local PID Signer,O=Example,C=IT",
-      "certificateFingerprintSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      "publicKeySha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      "subject": "CN=APTITUDE Test Signer,O=APTITUDE Test Operator,C=EU",
+      "certificateFingerprintSha256": "590903763619fb801d238b82d9714317cb2062549844a65e257c4d038033051b"
     },
     "algorithm": "ES256",
-    "signedContentSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    "signedContentSha256": "1f8c40879e362e924228b7fabd180e56061c35dd985f33e4350a7804218aee31"
   },
   "oja": {
     "assumption": "unsigned_oja_discovery",
-    "source": "test/fixtures/oja-publication-local.json",
+    "source": "https://oja.aptitude.example/publications/pid-providers",
     "origin": "local fixture supplied by the caller",
     "independentlyAuthenticated": false
   },
@@ -29,18 +28,17 @@
         "profileId": "aptitude-pr135-1941b7f",
         "requestedLoteType": "http://uri.etsi.org/19602/LoTEType/EUPIDProvidersList",
         "territory": "IT",
-        "source": "test/fixtures/lote-local.jwt"
+        "source": "test/fixtures/aptitude-pilot-pid.jwt"
       },
       "role": "list_signer",
       "signers": [
         {
           "role": "list_signer",
-          "subject": "CN=APTITUDE Local PID Signer,O=Example,C=IT",
-          "certificateFingerprintSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "publicKeySha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          "subject": "CN=APTITUDE Test Signer,O=APTITUDE Test Operator,C=EU",
+          "certificateFingerprintSha256": "590903763619fb801d238b82d9714317cb2062549844a65e257c4d038033051b"
         }
       ],
-      "materialSource": "test/fixtures/oja-publication-local.json",
+      "materialSource": "https://oja.aptitude.example/publications/pid-providers",
       "materialIndependentlyAuthenticated": false,
       "origin": "local fixture supplied by the caller"
     }

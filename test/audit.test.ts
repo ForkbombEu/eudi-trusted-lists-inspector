@@ -160,7 +160,6 @@ describe("XML LoTL audit inputs", () => {
       strict: false,
       includeJsonLoteChecks: true,
       fetch: false,
-      contextual: false,
     }, "0.0.0-test");
 
     expect(report.input).toMatchObject({ source: "test/fixtures/lotl-ts119612.xml", kind: "file" });

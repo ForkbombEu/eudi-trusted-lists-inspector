@@ -7,7 +7,6 @@ import {
   deriveXmlSignedContentDigest,
   lotePayloadDigest,
   runtimeScopeKey,
-  validateAptitudeRuntimeEvidence,
   type AptitudeRuntimeAssessment,
   type AptitudeRuntimeEvidence,
   type RuntimeAcceptedState,
@@ -358,16 +357,6 @@ describe("APTITUDE runtime persistence boundaries", () => {
     }));
     expect(mismatchedCommit.status).toBe("refused");
     expect(mismatchedCommit.stateCommit.outcome).toBe("failed");
-  });
-
-  it("validates caller runtime evidence for the CLI seam", () => {
-    const errors = validateAptitudeRuntimeEvidence({ evaluationTime: EVALUATION });
-    expect(errors).toEqual(expect.arrayContaining([
-      "candidate must be an object",
-      "refresh requires attempted and outcome",
-    ]));
-    expect(errors.some((entry) => entry.startsWith("provenance requires"))).toBe(true);
-    expect(validateAptitudeRuntimeEvidence(evidence())).toEqual([]);
   });
 
   it("injects failed persistence, restart restoration and concurrent acceptance races", async () => {

@@ -1,10 +1,17 @@
 #!/usr/bin/env node
 import { Command } from "commander";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { join } from "node:path";
-import { runAudit } from "./audit.js";
+import { contextualEvidence } from "./api/schemas.js";
+import { runArtifactAudit, runAudit } from "./audit.js";
 import { isAptitudePr135ProfileId } from "./profiles/aptitudePr135.js";
-import type { AptitudeProfileSelection, ExternalSignerCertificateSet } from "./types.js";
+import type {
+  AptitudeProfileSelection,
+  ExternalSignerCertificateSet,
+  TrustedListAuditResult,
+  TrustListContextOptions,
+} from "./types.js";
 import { loadBuildInfo } from "./provenance.js";
 import {
   buildExportModel,
@@ -16,12 +23,15 @@ import { renderExportPdf } from "./report/pdfReport.js";
 import { referenceSourceIds, resolveReferenceSource } from "./referenceSources.js";
 
 const build = loadBuildInfo();
+const validateContext = createContextValidator();
 
 const program = new Command()
   .name("we-build-tl-audit")
-  .description("Audit a JSON, enveloping compact JWS, or ETSI TS 119 612 XML LoTL and its referenced trusted lists.")
+  .description("Audit a JSON, enveloping compact JWS, or ETSI TS 119 612 XML LoTL and its referenced trusted lists, or (with --artifact) one TrustedList or LoTE.")
   .version(build.version)
-  .option("--input <path-or-url>", "Local path or URL to a JSON, compact JWS, or XML LoTL.")
+  .option("--input <path-or-url>", "Local path or URL to a JSON, compact JWS, or XML LoTL (with --artifact: one TrustedList or LoTE).")
+  .option("--artifact", "Assess --input as a single TrustedList or LoTE instead of a LoTL.", false)
+  .option("--content-type <type>", "Media type of a local --input file in --artifact mode (for example application/jwt); a URL uses the response header.")
   .option("--reference-source <id>", `Named reference source (${referenceSourceIds().join(", ")}).`)
   .option("--out-dir <dir>", "Output directory.", "./tl-audit-output")
   .option("--concurrency <n>", "Concurrent referenced artifact fetches.", parsePositiveInteger, 4)
@@ -39,13 +49,15 @@ const program = new Command()
   .option("--profile <id>", "Explicit named pilot profile (aptitude-pr135-1941b7f).")
   .option("--lote-type <uri>", "Requested LoTE type for the selected profile.")
   .option("--signer-material <path>", "JSON file with scoped external signer certificate material for the selected profile.")
-  .option("--pdf", "Write the full-analysis PDF export beside report.json and report.md.", false)
+  .option("--pdf", "Write the full-analysis PDF (with --artifact: the artifact PDF) beside report.json and report.md.", false)
   .option("--list-exports", "Write per-list JSON, Markdown and PDF exports under <out-dir>/lists/.", false)
   .option("--no-fetch", "Parse LoTL only and report referenced URLs without fetching.")
   .parse();
 
 const opts = program.opts<{
   input: string;
+  artifact: boolean;
+  contentType?: string;
   referenceSource?: string;
   outDir: string;
   concurrency: number;
@@ -69,61 +81,118 @@ const opts = program.opts<{
 }>();
 
 const input = resolveInput(opts.input, opts.referenceSource);
-const profile = await loadProfileSelection(opts.profile, opts.loteType, opts.signerMaterial);
 
 try {
-  const report = await runAudit(
-    {
-      input,
-      outDir: opts.outDir,
-      concurrency: opts.concurrency,
-      timeoutMs: opts.timeoutMs,
-      xsd: opts.xsd,
-      strict: opts.strict,
-      includeJsonLoteChecks: opts.includeJsonLoteChecks,
-      fetch: opts.fetch,
-      rpacChain: opts.rpacChain,
-      contextual: opts.contextual,
-      priorLote: opts.priorLote,
-      generateNegativeFixtures: opts.generateNegativeFixtures,
-      profile,
-      trustContext: opts.trustContext,
-      ts119615Evidence: opts.ts119615Evidence,
-      runtimeEvidence: opts.runtimeEvidence,
-    },
-    build,
-  );
-  console.log(`Wrote ${opts.outDir}/report.json and ${opts.outDir}/report.md`);
-  console.log(`Pointers: ${report.summary.totalPointers}; fetched: ${report.summary.fetched}; failed: ${report.summary.fetchFailed}`);
-  if (opts.pdf) {
-    const model = buildExportModel({ report }, { kind: "full" });
-    const path = join(opts.outDir, exportFileName(model, "pdf"));
-    await writeFile(path, await renderExportPdf(model));
-    console.log(`Wrote ${path}`);
+  if (opts.artifact && opts.listExports) {
+    throw new Error("--list-exports needs a LoTL; a single artifact has no per-list exports (use --pdf for its PDF).");
   }
-  if (opts.listExports) {
-    const listDir = join(opts.outDir, "lists");
-    await mkdir(listDir, { recursive: true });
-    const targets = [
-      ...(report.lotlAssessment ? [{ result: report.lotlAssessment, role: "index" }] : []),
-      ...report.results.map((result) => ({ result, role: "child" })),
-    ];
-    for (const target of targets) {
-      const model = buildExportModel({ report }, { kind: "list", resultId: target.result.id });
-      const stem = exportFileName(model, "json").replace(/\.json$/, "");
-      const jsonPath = join(listDir, stem + ".json");
-      const markdownPath = join(listDir, stem + ".md");
-      const pdfPath = join(listDir, stem + ".pdf");
-      await writeFile(jsonPath, `${JSON.stringify(toJsonExportDocument(model, { report }), null, 2)}\n`);
-      await writeFile(markdownPath, renderExportMarkdown(model));
-      await writeFile(pdfPath, await renderExportPdf(model));
-      console.log(`Wrote ${jsonPath}, ${markdownPath}, ${pdfPath}`);
+  const profile = await loadProfileSelection(opts.profile, opts.loteType, opts.signerMaterial);
+  const context = await loadContext();
+  const common = {
+    input,
+    outDir: opts.outDir,
+    timeoutMs: opts.timeoutMs,
+    xsd: opts.xsd,
+    strict: opts.strict,
+    includeJsonLoteChecks: opts.includeJsonLoteChecks,
+    profile,
+    context,
+  };
+  if (opts.artifact) {
+    const result = await runArtifactAudit({ ...common, contentType: opts.contentType }, build);
+    console.log(`Wrote ${opts.outDir}/report.json and ${opts.outDir}/report.md`);
+    warnUnappliedEvidence(context, [result]);
+    if (opts.pdf) {
+      const model = buildExportModel({ result }, { kind: "artifact" });
+      const path = join(opts.outDir, exportFileName(model, "pdf"));
+      await writeFile(path, await renderExportPdf(model));
+      console.log(`Wrote ${path}`);
     }
+  } else {
+    const report = await runAudit(
+      {
+        ...common,
+        concurrency: opts.concurrency,
+        fetch: opts.fetch,
+        rpacChain: opts.rpacChain,
+        generateNegativeFixtures: opts.generateNegativeFixtures,
+      },
+      build,
+    );
+    console.log(`Wrote ${opts.outDir}/report.json and ${opts.outDir}/report.md`);
+    console.log(`Pointers: ${report.summary.totalPointers}; fetched: ${report.summary.fetched}; failed: ${report.summary.fetchFailed}`);
+    warnUnappliedEvidence(context, [...(report.lotlAssessment ? [report.lotlAssessment] : []), ...report.results]);
+    if (opts.pdf) {
+      const model = buildExportModel({ report }, { kind: "full" });
+      const path = join(opts.outDir, exportFileName(model, "pdf"));
+      await writeFile(path, await renderExportPdf(model));
+      console.log(`Wrote ${path}`);
+    }
+    if (opts.listExports) {
+      const listDir = join(opts.outDir, "lists");
+      await mkdir(listDir, { recursive: true });
+      const targets = [
+        ...(report.lotlAssessment ? [{ result: report.lotlAssessment, role: "index" }] : []),
+        ...report.results.map((result) => ({ result, role: "child" })),
+      ];
+      for (const target of targets) {
+        const model = buildExportModel({ report }, { kind: "list", resultId: target.result.id });
+        const stem = exportFileName(model, "json").replace(/\.json$/, "");
+        const jsonPath = join(listDir, stem + ".json");
+        const markdownPath = join(listDir, stem + ".md");
+        const pdfPath = join(listDir, stem + ".pdf");
+        await writeFile(jsonPath, `${JSON.stringify(toJsonExportDocument(model, { report }), null, 2)}\n`);
+        await writeFile(markdownPath, renderExportMarkdown(model));
+        await writeFile(pdfPath, await renderExportPdf(model));
+        console.log(`Wrote ${jsonPath}, ${markdownPath}, ${pdfPath}`);
+      }
+    }
+    if (opts.generateNegativeFixtures) console.log("Wrote artifacts/generated-fixtures/negative-fixture-descriptors.{json,md}");
   }
-  if (opts.generateNegativeFixtures) console.log("Wrote artifacts/generated-fixtures/negative-fixture-descriptors.{json,md}");
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
   process.exitCode = 1;
+}
+
+/**
+ * Read the evidence files into one context object and validate it with the
+ * schema the API applies to `context`, so a malformed file is reported before
+ * the audit instead of failing inside it.
+ */
+async function loadContext(): Promise<TrustListContextOptions | undefined> {
+  const json = async (path: string | undefined) => (path ? JSON.parse(await readFile(path, "utf8")) as unknown : undefined);
+  const entries = {
+    dereference: opts.contextual || undefined,
+    priorArtifacts: opts.priorLote ? [{ content: await readFile(opts.priorLote, "utf8"), source: opts.priorLote }] : undefined,
+    aptitudeTrustContext: await json(opts.trustContext),
+    ts119615: await json(opts.ts119615Evidence),
+    runtime: await json(opts.runtimeEvidence),
+  };
+  const context = Object.fromEntries(Object.entries(entries).filter(([, value]) => value !== undefined));
+  if (Object.keys(context).length === 0) return undefined;
+  if (!validateContext(context)) {
+    const problems = (validateContext.errors ?? []).map((error) => `${error.instancePath || "context"} ${error.message ?? "is invalid"}`);
+    throw new Error(`Invalid evidence file: ${problems.join("; ")}`);
+  }
+  return context as TrustListContextOptions;
+}
+
+/** Evidence attaches only to the list it names; say so when it names none of the audited lists. */
+function warnUnappliedEvidence(context: TrustListContextOptions | undefined, results: readonly TrustedListAuditResult[]): void {
+  const audited = (location: string) => results.some((result) => [result.source, result.location, result.fetch.finalUrl].includes(location));
+  const targets: Array<[option: string, target: string | undefined, needsProfile: boolean]> = [
+    ["--trust-context", context?.aptitudeTrustContext?.target.source, true],
+    ["--ts119615-evidence", context?.ts119615?.target?.source, false],
+    ["--runtime-evidence", context?.runtime?.candidate.artifactLocation, true],
+  ];
+  for (const [option, target, needsProfile] of targets) {
+    if (target === undefined) continue;
+    if (needsProfile && !opts.profile) {
+      console.error(`Warning: ${option} was not applied because it needs --profile.`);
+    } else if (!audited(target)) {
+      console.error(`Warning: ${option} names ${target}, which matches no audited list; it was not applied.`);
+    }
+  }
 }
 
 function resolveInput(input: string | undefined, referenceSourceId: string | undefined): string {
@@ -174,4 +243,15 @@ function parsePositiveInteger(value: string): number {
     throw new Error(`Expected positive integer, got ${value}`);
   }
   return parsed;
+}
+
+type ContextValidator = ((value: unknown) => boolean) & { errors?: Array<{ instancePath: string; message?: string }> | null };
+
+function createContextValidator(): ContextValidator {
+  const nodeRequire = createRequire(import.meta.url);
+  const Ajv = nodeRequire("ajv") as new (options: Record<string, unknown>) => { compile(schema: unknown): ContextValidator };
+  const addFormats = nodeRequire("ajv-formats") as (ajv: unknown) => unknown;
+  const ajv = new Ajv({ allErrors: true, strict: false });
+  addFormats(ajv);
+  return ajv.compile(contextualEvidence);
 }

@@ -8,7 +8,7 @@ import { assessJsonLote } from "./json/loteChecks.js";
 import { assessAptitudeProfile } from "./profiles/aptitudePr135Assessment.js";
 import { assessAptitudeTrustContext } from "./profiles/aptitudeTrustContext.js";
 import { assessTs119615Consumption } from "./standards/ts119615Coverage.js";
-import { assessAptitudeRuntimeTransition, validateAptitudeRuntimeEvidence } from "./profiles/aptitudeRuntime.js";
+import { assessAptitudeRuntimeTransition } from "./profiles/aptitudeRuntime.js";
 import { emptyPointerEvidence, parseLotl, parseLotlJson } from "./lotl.js";
 import type { LotlFormat } from "./lotl.js";
 import { assessWeBuildProfile } from "./profiles/weBuild.js";
@@ -26,6 +26,7 @@ import { assessTs119612Context } from "./standards/ts119612Context.js";
 import { auditTs119612Coverage, ts119612CoverageFinding } from "./standards/ts119612Coverage.js";
 import { buildAuditReport } from "./report/jsonReport.js";
 import { renderMarkdownReport } from "./report/markdownReport.js";
+import { buildExportModel, renderExportMarkdown } from "./report/exportModel.js";
 import {
   createAuditProvenance,
   loadAppliedStandardsProvenance,
@@ -95,29 +96,6 @@ export interface AssessArtifactContentOptions {
 export async function runAudit(options: CliOptions, tool: string | BuildInfo): Promise<AuditReport> {
   const input = await loadInput(options.input, options.timeoutMs);
   const rpacChain = options.rpacChain ? await loadRpacChain(options.rpacChain) : undefined;
-  const priorArtifact = options.priorLote ? {
-    content: await readFile(options.priorLote, "utf8"),
-    source: options.priorLote,
-  } : undefined;
-  const trustContext = options.trustContext
-    ? JSON.parse(await readFile(options.trustContext, "utf8")) as TrustListContextOptions["aptitudeTrustContext"]
-    : undefined;
-  const ts119615 = options.ts119615Evidence
-    ? JSON.parse(await readFile(options.ts119615Evidence, "utf8")) as TrustListContextOptions["ts119615"]
-    : undefined;
-  if (ts119615 && typeof ts119615.target?.source !== "string") {
-    throw new Error("Invalid TS 119 615 evidence: target.source must name the audited artifact");
-  }
-  const runtime = options.runtimeEvidence
-    ? JSON.parse(await readFile(options.runtimeEvidence, "utf8")) as unknown
-    : undefined;
-  if (runtime !== undefined) {
-    const runtimeErrors = validateAptitudeRuntimeEvidence(runtime);
-    if (runtimeErrors.length > 0) {
-      throw new Error(`Invalid runtime evidence: ${runtimeErrors.join("; ")}`);
-    }
-  }
-  const runtimeEvidence = runtime as TrustListContextOptions["runtime"];
   const result = await runAuditInMemory(
     {
       source: options.input,
@@ -131,13 +109,7 @@ export async function runAudit(options: CliOptions, tool: string | BuildInfo): P
       includeJsonLoteChecks: options.includeJsonLoteChecks,
       fetch: options.fetch,
       rpacChain,
-      context: options.contextual || priorArtifact || trustContext || ts119615 || runtime ? {
-        dereference: options.contextual,
-        priorArtifacts: priorArtifact ? [priorArtifact] : undefined,
-        aptitudeTrustContext: trustContext,
-        ts119615,
-        runtime: runtimeEvidence,
-      } : undefined,
+      context: options.context,
       profile: options.profile,
     },
     tool,
@@ -155,6 +127,48 @@ export async function runAudit(options: CliOptions, tool: string | BuildInfo): P
   }
 
   return result.json;
+}
+
+/**
+ * CLI single-artifact audit: the same assessment as POST /api/v1/artifact/assess-url
+ * (URL input) or /api/audit/artifact (file input), written as report.json and
+ * the artifact-scope export Markdown as report.md.
+ */
+export async function runArtifactAudit(
+  options: Pick<CliOptions, "input" | "outDir" | "timeoutMs" | "xsd" | "strict" | "includeJsonLoteChecks" | "profile" | "context"> & {
+    /** Media type of a local file; a URL uses the response header. */
+    contentType?: string;
+  },
+  tool: string | BuildInfo,
+): Promise<TrustedListAuditResult> {
+  const assessment = {
+    timeoutMs: options.timeoutMs,
+    strict: options.strict,
+    includeJsonLoteChecks: options.includeJsonLoteChecks,
+    xsd: options.xsd,
+    context: options.context,
+    profile: options.profile,
+  };
+  const assessed = isUrl(options.input)
+    ? await assessArtifactUrl({ url: options.input, ...assessment })
+    : await assessArtifactContent({
+      content: await readFile(options.input, "utf8"),
+      source: options.input,
+      contentType: options.contentType,
+      ...assessment,
+    });
+  const result: TrustedListAuditResult = {
+    ...assessed,
+    provenance: createAuditProvenance({
+      tool: toBuildInfo(tool),
+      assessmentTime: new Date().toISOString(),
+      standards: await loadAppliedStandardsProvenance(),
+    }),
+  };
+  await mkdir(options.outDir, { recursive: true });
+  await writeFile(join(options.outDir, "report.json"), `${JSON.stringify(result, null, 2)}\n`);
+  await writeFile(join(options.outDir, "report.md"), renderExportMarkdown(buildExportModel({ result }, { kind: "artifact" })));
+  return result;
 }
 
 export async function runAuditInMemory(options: InMemoryAuditOptions, tool: string | BuildInfo): Promise<AuditInMemoryResult> {

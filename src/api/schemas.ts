@@ -652,7 +652,8 @@ const aptitudeRuntimeEvidence = {
   },
 } as const;
 
-const contextualEvidence = {
+/** The API `context` body; the CLI validates its evidence files against the same schema. */
+export const contextualEvidence = {
   type: "object",
   additionalProperties: false,
   properties: {
