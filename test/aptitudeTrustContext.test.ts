@@ -1,4 +1,7 @@
+import { once } from "node:events";
 import { readFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
 import { assessArtifactContent, runAuditFromContent } from "../src/audit.js";
 import { renderMarkdownReport } from "../src/report/markdownReport.js";
@@ -498,6 +501,95 @@ describe("audit integration", () => {
     expect(direct.aptitudeTrustContext?.bootstrap.ojaAuthenticated).toBe(false);
     expect(direct.aptitudeTrustContext?.axes.signatureIntegrity).toMatchObject({ outcome: "not_checked", source: "inspector" });
     expect(direct.aptitudeTrustContext?.axes.signatureIntegrity.detail).not.toContain("cryptographically valid");
+  });
+
+  it("keeps a signed child's base findings equal when it is discovered through a real fetched index", async () => {
+    const pid = aptitudeLoteTypeProfileById("pid");
+    const issuer = createTestCertificate({ commonName: "PID List Signer" });
+    const child = pilotCompactJws(createPilotLoTE(pid, issuer), issuer);
+    const server = createServer((request, response) => {
+      if (request.url !== "/pid.jwt") {
+        response.writeHead(404).end();
+        return;
+      }
+      response.writeHead(200, { "content-type": "application/jwt" }).end(child);
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    try {
+      const location = `http://127.0.0.1:${(server.address() as AddressInfo).port}/pid.jwt`;
+      const target: ArtifactScope = { ...scope, source: location };
+      const authorisedSigners = [signerSet({
+        scope: target,
+        signers: [{ role: "list_signer", subject: issuer.subject, certificateFingerprintSha256: issuer.fingerprintSha256 }],
+      })];
+      const profile = createSelection(issuer, pid);
+      const index = JSON.stringify({
+        LoTE: {
+          ListAndSchemeInformation: {
+            LoTEType: "http://example.test/LoTEType/ListOfLists",
+            LoTESequenceNumber: 1,
+            SchemeOperatorName: "Index Operator",
+            SchemeTerritory: "IT",
+            ListIssueDateTime: "2026-12-01T00:00:00Z",
+            NextUpdate: "2027-06-01T00:00:00Z",
+            PointersToOtherLoTE: [{ LoTELocation: location, LoTEQualifiers: [{ LoTEType: pid.loteType, MimeType: "application/jwt" }] }],
+          },
+        },
+      });
+
+      const aggregate = await runAuditFromContent(index, {
+        concurrency: 1,
+        timeoutMs: 5_000,
+        strict: false,
+        includeJsonLoteChecks: true,
+        fetch: true,
+        profile,
+        context: {
+          aptitudeTrustContext: baseEvidence({
+            target,
+            discovery: "index_child",
+            pointer: parentPointer({ declaredScope: target }),
+            authorisedSigners,
+          }),
+        },
+      }, "0.0.0-test");
+      const fetched = aggregate.json.results.find((entry) => entry.location === location)!;
+      const direct = await assessArtifactContent({
+        content: child,
+        source: location,
+        contentType: "application/jwt",
+        strict: false,
+        includeJsonLoteChecks: true,
+        profile,
+        context: { aptitudeTrustContext: baseEvidence({ target, authorisedSigners }) },
+      });
+
+      // How the bytes arrived (fetched versus supplied) is the only expected difference in the base findings.
+      const acquisition = (id: string) => id.startsWith("fetch.") || id.startsWith("input.");
+      const findings = (checks: readonly { id: string; status: string }[]) => checks
+        .filter((entry) => !acquisition(entry.id))
+        .map((entry) => [entry.id, entry.status]);
+      expect(fetched.fetch).toMatchObject({ attempted: true, ok: true });
+      expect(fetched.fetch.sha256).toBe(direct.fetch.sha256);
+      expect(fetched.ts119602.checks.filter((entry) => acquisition(entry.id)).map((entry) => entry.id)).toEqual(["fetch.attempted", "fetch.http_ok", "fetch.non_empty"]);
+      expect(direct.ts119602.checks.filter((entry) => acquisition(entry.id)).map((entry) => entry.id)).toEqual(["input.raw_artifact"]);
+      expect(findings(fetched.ts119602.checks)).toEqual(findings(direct.ts119602.checks));
+      expect(findings(fetched.aptitudeProfile!.checks)).toEqual(findings(direct.aptitudeProfile!.checks));
+      expect(fetched.aptitudeProfile?.status).toBe(direct.aptitudeProfile?.status);
+
+      // Only the discovery-dependent trust-context axes differ.
+      expect(direct.aptitudeTrustContext).toMatchObject({ discovery: "direct" });
+      expect(fetched.aptitudeTrustContext).toMatchObject({ discovery: "index_child" });
+      expect(axis(direct.aptitudeTrustContext!, "signatureIntegrity")).toEqual(axis(fetched.aptitudeTrustContext!, "signatureIntegrity"));
+      expect(axis(direct.aptitudeTrustContext!, "pointerConsistency").outcome).toBe("not_applicable");
+      expect(axis(fetched.aptitudeTrustContext!, "pointerConsistency").outcome).toBe("pass");
+      expect(axis(direct.aptitudeTrustContext!, "signerAuthorisation")).toMatchObject({ outcome: "pass", authority: "pilot_bootstrap_only" });
+      expect(axis(fetched.aptitudeTrustContext!, "signerAuthorisation")).toMatchObject({ outcome: "pass", authority: "caller_authenticated_parent" });
+    } finally {
+      server.close();
+      await once(server, "close");
+    }
   });
 
   it("attaches caller evidence only to the matching child and only for a selected profile", async () => {
