@@ -198,7 +198,8 @@ export const auditUiScript = `
   let groupViews = [], filterControls = [], renderGeneration = 0;
   let jsonCache = null, markdownCache = "", jsonViewGeneration = -1, markdownViewGeneration = -1, jsonPreparing = false;
   const objectUrls = new Set();
-  const previewLimit = 300000, rowsPerPage = 100;
+  // A summary card expands every matching group at once, so each starts with a short page.
+  const previewLimit = 300000, rowsPerPage = 100, summaryFilterRows = 10;
   const repositoryUrl = ${JSON.stringify(repositoryUrl)};
   const downloadIcon = '${downloadIcon}';
   const exportFormats = [["json", "JSON"], ["markdown", "Markdown"], ["pdf", "PDF"]];
@@ -488,7 +489,7 @@ export const auditUiScript = `
   const sortOrders = [["none", "↕", "Sort by status, failures first", null], ["ascending", "↓", "Sort by status, passes first", (a, b) => rank(a) - rank(b) || a.index - b.index], ["descending", "↑", "Restore the original order", (a, b) => rank(b) - rank(a) || a.index - b.index]];
   function createCheckTable(checks) {
     const container = cell("div", "check-table"), wrap = cell("div", "test-table-wrap findings-table-wrap"), table = cell("table", "test-table findings-table"), head = cell("thead"), headRow = cell("tr"), rows = cell("tbody"), statusHead = cell("th"), sort = cell("button", "sort-btn", "Status"), indicator = cell("span", "sort-indicator"), footer = cell("div", "check-pagination"), count = cell("span", "check-pagination-count"), more = cell("button", "btn btn-sm btn-outline", "Show more checks");
-    let order = 0, filter = null, limit = rowsPerPage;
+    let order = 0, filter = null, pageSize = rowsPerPage, limit = rowsPerPage;
     const entries = checks.map((check, index) => ({ check, index }));
     const matching = () => filter ? entries.filter((entry) => findingPresentation.matches(entry.check, filter)) : entries;
     const ordered = () => { const list = matching(), compare = sortOrders[order][3]; return compare ? [...list].sort(compare) : list; };
@@ -500,14 +501,14 @@ export const auditUiScript = `
       more.hidden = shown.length >= list.length;
     };
     sort.type = "button"; indicator.setAttribute("aria-hidden", "true"); sort.append(indicator);
-    sort.addEventListener("click", () => { order = (order + 1) % sortOrders.length; limit = rowsPerPage; draw(); });
+    sort.addEventListener("click", () => { order = (order + 1) % sortOrders.length; limit = pageSize; draw(); });
     statusHead.append(sort);
     headRow.append(cell("th", "", "Check"), statusHead, cell("th", "", "Message"));
     head.append(headRow); table.append(head, rows); wrap.append(table);
     more.type = "button"; more.addEventListener("click", () => { limit += rowsPerPage; draw(); });
     footer.append(count, more); container.append(wrap, footer);
     draw();
-    return { wrap: container, setFilter: (value) => { filter = value; limit = rowsPerPage; draw(); } };
+    return { wrap: container, setFilter: (value, size = rowsPerPage) => { filter = value; pageSize = size; limit = size; draw(); } };
   }
   function closeMenu(focusTrigger) {
     if (!openMenu) return;
@@ -561,18 +562,19 @@ export const auditUiScript = `
     }
     if (!group.checks.length) { summary.append(cell("p", "group-detail", "No individual findings were returned for this group.")); return { section, checks:[], built:null, expanded:false, priorExpanded:false, setExpanded:()=>{}, setFilter:()=>{} }; }
     const body = cell("div", "result-group-body"), toggle = cell("button", "btn btn-outline btn-md result-group-toggle");
-    const view = { section, body, toggle, checks: group.checks, chips: [], built: null, expanded: open, priorExpanded: open, chipOpened: false, filter: null, setExpanded: null, setFilter: null };
+    const view = { section, body, toggle, checks: group.checks, chips: [], built: null, expanded: open, priorExpanded: open, chipOpened: false, filter: null, pageSize: rowsPerPage, setExpanded: null, setFilter: null };
     const ensureBuilt = () => {
       if (!view.built) { view.built = createCheckTable(view.checks); body.append(view.built.wrap); }
-      if (view.filter) view.built.setFilter(view.filter);
+      if (view.filter) view.built.setFilter(view.filter, view.pageSize);
       return view.built;
     };
     const show = (expanded) => { view.expanded = expanded; body.hidden = !expanded; toggle.setAttribute("aria-expanded", String(expanded)); toggle.textContent = expanded ? "Hide checks" : "Show checks"; if (expanded) ensureBuilt(); };
     view.setExpanded = show;
-    view.setFilter = (filter) => {
+    view.setFilter = (filter, size = rowsPerPage) => {
       view.filter = filter;
+      view.pageSize = size;
       view.chips.forEach((chip) => chip.setAttribute("aria-pressed", String(chip.getAttribute("data-status") === filter)));
-      if (view.built) view.built.setFilter(filter);
+      if (view.built) view.built.setFilter(filter, size);
     };
     summary.append(outcomeChips(view));
     body.id = "result-group-" + index + "-checks";
@@ -587,7 +589,7 @@ export const auditUiScript = `
     line.replaceChildren();
     if (!filterStatus) { line.append(cell("span", "", "Showing all " + visible + " check records across " + groupsShown + " group(s).")); return; }
     const label = filterStatus === "__unresolved" ? "unresolved" : findingPresentation.presentStatus(filterStatus).label.toLowerCase();
-    line.append(cell("span", "", "Filtering " + visible + " " + label + " check record(s) across " + groupsShown + " group(s). Matching groups are expanded."));
+    line.append(cell("span", "", "Filtering " + visible + " " + label + " check record(s) across " + groupsShown + " group(s). Matching groups are expanded and show their first " + summaryFilterRows + " matching checks; Show more checks adds more."));
     const clear = cell("button", "btn btn-sm btn-ghost", "Clear filter");
     clear.type = "button";
     clear.addEventListener("click", () => setStatusFilter(null));
@@ -602,7 +604,7 @@ export const auditUiScript = `
       if (wasNull) view.priorExpanded = view.expanded;
       const matching = view.checks.filter((item) => status ? findingPresentation.matches(item, status) : true);
       view.section.hidden = Boolean(status) && matching.length === 0;
-      view.setFilter(status); view.chipOpened = false;
+      view.setFilter(status, status ? summaryFilterRows : rowsPerPage); view.chipOpened = false;
       view.setExpanded(status ? true : view.priorExpanded);
       if (!view.section.hidden) { groupsShown += 1; visible += matching.length; }
     });

@@ -46,6 +46,15 @@ function rowsWithStatus(harness: AuditHarness, status: string): TestNode[] {
   return findAll(harness.el("findings-result"), (node) => node.tagName === "TR" && node.getAttribute("data-status") === status);
 }
 
+/** A summary filter shows a short first page per group; page through every group. */
+async function showAllRows(harness: AuditHarness): Promise<void> {
+  for (;;) {
+    const more = findAll(harness.el("findings-result"), (node) => node.tagName === "BUTTON" && node.textContent === "Show more checks" && !node.hidden)[0];
+    if (!more) return;
+    await more.click();
+  }
+}
+
 function groups(harness: AuditHarness): TestNode[] {
   return findAll(harness.el("findings-result"), (node) => node.className.split(" ").includes("result-group"));
 }
@@ -167,6 +176,7 @@ describe("audit UI status model", () => {
     await harness.audit(exampleStatusReport());
 
     await summaryFilter(harness, "not_checked").click();
+    await showAllRows(harness);
     for (const id of [
       "ts119612.service.1.1.history.structure",
       "ts119612.signature.algorithm_policy",

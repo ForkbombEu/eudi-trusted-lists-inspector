@@ -99,14 +99,24 @@ describe("large audit UI performance", () => {
 
     await summaryFilter(harness, "not_checked").click();
     expect(metric(summaryFilter(harness, "not_checked"))).toBe(String(expectedNotChecked));
-    expect(rows(harness)).toHaveLength(expectedNotChecked);
+    expect(elementText(harness.el("filter-status"))).toContain(`Filtering ${expectedNotChecked} not checked check record(s)`);
     expect(findAll(harness.el("findings-result"), (node) => node.tagName === "TR" && node.getAttribute("data-status") === "pass")).toHaveLength(0);
-    for (const group of sections(harness)) expect(findByClass(group, "result-group-body")[0].hidden).toBe(false);
-    expect(countNodes(harness.el("findings-result"))).toBeLessThan(60000);
+    for (const group of sections(harness)) {
+      expect(findByClass(group, "result-group-body")[0].hidden).toBe(false);
+      // Every matching group opens, each with a short first page, so a broad filter stays light.
+      expect(dataRows(group).length).toBeLessThanOrEqual(10);
+    }
+    expect(countNodes(harness.el("findings-result"))).toBeLessThan(6000);
 
     await summaryFilter(harness, "pass").click();
     expect(metric(summaryFilter(harness, "pass"))).toBe(String(expectedPass));
-    for (const group of sections(harness)) expect(dataRows(group).length).toBeLessThanOrEqual(100);
+    for (const group of sections(harness)) expect(dataRows(group).length).toBeLessThanOrEqual(10);
+    expect(countNodes(harness.el("findings-result"))).toBeLessThan(3000);
+    const first = sections(harness)[0];
+    const more = findByClass(first, "check-pagination").flatMap((footer) => footer.children).find((node) => node.textContent === "Show more checks");
+    await more?.click();
+    expect(dataRows(first).length).toBeGreaterThan(10);
+    expect(dataRows(first).every((row) => row.getAttribute("data-status") === "pass")).toBe(true);
 
     const clear = findAll(harness.el("filter-status"), (node) => node.tagName === "BUTTON")[0];
     await clear.click();
