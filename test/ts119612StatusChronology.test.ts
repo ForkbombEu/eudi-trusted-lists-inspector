@@ -18,6 +18,7 @@ const EAA_PRIOR = "test/fixtures/ts119612-chronology-eaa-sequence-2.xml";
 const EAA_CURRENT = "test/fixtures/ts119612-chronology-eaa-sequence-3.xml";
 const QEAA_PRIOR = "test/fixtures/ts119612-chronology-qeaa-sequence-2.xml";
 const QEAA_CURRENT = "test/fixtures/ts119612-chronology-qeaa-sequence-3.xml";
+const RECOGNISED = "http://uri.etsi.org/TrstSvc/TrustedList/Svcstatus/recognisedatnationallevel";
 
 describe("ETSI TS 119 612 clause 5.5.5 status-start chronology", () => {
   it("passes an unchanged status and effective date carried into the real Credimi EAA sequence-3 successor (clause 5.5.5, Annex G.3)", async () => {
@@ -183,6 +184,36 @@ describe("ETSI TS 119 612 clause 5.5.5 status-start chronology", () => {
       }),
     });
     expect(finding?.message).toContain("5.5.5");
+  });
+
+  it("corroborates a backdated status change with the previous state recorded in the list's own ServiceHistory (clause 5.5.5, Annex G.3)", async () => {
+    const prior = await snapshot(EAA_PRIOR);
+    const changed = (await readFile(EAA_CURRENT, "utf8"))
+      .replace("Svcstatus/recognisedatnationallevel</ServiceStatus>", "Svcstatus/deprecatedatnationallevel</ServiceStatus>")
+      .replace("2026-09-18T14:03:25Z</StatusStartingTime>", "2026-11-01T00:00:00Z</StatusStartingTime>");
+
+    const recorded = await statusStart(withHistory(changed, [[RECOGNISED, "2026-09-18T14:03:25Z"]]), [prior]);
+    expect(recorded).toMatchObject({ status: "fail", evidence: expect.objectContaining({ newOrChangedStatus: true, historyCorroboratesChange: true }) });
+
+    const notRecorded = await statusStart(withHistory(changed, [[RECOGNISED, "2026-08-01T00:00:00Z"]]), [prior]);
+    expect(notRecorded).toMatchObject({
+      status: "inconclusive",
+      evidence: expect.objectContaining({ contradictoryHistory: true, contradiction: expect.stringContaining("not among this service's ServiceHistory") }),
+    });
+  });
+
+  it("does not call a service new when its own ServiceHistory records states the immediate predecessor lacks", async () => {
+    const prior = await snapshot(EAA_PRIOR);
+    const newType = (await readFile(EAA_CURRENT, "utf8")).replace(
+      "<ServiceTypeIdentifier>http://uri.etsi.org/TrstSvc/Svctype/EAA<",
+      "<ServiceTypeIdentifier>http://uri.etsi.org/TrstSvc/Svctype/EAA/Pub-EAA<",
+    );
+    const finding = await statusStart(withHistory(newType, [[RECOGNISED, "2026-08-01T00:00:00Z"]]), [prior]);
+
+    expect(finding).toMatchObject({
+      status: "inconclusive",
+      evidence: expect.objectContaining({ contradictoryHistory: true, contradiction: expect.stringContaining("may have been carried from another list") }),
+    });
   });
 
   it("passes a valid on-time new status whose effective date is the re-issuance date (clause 5.5.5)", async () => {
@@ -361,4 +392,19 @@ function withServiceInformation(xml: string, transform: (service: string) => str
   const end = xml.indexOf("</ServiceInformation>", start);
   if (start < 0 || end < 0) throw new Error("ServiceInformation block is missing.");
   return `${xml.slice(0, start)}${transform(xml.slice(start, end))}${xml.slice(end)}`;
+}
+
+/** Append a ServiceHistory with the given [status, start] instances, newest first, after the first ServiceInformation. */
+function withHistory(xml: string, instances: ReadonlyArray<readonly [string, string]>): string {
+  const end = xml.indexOf("</ServiceInformation>") + "</ServiceInformation>".length;
+  const history = instances.map(([status, start]) => [
+    "<ServiceHistoryInstance>",
+    "<ServiceTypeIdentifier>http://uri.etsi.org/TrstSvc/Svctype/EAA</ServiceTypeIdentifier>",
+    "<ServiceName><Name xml:lang=\"en\">Earlier state</Name></ServiceName>",
+    "<ServiceDigitalIdentity/>",
+    `<ServiceStatus>${status}</ServiceStatus>`,
+    `<StatusStartingTime>${start}</StatusStartingTime>`,
+    "</ServiceHistoryInstance>",
+  ].join("")).join("");
+  return `${xml.slice(0, end)}<ServiceHistory>${history}</ServiceHistory>${xml.slice(end)}`;
 }

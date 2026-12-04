@@ -355,6 +355,25 @@ export function assessTs119612StatusStart(input: {
       },
     };
   }
+  const corroboration = historyCorroboration(state, service);
+  if (corroboration.contradiction) {
+    return {
+      status: "inconclusive",
+      severity: "warning",
+      message: `StatusStartingTime predates ListIssueDateTime and the immediate predecessor shows a different state, but this list's own ServiceHistory contradicts that predecessor: ${corroboration.contradiction}`,
+      evidence: {
+        ...chronologyEvidence,
+        statusTransitionHistoryChecked: true,
+        contradictoryHistory: true,
+        contradiction: corroboration.contradiction,
+        predecessorRelation: "immediate_predecessor",
+        priorStatus: state.state.status ?? null,
+        priorStatusStart: state.state.start ?? null,
+        priorSource: state.snapshot.source,
+        inListHistory: service.history,
+      },
+    };
+  }
   return {
     status: "fail",
     severity: "error",
@@ -368,8 +387,31 @@ export function assessTs119612StatusStart(input: {
       priorStatusStart: state.state.start ?? null,
       priorSource: state.snapshot.source,
       priorServicePresent: state.kind === "changed",
+      historyCorroboratesChange: corroboration.corroborated,
     },
   };
+}
+
+/**
+ * Annex G.3: when a status changes, the previous current state moves into the
+ * service's ServiceHistory. A changed predecessor state should therefore
+ * appear in this list's own history, and a service absent from the immediate
+ * predecessor should carry no earlier recorded states.
+ */
+function historyCorroboration(
+  state: Extract<MatchedState, { kind: "changed" | "absent" }>,
+  service: Ts119612ServiceStatusSnapshot,
+): { corroborated: boolean; contradiction?: string } {
+  if (state.kind === "absent") {
+    return service.history.length > 0
+      ? { corroborated: false, contradiction: `the service is absent from the immediate predecessor, yet its ServiceHistory records ${service.history.length} earlier state(s), so it may have been carried from another list` }
+      : { corroborated: true };
+  }
+  if (service.history.length === 0) return { corroborated: false };
+  const recorded = service.history.some((entry) => entry.status === state.state.status && entry.start === state.state.start);
+  return recorded
+    ? { corroborated: true }
+    : { corroborated: false, contradiction: "the predecessor's current status and StatusStartingTime are not among this service's ServiceHistory instances" };
 }
 
 type MatchedState =

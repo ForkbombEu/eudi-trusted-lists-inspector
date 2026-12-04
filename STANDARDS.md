@@ -163,7 +163,8 @@ The Inspector therefore applies this decision table to a current `StatusStarting
 | --- | --- |
 | Effective date equals the current list issue date | `pass`; locally decidable that this snapshot does not assert a retroactive status change. |
 | Comparable immediate-predecessor TL evidence shows the same status and effective date | `pass`; unchanged carried-over status. |
-| Comparable immediate-predecessor evidence shows a different status, a changed effective date, or a newly appearing service | `fail`; the assessed publication introduces a new backdated current status. |
+| Comparable immediate-predecessor evidence shows a different status, a changed effective date, or a newly appearing service | `fail`; the assessed publication introduces a new backdated current status. `historyCorroboratesChange` records whether this list's own `ServiceHistory` holds the predecessor's state (Annex G.3). |
+| The list's own `ServiceHistory` contradicts that predecessor: it lacks the predecessor's status and effective date, or records earlier states for a service the predecessor lacks | `inconclusive`; the predecessor and the list disagree, so no introducing publication is invented. |
 | No comparable predecessor evidence | `not_checked`; the finding names the missing prior TL input. It is not a pass or a failure. |
 | Predecessor evidence is contradictory, or does not establish which publication introduced the status | `inconclusive`; no introducing publication is invented. |
 | Malformed or absent date | `fail`; strict UTC syntax and presence remain locally decidable. |
