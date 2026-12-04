@@ -233,6 +233,19 @@ const trustServiceEvidence = {
   },
 } as const;
 
+const trustActorCertificate = {
+  type: "object",
+  required: ["role", "subject"],
+  additionalProperties: false,
+  properties: {
+    role: { type: "string", enum: ["relying_party", "access_ca_provider", "list_operator", "service_provider"] },
+    subject: { type: "string", minLength: 1 },
+    publicKeySha256: { type: "string", pattern: "^[A-Fa-f0-9]{64}$" },
+    certificateFingerprintSha256: { type: "string", pattern: "^[A-Fa-f0-9]{64}$" },
+    issuerSubject: { type: "string" },
+  },
+} as const;
+
 const aptitudeTrustContextEvidence = {
   type: "object",
   required: ["target", "discovery", "signature", "oja", "authorisedSigners"],
@@ -398,6 +411,27 @@ const aptitudeTrustContextEvidence = {
         },
       },
     },
+    actorIdentity: {
+      type: "object",
+      required: ["certificate", "entity"],
+      additionalProperties: false,
+      properties: {
+        certificate: trustActorCertificate,
+        entity: {
+          type: "object",
+          required: ["role", "names"],
+          additionalProperties: false,
+          properties: {
+            role: trustActorCertificate.properties.role,
+            names: { type: "array", maxItems: 64, items: { type: "string", minLength: 1 } },
+            subjects: { type: "array", maxItems: 64, items: { type: "string", minLength: 1 } },
+            publicKeySha256: { type: "string", pattern: "^[A-Fa-f0-9]{64}$" },
+            registrationIdentifiers: { type: "array", maxItems: 64, items: { type: "string", minLength: 1 } },
+          },
+        },
+      },
+    },
+    anchors: { type: "array", maxItems: 32, items: trustActorCertificate },
   },
 } as const;
 

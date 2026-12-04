@@ -558,6 +558,31 @@ describe("actor identity matching", () => {
     publicKeySha256: "2".repeat(64),
   };
 
+  it("reports supplied actor identity and anchor evidence in the trust context", () => {
+    const result = assessAptitudeTrustContext(baseEvidence({
+      actorIdentity: {
+        certificate: relyingParty,
+        entity: { role: "relying_party", names: ["Example Wallet Relying Party"], subjects: [relyingParty.subject] },
+      },
+      anchors: [accessCa, { ...accessCa, publicKeySha256: "3".repeat(64) }],
+    }));
+    const status = (id: string) => result.checks.find((check) => check.id === id)?.status;
+    expect(result.identity.actor).toMatchObject({ outcome: "matched", matchedBy: "subject_exact" });
+    expect(status("aptitude.trust.actor_identity")).toBe("pass");
+    expect(result.identity.anchors?.outcome).toBe("conflict");
+    expect(status("aptitude.trust.anchor_equivalence")).toBe("fail");
+    const rendered = JSON.stringify(createResultAxisBlocks()({ aptitudeTrustContext: result }));
+    expect(rendered).toContain("matched by subject_exact (relying_party certificate, relying_party entity)");
+    expect(rendered).toContain("conflict across 2 anchor(s)");
+
+    const roleGap = assessAptitudeTrustContext(baseEvidence({
+      actorIdentity: { certificate: relyingParty, entity: { role: "access_ca_provider", names: ["Example Access CA"] } },
+    }));
+    expect(roleGap.checks.find((check) => check.id === "aptitude.trust.actor_identity")?.status).toBe("inconclusive");
+    expect(roleGap.identity.anchors).toBeUndefined();
+    expect(roleGap.checks.some((check) => check.id === "aptitude.trust.anchor_equivalence")).toBe(false);
+  });
+
   it("reports an unresolved actor-role mapping instead of a fuzzy name match", () => {
     const match = matchActorIdentity(relyingParty, {
       role: "access_ca_provider",

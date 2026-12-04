@@ -236,6 +236,7 @@ export function createResultAxisBlocks(): (result: Record<string, unknown>) => R
         const credentialValidity = (assessment.credentialValidity || {}) as Record<string, unknown>;
         const roles = (assessment.roles || {}) as Record<string, Record<string, unknown>>;
         const routing = (assessment.routing || {}) as Record<string, unknown>;
+        const identity = (assessment.identity || {}) as Record<string, Record<string, unknown> | undefined>;
         const status = text(processResult.status) === "not recorded" ? "not_checked" : text(processResult.status);
         const rawChecks = Array.isArray(assessment.checks) ? (assessment.checks as FindingLike[]) : [];
         const checks: FindingLike[] = rawChecks.map((check) => ({
@@ -321,6 +322,29 @@ export function createResultAxisBlocks(): (result: Record<string, unknown>) => R
                   {
                     label: "QEAA dispatch",
                     value: qeaaDispatchSummary(routing.qeaa as Record<string, unknown>),
+                  },
+                ]
+              : []),
+            ...(identity.actor
+              ? [
+                  {
+                    label: "Actor identity",
+                    value:
+                      text(identity.actor.outcome) +
+                      (identity.actor.matchedBy ? " by " + text(identity.actor.matchedBy) : "") +
+                      " (" +
+                      text(identity.actor.certificateRole) +
+                      " certificate, " +
+                      text(identity.actor.entityRole) +
+                      " entity)",
+                  },
+                ]
+              : []),
+            ...(identity.anchors
+              ? [
+                  {
+                    label: "Anchor equivalence",
+                    value: text(identity.anchors.outcome) + " across " + text(identity.anchors.anchorCount) + " anchor(s)",
                   },
                 ]
               : []),

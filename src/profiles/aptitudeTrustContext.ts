@@ -143,6 +143,13 @@ export interface AptitudeTrustContextEvidence {
   };
   /** Requested QEAA dispatch over a trust index. */
   qeaaRoute?: QeaaRouteRequest;
+  /** A presented actor certificate and the registered list entity it claims to be. */
+  actorIdentity?: {
+    certificate: TrustActorCertificate;
+    entity: RegisteredEntityIdentity;
+  };
+  /** Purported equivalent anchors for the assessed scope. */
+  anchors?: TrustActorCertificate[];
 }
 
 export interface QeaaRouteRequest {
@@ -223,6 +230,11 @@ export interface AptitudeTrustContextAssessment {
     pivots: Omit<PivotPolicyAssessment, "checks"> & { lotePivotRequested: boolean; archivedUsedAsCurrent: boolean };
     /** Present only when the evidence requests QEAA dispatch. */
     qeaa?: QeaaRouteResult;
+  };
+  /** Present only for the actor-identity and anchor evidence the caller supplied. */
+  identity: {
+    actor?: ActorIdentityMatch;
+    anchors?: AnchorEquivalence;
   };
   pilotAuthority: "not_established";
   checks: CheckResult[];
@@ -416,6 +428,27 @@ export function assessAptitudeTrustContext(evidence: AptitudeTrustContextEvidenc
   checks.push(...pivotPolicy.checks);
   const qeaa = evidence.qeaaRoute ? routeQeaa(evidence.target.profileId, evidence.qeaaRoute, checks) : undefined;
 
+  const actor = evidence.actorIdentity ? matchActorIdentity(evidence.actorIdentity.certificate, evidence.actorIdentity.entity) : undefined;
+  if (actor) {
+    add(
+      "aptitude.trust.actor_identity",
+      actor.outcome === "matched" ? "pass" : actor.outcome === "conflict" ? "fail" : "inconclusive",
+      actor.outcome === "matched" ? "info" : actor.outcome === "conflict" ? "error" : "warning",
+      actor.detail,
+      { ...actor, certificateSubject: evidence.actorIdentity?.certificate.subject },
+    );
+  }
+  const anchors = evidence.anchors ? assessAnchorEquivalence(evidence.anchors) : undefined;
+  if (anchors) {
+    add(
+      "aptitude.trust.anchor_equivalence",
+      anchors.outcome === "equivalent" ? "pass" : anchors.outcome === "conflict" ? "fail" : "not_checked",
+      anchors.outcome === "equivalent" ? "info" : anchors.outcome === "conflict" ? "error" : "warning",
+      anchors.detail,
+      { ...anchors },
+    );
+  }
+
   const institutional: TrustAxis = evidence.institutionalAuthority?.outcome === "caller_supplied_reference"
     ? {
       outcome: "not_checked",
@@ -504,6 +537,7 @@ export function assessAptitudeTrustContext(evidence: AptitudeTrustContextEvidenc
       },
       qeaa,
     },
+    identity: { actor, anchors },
     pilotAuthority: "not_established",
     checks,
     limitations: [

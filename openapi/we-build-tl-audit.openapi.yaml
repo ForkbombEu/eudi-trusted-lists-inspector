@@ -956,7 +956,7 @@ components:
         aptitudeTrustContext:
           type: object
           additionalProperties: true
-          description: Scoped APTITUDE trust-source evidence. The Inspector reports signature integrity, signer authorisation, pointer consistency, runtime acceptance, service eligibility and institutional authority as separate axes; the unsigned OJA input is never reported as independently authenticated. Optional `pivots` (lotePivotRequested, lotlArchivedPivotRequested, archivedUsedAsCurrent) feed the pilot pivot policy reported under `routing.pivots`. Optional `qeaaRoute` (indexKind aptitude or we_build, requestedTerritory, optional entries) requests QEAA dispatch reported under `routing.qeaa`; APTITUDE entries default to the audited index pointers.
+          description: Scoped APTITUDE trust-source evidence. The Inspector reports signature integrity, signer authorisation, pointer consistency, runtime acceptance, service eligibility and institutional authority as separate axes; the unsigned OJA input is never reported as independently authenticated. Optional `pivots` (lotePivotRequested, lotlArchivedPivotRequested, archivedUsedAsCurrent) feed the pilot pivot policy reported under `routing.pivots`. Optional `qeaaRoute` (indexKind aptitude or we_build, requestedTerritory, optional entries) requests QEAA dispatch reported under `routing.qeaa`; APTITUDE entries default to the audited index pointers. Optional `actorIdentity` (certificate, entity) and `anchors` are matched by exact subject DN or public-key digest for the same actor role and reported under `identity`.
         ts119615:
           type: object
           additionalProperties: true
