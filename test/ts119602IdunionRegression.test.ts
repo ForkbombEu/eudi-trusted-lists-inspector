@@ -510,7 +510,6 @@ async function assess(xml: string): Promise<TrustedListAuditResult> {
     contentType: "application/xml",
     strict: false,
     includeJsonLoteChecks: false,
-    assessmentDate: ASSESSMENT_DATE,
   });
 }
 

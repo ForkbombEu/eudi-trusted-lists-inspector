@@ -152,7 +152,7 @@ describe("official ETSI TS 119 612 XML Schema routing", () => {
   });
 
   it("uses an explicit --xsd override before automatic namespace/version routing", async () => {
-    const runner: XsdCommandRunner = vi.fn(async (_command, args) => (
+    const runner = vi.fn<XsdCommandRunner>(async (_command, args) => (
       args[0] === "--version"
         ? { code: 0, stdout: "xmllint", stderr: "" }
         : { code: 0, stdout: "", stderr: "" }

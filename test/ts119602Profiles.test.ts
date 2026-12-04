@@ -202,7 +202,7 @@ describe("ETSI TS 119 602 Annex D-I profile validation", () => {
   it("reports focused trusted-entity contact, role, and Pub-EAA law-reference failures", () => {
     const input = profileInput("pid_providers");
     input.entities.entities[0].address.electronicUris = [{ path: "/email", value: "mailto:contact@example.test" }];
-    input.entities.entities[0].informationUris = ["https://provider.example.test/policy"];
+    input.entities.entities[0].informationUris = [{ language: "en", value: "https://provider.example.test/policy" }];
     expect(find(buildTs119602ProfileFindings(input), "ts119602.profile.pid_providers.trusted_entity")).toMatchObject({ status: "fail" });
 
     const pubEaa = profileInput("pub_eaa_providers");
@@ -801,7 +801,7 @@ describe("ETSI TS 119 602 Annex D-I profile validation", () => {
 
   it("keeps wallet certificate-role evidence separate from list-signing and signature checks", () => {
     const input = profileInput("wallet_providers");
-    input.signatureChecks[1] = signatureCheck("json_lote.signature.jades_cryptographic_verification_result", "fail");
+    input.signatureChecks = input.signatureChecks.map((entry, index) => (index === 1 ? signatureCheck("json_lote.signature.jades_cryptographic_verification_result", "fail") : entry));
     const checks = buildTs119602ProfileFindings(input);
     expect(find(checks, "ts119602.profile.wallet_providers.signature")).toMatchObject({ status: "fail", severity: "critical" });
     expect(find(checks, "ts119602.profile.wallet_providers.service")).toMatchObject({
@@ -825,7 +825,7 @@ describe("ETSI TS 119 602 Annex D-I profile validation", () => {
 
   it("keeps profile signature failure separate from otherwise passing profile families", () => {
     const input = profileInput("wrpac_providers");
-    input.signatureChecks[1] = signatureCheck("json_lote.signature.jades_cryptographic_verification_result", "fail");
+    input.signatureChecks = input.signatureChecks.map((entry, index) => (index === 1 ? signatureCheck("json_lote.signature.jades_cryptographic_verification_result", "fail") : entry));
     const checks = buildTs119602ProfileFindings(input);
     expect(find(checks, "ts119602.profile.wrpac_providers.signature")).toMatchObject({ status: "fail", severity: "critical" });
     expect(find(checks, "ts119602.profile.wrpac_providers.service")).toMatchObject({ status: "pass" });
@@ -851,7 +851,7 @@ function profileInput(profile: SelectedProfile): Ts119602ProfileAssessmentInput 
     schemeTypeCommunityRules: [registry.schemeRules],
     schemeNames: [{ language: "en", value: "EU:Profile test" }],
     territory: "EU",
-    address: { present: true, postalAddresses: [{ path: "/scheme/address", streetPresent: true, countryPresent: true }], electronicUris: [] },
+    address: { present: true, structure: { childNames: [], violations: [], valid: true }, postalAddresses: [{ path: "/scheme/address", streetPresent: true, countryPresent: true }], electronicUris: [] },
     policy: { present: true, policyPointerCount: 1, legalNoticeCount: 0, unknownEntryCount: 0 },
     historyPeriod: registry.historyPeriod === "absent" ? undefined : registry.historyPeriod,
     pointers: registry.pointers === "present" ? [{ path: "/pointer", location: "https://example.test/self", identityCount: 1, qualifiers: [{ path: "/pointer/qualifier", typePresent: true, operatorNamePresent: true, mimeTypePresent: true }] }] : [],

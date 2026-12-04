@@ -4,6 +4,7 @@ import { assessArtifactContent } from "../src/audit.js";
 import { certificateFromBase64 } from "../src/certs.js";
 import { detectArtifact } from "../src/detect.js";
 import type { FetchResult } from "../src/fetcher.js";
+import { emptyReferenceProfiles } from "../src/profiles/ts119612ReferenceProfiles.js";
 import { createUnknownTs119602Classification } from "../src/standards/ts119602Classification.js";
 import {
   assessTs119612Context,
@@ -281,6 +282,7 @@ function fakeResult(xml: string, source: string): TrustedListAuditResult {
     fetch: { attempted: false, ok: true, bytes: Buffer.byteLength(xml) },
     detected: assessment.detected,
     ts119602Classification: createUnknownTs119602Classification(),
+    referenceProfiles: emptyReferenceProfiles(),
     standardApplicability: { ts119612: "applicable", ts119602: "not_applicable", weBuildProfile: "unknown", eudiTrustRole: "unknown" },
     ts119612: assessment.ts119612,
     ts119602: { applicable: false, conformanceLevel: "not_applicable", score: null, checks: [], mandatoryFailures: [], warnings: [] },

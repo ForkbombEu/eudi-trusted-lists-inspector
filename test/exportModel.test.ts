@@ -146,8 +146,8 @@ describe("shared export view model", () => {
     expect(model.axes.map((axis) => axis.status)).toEqual(["PROCESS_PASSED", "PROCESS_PASSED", "warn", "refused"]);
     expect(model.axes[0].statement).toContain("not an official EU qualification");
     expect(model.axes[0].statement).toContain("pilot");
-    const artifact = model.artifacts.find((item) => item.aptitudeProfile !== undefined);
-    expect(artifact).toBeUndefined();
+    // The export carries pilot results as axis blocks and verdicts, never the raw pilot assessment.
+    expect(model.artifacts.some((item) => "aptitudeProfile" in item)).toBe(false);
     const first = model.artifacts.find((item) => item.id === report.results[0].id)!;
     expect(first.axisBlocks).toHaveLength(4);
     expect(first.axisBlocks[0].details.map((detail) => detail.label)).toContain("Bootstrap assumption");
