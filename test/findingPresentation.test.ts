@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { findingPresentation } from "../src/report/findingPresentation.js";
-import { renderFindingSectionsMarkdown } from "../src/report/markdownReport.js";
 import {
   exampleCheckSet,
   failedFetchCheck,
@@ -147,28 +146,5 @@ describe("finding presentation status model", () => {
     ]);
     expect(findingPresentation.axes[1].description).toContain("pilot");
     expect(findingPresentation.axes[3].description).toContain("runtime acceptance");
-  });
-});
-
-describe("finding presentation in Markdown", () => {
-  it("renders separate status sections and explanations from the same model", () => {
-    const markdown = renderFindingSectionsMarkdown(exampleCheckSet());
-
-    expect(markdown).toContain("- Check records: 557");
-    expect(markdown).toContain("Unresolved (Not checked + Inconclusive + Unsupported + unrecognised; excludes Not applicable): 32");
-    expect(markdown).toContain("### Failed (57)");
-    expect(markdown).toContain("### Warning (3)");
-    expect(markdown).toContain("### Passed (378)");
-    expect(markdown).toContain("### Not applicable (87)");
-    expect(markdown).toContain("### Not checked (19)");
-    expect(markdown).toContain("### Inconclusive (13)");
-    expect(markdown).not.toContain("Warnings and limitations");
-    expect(markdown).not.toContain("Not final");
-
-    expect(markdown).toContain("Tests: Whether ServiceHistory is present");
-    expect(markdown).toContain("Implementation: Rule not implemented by the Inspector");
-    expect(markdown).toContain("overlaps the TS 119 612-specific ts119612.signature.signer_trust");
-    expect(markdown).toContain("Family counts are not additional check records");
-    expect(markdown).toContain("Action or evidence needed: None required. Optional data need not be added");
   });
 });

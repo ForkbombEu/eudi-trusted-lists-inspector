@@ -16,11 +16,11 @@ import { loadBuildInfo } from "./provenance.js";
 import {
   buildExportModel,
   exportFileName,
-  renderExportMarkdown,
   toJsonExportDocument,
   type ExportModel,
   type ExportSnapshot,
 } from "./report/exportModel.js";
+import { renderExportMarkdown } from "./report/markdownReport.js";
 import { renderExportPdf } from "./report/pdfReport.js";
 import { referenceSourceIds, resolveReferenceSource } from "./referenceSources.js";
 

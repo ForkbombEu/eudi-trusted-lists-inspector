@@ -1,26 +1,10 @@
 import PDFDocument from "pdfkit";
 import { ExportError } from "./exportModel.js";
-import type {
-  ExportArtifact,
-  ExportAxisBlock,
-  ExportCounts,
-  ExportModel,
-  ExportParentContext,
-} from "./exportModel.js";
-import { appliedStandardsLabel } from "./exportModel.js";
-import {
-  compareTone,
-  groupChecks,
-  missingEvidence,
-  nextAction,
-  formatFields,
-  observationOf,
-  splitObservations,
-  prioritizedGroups,
-  ruleSource,
-  type CheckGroup,
-  type ObservationField,
-} from "./pdfDigest.js";
+import type { ExportCounts, ExportModel } from "./exportModel.js";
+import { buildHumanReport } from "./humanReport.js";
+import type { Fact, HumanFinding, HumanObject, HumanReport, HumanReportOptions, HumanResultBlock, HumanRow, Tone } from "./humanReport.js";
+import { linkSegments } from "./humanText.js";
+import type { TextSegment } from "./humanText.js";
 import { INTER_LINE_HEIGHT, printFonts, printTheme, type PrintFont, type PrintTone } from "./pdfTheme.js";
 
 export interface PdfExportLimits {
@@ -36,6 +20,10 @@ export const DEFAULT_PDF_LIMITS: PdfExportLimits = {
   maxOutputBytes: 30 * 1024 * 1024,
   timeoutMs: 45_000,
 };
+
+export interface PdfExportOptions extends HumanReportOptions {
+  limits?: PdfExportLimits;
+}
 
 const theme = printTheme;
 const { color } = theme;
@@ -77,8 +65,6 @@ const style = {
   compactStrong: { font: "semibold", size: size.compact, leading: 13.5, color: color.ink },
   compactSubtle: { font: "regular", size: size.compact, leading: 13.5, color: color.subtle },
   data: { font: "data", size: size.compact, leading: 13.5, color: color.ink },
-  dataStrong: { font: "dataSemibold", size: size.compact, leading: 13.5, color: color.ink },
-  dataSubtle: { font: "data", size: size.compact, leading: 13.5, color: color.subtle },
   label: { font: "semibold", size: size.label, leading: 12, color: color.subtle },
   // Print adaptation: uppercase semibold without the web's +0.14em tracking, so the words extract and search as words.
   eyebrow: { font: "semibold", size: size.label, leading: 12, color: color.heading },
@@ -88,13 +74,8 @@ const style = {
   runnerData: { font: "data", size: size.label, leading: 12, color: color.subtle },
 } satisfies Record<string, TextStyle>;
 
-const TONE_LABEL: Record<PrintTone, string> = {
-  fail: "Failed",
-  warn: "Warning",
-  pass: "Passed",
-  not_applicable: "Not applicable",
-  unresolved: "Unresolved",
-};
+/** `--fg-link` is the brand primary; links are also underlined so they read as links in grayscale. */
+const LINK_COLOR = color.heading;
 
 /** One paragraph of a stacked block. */
 interface Run {
@@ -102,6 +83,12 @@ interface Run {
   style: TextStyle;
   gapBefore?: number;
   indent?: number;
+  /** The whole run links to an internal destination (an anchor key). */
+  goTo?: string;
+  /** The whole run links to this external URL (a labelled link, such as a standard's document). */
+  link?: string;
+  /** Prose containing exact URLs: each URL segment is drawn inline as a link to itself. */
+  segments?: TextSegment[];
 }
 
 interface AnchorRef {
@@ -116,7 +103,7 @@ interface AnchorRef {
 interface ContentsEntry {
   key: string;
   title: string;
-  level: 1 | 2;
+  url?: string;
 }
 
 interface PdfContext {
@@ -130,24 +117,27 @@ interface PdfContext {
   /** Page references drawn after pagination, once anchor pages are known. */
   refs: AnchorRef[];
   outline: Map<string, PDFKit.PDFOutline>;
-  /** Pages that carry the running header and footer (every page except the cover). */
-  firstRunningPage: number;
+  /** The chapter heading of each page inside an object chapter, for the running header. */
+  pageHeadings: Map<number, string>;
 }
 
 /**
- * Render the export model as a human report: a summary first page, contents,
- * prioritised findings, separate result axes, fixture groups, a compact
- * complete inventory and assessment details. It is a presentation of the
- * shared export model: no status, count or message is changed, every check
- * record stays identified by its stable ID, and the complete saved evidence
- * is left to the JSON export. Fonts come from the bundled Inter; no URL,
- * image, font or conversion service is fetched. Generation is chunked with
- * setImmediate yields and bounded before and after rendering, so a large
- * report fails explicitly instead of blocking the event loop or returning a
- * partial document.
+ * Render the export model as the human report: title, saved-run link and
+ * status summary, contents, the main observed problems, one chapter per
+ * assessed list (its findings, complete inventory and assessment details),
+ * run-level test-input readiness, limitations and a glossary. It presents
+ * the shared human report plan, so no status, count or recorded message is
+ * changed; identifiers, hashes and raw evidence stay in the JSON export.
+ * Every displayed URL is drawn exactly and carries a URI link annotation on
+ * each of its lines. Fonts come from the bundled Inter; nothing is fetched.
+ * Generation is chunked with setImmediate yields and bounded before and
+ * after rendering, so a large report fails explicitly instead of blocking
+ * the event loop or returning a partial document.
  */
-export async function renderExportPdf(model: ExportModel, limits: PdfExportLimits = DEFAULT_PDF_LIMITS): Promise<Buffer> {
+export async function renderExportPdf(model: ExportModel, options: PdfExportOptions = {}): Promise<Buffer> {
+  const limits = options.limits ?? DEFAULT_PDF_LIMITS;
   assertModelLimits(model, limits);
+  const report = buildHumanReport(model, { run: options.run });
   const doc = new PDFDocument({
     size: "A4",
     // The bottom margin only stops PDFKit's own page breaks; the layout below paginates against PDF_PAGE.contentBottom.
@@ -157,12 +147,12 @@ export async function renderExportPdf(model: ExportModel, limits: PdfExportLimit
     displayTitle: true,
     lang: "en",
     info: {
-      Title: `Trust Inspector report — ${model.scope.identity.name}`,
-      Author: model.tool.name,
-      Subject: `${model.scope.title}. ${model.scope.statement}`,
-      Creator: `${model.tool.name} ${model.tool.version}`,
+      Title: `Trust Inspector report — ${report.title}`,
+      Author: "Trust Inspector",
+      Subject: `${report.eyebrow}. ${report.subtitle}`,
+      Creator: report.software,
       Producer: "pdfkit",
-      Keywords: `EUDI trusted list, ${model.scope.kind}, export model v${model.exportVersion}`,
+      Keywords: "EUDI trusted list, Trust Inspector",
     },
   });
   // PDFKit accepts a parsed fontkit font at runtime; its type declarations list only paths and bytes.
@@ -172,7 +162,7 @@ export async function renderExportPdf(model: ExportModel, limits: PdfExportLimit
   doc.on("data", (chunk: Buffer) => chunks.push(chunk));
 
   try {
-    await renderDocument(doc, model, limits);
+    await renderDocument(doc, report, limits);
   } catch (error) {
     doc.removeAllListeners();
     doc.end();
@@ -206,10 +196,7 @@ export async function renderExportPdf(model: ExportModel, limits: PdfExportLimit
 
 function assertModelLimits(model: ExportModel, limits: PdfExportLimits): void {
   const entries = [
-    ...model.artifacts.flatMap((artifact) => [
-      ...artifact.checks,
-      ...artifact.axisBlocks.flatMap((block) => block.checks),
-    ]),
+    ...model.artifacts.flatMap((artifact) => [...artifact.checks, ...artifact.axisBlocks.flatMap((block) => block.checks)]),
     ...model.fixtureGroups.flatMap((group) => group.checks),
   ];
   if (entries.length > limits.maxChecks) {
@@ -240,26 +227,17 @@ function assertModelLimits(model: ExportModel, limits: PdfExportLimits): void {
 /* Document structure                                                  */
 /* ------------------------------------------------------------------ */
 
-interface ArtifactDigest {
-  artifact: ExportArtifact;
-  /** Finding groups: one rule family, status, severity and message. */
-  groups: CheckGroup[];
-  /** Inventory rows: one status, severity and message. */
-  inventory: CheckGroup[];
-  findings: CheckGroup[];
-}
-
 const SECTION = {
+  contents: "Contents",
+  problems: "Main observed problems",
   findings: "Findings that need attention",
-  axes: "Separate result axes",
-  fixtures: "Fixture readiness and test scenarios",
   inventory: "Complete check inventory",
   details: "Assessment details",
-  standards: "Standards and profiles available in this build",
-  about: "About this report",
+  readiness: "Test-input readiness",
+  limitations: "Limitations and glossary",
 } as const;
 
-async function renderDocument(doc: PDFKit.PDFDocument, model: ExportModel, limits: PdfExportLimits): Promise<void> {
+async function renderDocument(doc: PDFKit.PDFDocument, report: HumanReport, limits: PdfExportLimits): Promise<void> {
   const context: PdfContext = {
     doc,
     y: PDF_PAGE.contentTop,
@@ -269,234 +247,63 @@ async function renderDocument(doc: PDFKit.PDFDocument, model: ExportModel, limit
     anchors: new Map(),
     refs: [],
     outline: new Map(),
-    firstRunningPage: 1,
+    pageHeadings: new Map(),
   };
-  const digests: ArtifactDigest[] = model.artifacts.map((artifact) => {
-    const groups = groupChecks(artifact.checks);
-    return { artifact, groups, inventory: groupChecks(artifact.checks, { byFamily: false }), findings: prioritizedGroups(groups) };
-  });
-  const multiple = model.artifacts.length > 1;
-  const contents = contentsPlan(model, digests, multiple);
+  const contents = contentsEntries(report);
 
-  await drawCover(context, model, digests);
-  const contentsPages = reserveContents(context, contents);
+  drawCover(context, report);
+  const reservation = reserveContents(context, contents);
+  drawProblems(context, report);
+  if (report.objects.length === 0) paragraph(context, "No lists were recorded in this scope.", style.body, { gapAfter: theme.space(3) });
+  for (const object of report.objects) await drawObject(context, object);
+  if (report.readiness.length > 0) await drawReadiness(context, report);
+  drawClosing(context, report);
 
-  if (model.artifacts.length > 0) {
-    await drawFindings(context, digests, multiple);
-    if (model.artifacts.some((artifact) => artifact.axisBlocks.length > 0)) await drawAxes(context, model, multiple);
-  }
-  if (model.fixtureGroups.length > 0) await drawFixtureGroups(context, model);
-  if (model.artifacts.length > 0) {
-    await drawInventory(context, digests, multiple);
-    await drawDetails(context, model, multiple);
-  } else {
-    section(context, "inventory", SECTION.inventory);
-    paragraph(context, "No artifacts were recorded in this scope.", style.body);
-  }
-  drawStandards(context, model);
-  drawAbout(context, model);
-
-  drawContents(context, contents, contentsPages);
+  drawContents(context, contents, reservation);
   drawRefs(context);
-  drawRunningHeadersAndFooters(context, model);
+  drawRunningHeadersAndFooters(context, report);
 }
 
-function contentsPlan(model: ExportModel, digests: ArtifactDigest[], multiple: boolean): ContentsEntry[] {
-  const entries: ContentsEntry[] = [];
-  const perArtifact = (prefix: string, filter: (digest: ArtifactDigest) => boolean = () => true) => {
-    if (!multiple) return;
-    for (const digest of digests.filter(filter)) {
-      entries.push({ key: `${prefix}:${digest.artifact.index}:${digest.artifact.id}`, title: artifactHeading(digest.artifact), level: 2 });
-    }
-  };
-  if (model.artifacts.length > 0) {
-    entries.push({ key: "findings", title: SECTION.findings, level: 1 });
-    perArtifact("findings");
-    if (model.artifacts.some((artifact) => artifact.axisBlocks.length > 0)) {
-      entries.push({ key: "axes", title: SECTION.axes, level: 1 });
-      perArtifact("axes", (digest) => digest.artifact.axisBlocks.length > 0);
-    }
-  }
-  if (model.fixtureGroups.length > 0) {
-    entries.push({ key: "fixtures", title: SECTION.fixtures, level: 1 });
-    model.fixtureGroups.forEach((group, index) => entries.push({ key: `fixture:${index}`, title: group.title, level: 2 }));
-  }
-  entries.push({ key: "inventory", title: SECTION.inventory, level: 1 });
-  if (model.artifacts.length > 0) {
-    perArtifact("inventory");
-    entries.push({ key: "details", title: SECTION.details, level: 1 });
-    perArtifact("details");
-  }
-  entries.push({ key: "standards", title: SECTION.standards, level: 1 });
-  entries.push({ key: "about", title: SECTION.about, level: 1 });
-  return entries;
-}
-
-function artifactHeading(artifact: ExportArtifact): string {
-  const role = artifact.role === "index" ? "Index/root" : artifact.role === "child" ? `List ${artifact.index}` : "Artifact";
-  return `${role} · ${artifact.identity.name}`;
-}
-
-/* ------------------------------------------------------------------ */
-/* Cover                                                               */
-/* ------------------------------------------------------------------ */
-
-async function drawCover(context: PdfContext, model: ExportModel, digests: ArtifactDigest[]): Promise<void> {
-  const { doc } = context;
-  const bandTop = 0;
-  const eyebrow = `Trust Inspector · ${scopeName(model)}`.toUpperCase();
-  const title = model.scope.identity.name;
-  const subtitle = coverSubtitle(model);
-  const basis = `Name: ${model.scope.identity.basisLabel}.`;
-  const innerTop = 40;
-  const titleHeight = measure(doc, title, style.title, contentWidth);
-  const bandBottom =
-    innerTop +
-    style.eyebrow.leading +
-    theme.space(2) +
-    titleHeight +
-    theme.space(2) +
-    measure(doc, subtitle, style.body, contentWidth) +
-    theme.space(1) +
-    measure(doc, basis, style.compactSubtle, contentWidth) +
-    theme.space(6);
-  doc.save().rect(0, bandTop, PDF_PAGE.width, bandBottom).fill(color.surface).restore();
-  let y = innerTop;
-  y = put(doc, eyebrow, style.eyebrow, left, y, contentWidth) + theme.space(2);
-  y = put(doc, title, style.title, left, y, contentWidth) + theme.space(2);
-  y = put(doc, subtitle, style.body, left, y, contentWidth) + theme.space(1);
-  put(doc, basis, style.compactSubtle, left, y, contentWidth);
-  context.y = bandBottom + theme.space(5);
-  addOutline(context, "cover", "Summary", 1);
-
-  keyValues(context, coverFacts(model));
-  context.y += theme.space(5);
-
-  subsection(context, `Status of ${model.counts.total} check records`);
-  metricTiles(context, model.counts);
-  const breakdown = unresolvedBreakdown(model.counts);
-  const notes = [
-    `Not applicable is a completed applicability decision, not unfinished work. ${breakdown}`,
-    ...(model.axes.length > 0
-      ? ["Separate result axes (named pilot profile, scoped trust context, TS 119 615 coverage, runtime evidence) are reported on their own and are not included in these counts."]
-      : []),
+function contentsEntries(report: HumanReport): ContentsEntry[] {
+  return [
+    { key: "problems", title: SECTION.problems },
+    ...report.objects.map((object) => ({ key: object.key, title: object.heading, url: object.url ?? object.source })),
+    ...(report.readiness.length > 0 ? [{ key: "readiness", title: SECTION.readiness }] : []),
+    { key: "limitations", title: SECTION.limitations },
   ];
-  for (const note of notes) paragraph(context, note, style.compactSubtle, { gapAfter: theme.space(1) });
-  context.y += theme.space(4);
-
-  drawMainProblems(context, digests);
-  context.y += theme.space(4);
-
-  if (model.artifacts.length > 1) {
-    subsection(context, "Lists in this run", 90);
-    await drawTable(
-      context,
-      [
-        { header: "List", width: 230 },
-        { header: "Fetch", width: 92 },
-        { header: "Results", width: contentWidth - 322 },
-      ],
-      digests.map(({ artifact }) => ({
-        tone: worstTone(artifact.counts),
-        cells: [
-          [
-            { text: artifactHeading(artifact), style: style.compactStrong, indent: 13 },
-            { text: softWrap(artifact.source), style: style.dataSubtle, indent: 13 },
-          ],
-          [{ text: artifact.fetch.attempted ? (artifact.fetch.ok ? `ok (HTTP ${artifact.fetch.status ?? "?"})` : `failed${artifact.fetch.status ? ` (HTTP ${artifact.fetch.status})` : ""}`) : "not attempted", style: style.compact }],
-          [{ text: `${artifact.counts.byStatus.fail ?? 0} failed · ${artifact.counts.byStatus.warn ?? 0} warnings · ${artifact.counts.unresolved} unresolved, of ${artifact.counts.total} records`, style: style.compact }],
-        ],
-      })),
-    );
-    context.y += theme.space(4);
-  }
-
-  subsection(context, "Material limitations");
-  bullets(context, materialLimitations(model), style.compact);
-  await yieldToEventLoop(context);
 }
 
-function scopeName(model: ExportModel): string {
-  if (model.scope.kind === "full") return "Full-analysis report";
-  if (model.scope.kind === "artifact") return "Standalone artifact report";
-  return model.scope.role === "index" ? "Per-list report · index/root" : "Per-list report";
-}
+/* ------------------------------------------------------------------ */
+/* Cover and status summary                                            */
+/* ------------------------------------------------------------------ */
 
-function coverSubtitle(model: ExportModel): string {
-  if (model.scope.kind === "full") {
-    const children = model.artifacts.filter((artifact) => artifact.role === "child");
-    const failed = children.filter((artifact) => artifact.fetch.attempted && !artifact.fetch.ok).length;
-    const index = model.artifacts.some((artifact) => artifact.role === "index") ? "the index/root assessment and " : "";
-    return `Full analysis of ${index}${children.length} pointed list${children.length === 1 ? "" : "s"}${failed > 0 ? `, ${failed} of which could not be fetched` : ""}.`;
-  }
-  if (model.scope.kind === "artifact") return "One artifact assessed on its own, without a parent LoTL.";
-  const parent = model.parentContext?.lotl.schemeName ?? model.input.source;
-  return model.scope.role === "index" ? `The index/root list of this run (${model.input.source}).` : `A list pointed to by ${parent}. Only this list's own assessment is reported; no parent trust is inherited.`;
-}
+function drawCover(context: PdfContext, report: HumanReport): void {
+  const { doc } = context;
+  const innerTop = 40;
+  const eyebrow = report.eyebrow.toUpperCase();
+  const urlRuns: Run[] = report.subjectUrl ? [{ text: report.subjectUrl, style: style.data, link: report.subjectUrl, gapBefore: theme.space(1) }] : [];
+  const bandRuns: Run[] = [
+    { text: eyebrow, style: style.eyebrow },
+    { text: report.title, style: style.title, gapBefore: theme.space(2) },
+    { text: report.subtitle, style: style.body, gapBefore: theme.space(2) },
+    ...urlRuns,
+    { text: report.nameBasis, style: style.compactSubtle, gapBefore: theme.space(1) },
+  ];
+  const bandBottom = innerTop + stackHeight(doc, bandRuns, contentWidth) + theme.space(6);
+  doc.save().rect(0, 0, PDF_PAGE.width, bandBottom).fill(color.surface).restore();
+  drawStack(doc, bandRuns, left, innerTop, contentWidth);
+  context.y = bandBottom + theme.space(5);
+  addOutline(context, "summary", "Summary", 1);
 
-function coverFacts(model: ExportModel): Array<[string, string, TextStyle?]> {
-  const artifact = model.scope.kind === "full" ? undefined : model.artifacts[0];
-  const facts: Array<[string, string, TextStyle?]> = [];
-  if (artifact) {
-    facts.push(
-      [model.scope.kind === "artifact" ? "Artifact source" : "Assessed list source", artifact.source, style.data],
-      [model.scope.kind === "artifact" ? "Artifact SHA-256" : "Assessed list SHA-256", artifact.inputSha256 ?? "not recorded", style.data],
-      ["Fetch", describeFetch(artifact)],
-      ["Result ID", artifact.id, style.data],
-    );
-  }
-  if (model.scope.kind === "list") {
-    const parent = model.parentContext;
-    facts.push(
-      ["Run input (parent LoTL)", `${parent?.lotl.schemeName ? `${parent.lotl.schemeName} · ` : ""}${model.input.source}`, style.data],
-      ["Run input SHA-256", model.input.sha256 ?? "not recorded", style.data],
-    );
-  } else if (model.scope.kind === "full") {
-    facts.push(
-      ["Run input", model.input.source, style.data],
-      ["Run input SHA-256", model.input.sha256 ?? "not recorded", style.data],
-      ["Lists in scope", `${model.artifacts.length} (index/root and pointed lists, including failed fetches)`],
-    );
-  }
-  facts.push(
-    ["Assessed", formatTime(model.assessmentTime), style.data],
-    ["Assessment build", describeBuild(model.tool), style.data],
-    ["Standards applied", appliedSummary(model)],
-    ["Application profile", profileSummary(model)],
-  );
-  return facts;
-}
+  // The saved run comes first: it is where the complete JSON evidence is.
+  keyValues(context, [{ label: "Saved run", value: report.run ? report.run.url : "None" }]);
+  paragraph(context, report.runNote, style.compactSubtle, { gapAfter: theme.space(3) });
+  keyValues(context, report.facts);
+  context.y += theme.space(3);
 
-function appliedSummary(model: ExportModel): string {
-  const counts = new Map<string, number>();
-  for (const artifact of model.artifacts) {
-    for (const standard of artifact.appliedStandards) {
-      const name = `${standard.standard} V${standard.version}`;
-      counts.set(name, (counts.get(name) ?? 0) + 1);
-    }
-  }
-  if (counts.size === 0) return "none recorded for the artifacts in this scope";
-  const total = model.artifacts.length;
-  return [...counts.entries()].map(([name, count]) => (total > 1 ? `${name} (${count} of ${total} lists)` : name)).join("; ");
-}
-
-function profileSummary(model: ExportModel): string {
-  const profiles = [...new Set(model.artifacts.map((artifact) => artifact.verdicts.aptitudeProfile?.profileId).filter(Boolean))];
-  if (profiles.length === 0) return "none selected (strict ETSI and reference-profile checks only)";
-  return `${profiles.join(", ")}, an explicitly selected pilot profile reported as a separate axis; it does not change the strict counts and is not an official EU qualification`;
-}
-
-/** The marker for a list's overall result: its most severe recorded outcome. */
-function worstTone(counts: ExportCounts): PrintTone {
-  if ((counts.byStatus.fail ?? 0) > 0) return "fail";
-  if ((counts.byStatus.warn ?? 0) > 0) return "warn";
-  if (counts.unresolved > 0) return "unresolved";
-  return (counts.byStatus.pass ?? 0) > 0 ? "pass" : "not_applicable";
-}
-
-function unresolvedBreakdown(counts: ExportCounts): string {
-  const parts = counts.statuses.filter((status) => status.unresolved).map((status) => `${status.label} ${status.count}`);
-  return parts.length > 0 ? `Unresolved ${counts.unresolved} = ${parts.join(" + ")}.` : "No result is unresolved.";
+  subsection(context, `Status of ${report.counts.total} check records`, 120);
+  metricTiles(context, report.counts);
+  for (const note of report.statusNotes) paragraph(context, note, style.compactSubtle, { gapAfter: theme.space(1) });
 }
 
 function metricTiles(context: PdfContext, counts: ExportCounts): void {
@@ -526,123 +333,58 @@ function metricTiles(context: PdfContext, counts: ExportCounts): void {
   context.y = y + height + theme.space(3);
 }
 
-function drawMainProblems(context: PdfContext, digests: ArtifactDigest[]): void {
-  subsection(context, "Main observed problems");
-  const aggregated = new Map<string, { group: CheckGroup; records: number; lists: Set<string>; key: string }>();
-  for (const digest of digests) {
-    digest.findings.forEach((group, index) => {
-      if (group.tone !== "fail" && group.tone !== "warn") return;
-      const id = `${group.status}\u0000${group.family}\u0000${group.message}`;
-      const existing = aggregated.get(id);
-      if (existing) {
-        existing.records += group.entries.length;
-        existing.lists.add(digest.artifact.id);
-        return;
-      }
-      aggregated.set(id, { group, records: group.entries.length, lists: new Set([digest.artifact.id]), key: findingKey(digest.artifact, index) });
-    });
-  }
-  const top = [...aggregated.values()]
-    .sort((a, b) => compareTone(a.group.tone, b.group.tone) || b.records - a.records)
-    .slice(0, 6);
-  if (top.length === 0) {
-    const unresolved = digests.reduce((total, digest) => total + digest.artifact.counts.unresolved, 0);
-    paragraph(
-      context,
-      unresolved > 0
-        ? `No failed or warning results were recorded. ${unresolved} result${unresolved === 1 ? " is" : "s are"} unresolved; see ${SECTION.findings.toLowerCase()}.`
-        : "No failed, warning or unresolved results were recorded.",
-      style.body,
-    );
-    return;
-  }
-  const total = [...aggregated.values()].length;
-  paragraph(
-    context,
-    `${top.length === total ? "All" : `The ${top.length} largest of`} ${total} failing or warning rule group${total === 1 ? "" : "s"}, by number of records. Each is detailed under ${SECTION.findings.toLowerCase()}.`,
-    style.compactSubtle,
-    { gapAfter: theme.space(2) },
-  );
-  const refWidth = 40;
-  const textX = left + 16;
-  const textWidth = contentWidth - 16 - refWidth - theme.space(2);
-  for (const item of top) {
-    const where = item.lists.size > 1 ? ` in ${item.lists.size} lists` : "";
-    const head = `${item.records} ${item.group.statusLabel.toLowerCase()} record${item.records === 1 ? "" : "s"}${where} · ${item.group.title}`;
-    const run: Run[] = [
-      { text: head, style: style.bodyStrong },
-      { text: item.group.message, style: style.compact },
-    ];
-    const height = stackHeight(context.doc, run, textWidth);
-    ensureSpace(context, height + theme.space(2));
-    const y = context.y;
-    marker(context.doc, item.group.tone, left, y + 3, 10);
-    drawStack(context.doc, run, textX, y, textWidth);
-    context.refs.push({ key: item.key, page: currentPage(context), x: left + contentWidth - refWidth, y, width: refWidth, style: style.dataSubtle });
-    context.y = y + height + theme.space(2);
-  }
-}
-
-function materialLimitations(model: ExportModel): string[] {
-  const failed = model.artifacts.filter((artifact) => artifact.fetch.attempted && !artifact.fetch.ok);
-  return [
-    ...model.limitations,
-    ...(failed.length > 0
-      ? [`${failed.length} list${failed.length === 1 ? "" : "s"} could not be fetched: ${failed.map((artifact) => artifact.identity.name).join("; ")}. Their content-dependent checks report the fetch failure instead of a verdict.`]
-      : []),
-    "This PDF is the human summary. The complete saved evidence for every check is in the JSON export of the same scope, where each record carries the stable check ID shown here.",
-  ];
-}
-
 /* ------------------------------------------------------------------ */
 /* Contents                                                            */
 /* ------------------------------------------------------------------ */
 
-function contentsEntryStyle(entry: ContentsEntry): TextStyle {
-  return entry.level === 1 ? style.bodyStrong : style.compact;
-}
+const PAGE_COLUMN = 44;
 
 interface ContentsLayout {
-  slots: Array<{ pageOffset: number; y: number; height: number }>;
+  slots: Array<{ pageOffset: number; y: number }>;
   titleY: number;
   pages: number;
   endY: number;
 }
 
+function contentsRuns(entry: ContentsEntry): { title: Run; url?: Run } {
+  return {
+    title: { text: entry.title, style: { ...style.bodyStrong, color: LINK_COLOR }, goTo: entry.key },
+    url: entry.url ? { text: entry.url, style: { ...style.data, color: entry.url.startsWith("http") ? LINK_COLOR : color.subtle }, link: entry.url.startsWith("http") ? entry.url : undefined } : undefined,
+  };
+}
+
+function contentsEntryHeight(doc: PDFKit.PDFDocument, entry: ContentsEntry): number {
+  const runs = contentsRuns(entry);
+  return measure(doc, runs.title.text, runs.title.style, contentWidth - PAGE_COLUMN) + (runs.url ? measure(doc, runs.url.text, runs.url.style, contentWidth - PAGE_COLUMN) : 0) + theme.space(2);
+}
+
 /** Where the contents title and every entry go, starting at `startY`; reservation and drawing share it. */
 function layoutContents(doc: PDFKit.PDFDocument, entries: ContentsEntry[], startY: number): ContentsLayout {
-  let y = startY + measure(doc, "Contents", style.section, contentWidth) + theme.space(3);
+  let y = startY + style.section.leading + theme.space(3);
   let pageOffset = 0;
   const slots: ContentsLayout["slots"] = [];
   for (const entry of entries) {
-    const indent = entry.level === 1 ? 0 : 14;
-    const height = measure(doc, entry.title, contentsEntryStyle(entry), contentWidth - 60 - indent) + theme.space(1);
-    const before = entry.level === 1 ? theme.space(2) : 0;
-    if (y + before + height > PDF_PAGE.contentBottom) {
+    const height = contentsEntryHeight(doc, entry);
+    if (y + height > PDF_PAGE.contentBottom) {
       pageOffset += 1;
       y = PDF_PAGE.contentTop;
-    } else {
-      y += before;
     }
-    slots.push({ pageOffset, y, height });
+    slots.push({ pageOffset, y });
     y += height;
   }
   return { slots, titleY: startY, pages: pageOffset + 1, endY: y };
 }
 
-/** Reserve room for the contents: after the summary when it fits there, otherwise on its own pages. */
+/** Reserve the contents directly below the status summary; it continues on following pages when it needs them. */
 function reserveContents(context: PdfContext, entries: ContentsEntry[]): { page: number; startY: number } {
   const { doc } = context;
-  const inline = context.y + theme.space(8);
-  const inlineLayout = layoutContents(doc, entries, inline);
-  if (inlineLayout.pages === 1) {
-    const reservation = { page: currentPage(context), startY: inline };
-    context.y = inlineLayout.endY;
-    return reservation;
-  }
-  newPage(context);
-  const reservation = { page: currentPage(context), startY: PDF_PAGE.contentTop };
-  const layout = layoutContents(doc, entries, PDF_PAGE.contentTop);
+  const firstEntry = style.section.leading + theme.space(3) + (entries[0] ? contentsEntryHeight(doc, entries[0]) : 0);
+  if (context.y + theme.space(8) + firstEntry > PDF_PAGE.contentBottom) newPage(context);
+  else context.y += theme.space(8);
+  const reservation = { page: currentPage(context), startY: context.y };
+  anchor(context, "contents");
+  addOutline(context, "contents", SECTION.contents, 1);
+  const layout = layoutContents(doc, entries, reservation.startY);
   for (let index = 1; index < layout.pages; index += 1) newPage(context);
   context.y = layout.endY;
   return reservation;
@@ -652,19 +394,21 @@ function drawContents(context: PdfContext, entries: ContentsEntry[], reservation
   const { doc } = context;
   const layout = layoutContents(doc, entries, reservation.startY);
   doc.switchToPage(reservation.page);
-  if (reservation.startY > PDF_PAGE.contentTop) {
+  if (reservation.startY > PDF_PAGE.contentTop + 0.5) {
     const rule = reservation.startY - theme.space(4);
     doc.save().moveTo(left, rule).lineTo(left + contentWidth, rule).lineWidth(0.5).strokeColor(color.rule).stroke().restore();
   }
-  put(doc, "Contents", style.section, left, layout.titleY, contentWidth);
+  put(doc, SECTION.contents, style.section, left, layout.titleY, contentWidth);
   entries.forEach((entry, index) => {
     const slot = layout.slots[index];
     doc.switchToPage(reservation.page + slot.pageOffset);
-    const indent = entry.level === 1 ? 0 : 14;
-    put(doc, entry.title, contentsEntryStyle(entry), left + indent, slot.y, contentWidth - 60 - indent);
+    const runs = contentsRuns(entry);
     const page = context.anchors.get(entry.key);
-    put(doc, page === undefined ? "" : String(page + 1), { ...style.data, font: entry.level === 1 ? "dataSemibold" : "data" }, left + contentWidth - 50, slot.y, 50, "right");
-    if (page !== undefined) doc.goTo(left, slot.y, contentWidth, slot.height, anchorName(entry.key));
+    const below = put(doc, runs.title.text, runs.title.style, left, slot.y, contentWidth - PAGE_COLUMN, undefined, { goTo: page === undefined ? undefined : anchorName(entry.key) });
+    if (page !== undefined) {
+      put(doc, String(page + 1), { ...style.data, font: "dataSemibold", color: LINK_COLOR }, left + contentWidth - PAGE_COLUMN, slot.y + 1, PAGE_COLUMN, "right", { goTo: anchorName(entry.key) });
+    }
+    if (runs.url) put(doc, runs.url.text, runs.url.style, left, below, contentWidth - PAGE_COLUMN, undefined, { link: runs.url.link });
   });
 }
 
@@ -673,107 +417,183 @@ function drawRefs(context: PdfContext): void {
     const page = context.anchors.get(ref.key);
     if (page === undefined) continue;
     context.doc.switchToPage(ref.page);
-    put(context.doc, `p. ${page + 1}`, ref.style, ref.x, ref.y + 1, ref.width, "right");
-    context.doc.goTo(ref.x, ref.y, ref.width, ref.style.leading, anchorName(ref.key));
+    put(context.doc, `p. ${page + 1}`, { ...ref.style, color: LINK_COLOR }, ref.x, ref.y + 1, ref.width, "right", { goTo: anchorName(ref.key) });
   }
 }
 
 /* ------------------------------------------------------------------ */
-/* Findings                                                            */
+/* Main observed problems                                              */
 /* ------------------------------------------------------------------ */
 
-function findingKey(artifact: ExportArtifact, index: number): string {
-  return `finding:${artifact.index}:${artifact.id}:${index}`;
-}
-
-async function drawFindings(context: PdfContext, digests: ArtifactDigest[], multiple: boolean): Promise<void> {
-  section(context, "findings", SECTION.findings);
-  paragraph(
-    context,
-    "Failures first, then warnings, then results that could not be decided. Records sharing one rule, status and recorded message are shown together, and every record is listed by its stable check ID. Passed and not-applicable records are listed in the complete inventory.",
-    style.bodySubtle,
-    { gapAfter: theme.space(4) },
-  );
-  for (const digest of digests) {
-    const { artifact, findings } = digest;
-    if (multiple) artifactSubsection(context, `findings:${artifact.index}:${artifact.id}`, artifact);
-    const shown = findings.reduce((total, group) => total + group.entries.length, 0);
-    paragraph(context, findingsSummary(artifact.counts, findings, shown), style.compactSubtle, { gapAfter: theme.space(3), keepWithNext: 60 });
-    if (findings.length === 0) {
-      paragraph(context, "No failed, warning or unresolved results were recorded for this list.", style.body, { gapAfter: theme.space(4) });
-      continue;
-    }
-    for (const [index, group] of findings.entries()) {
-      await drawFindingCard(context, group, findingKey(artifact, index));
-    }
+function drawProblems(context: PdfContext, report: HumanReport): void {
+  sectionHeading(context, "problems", SECTION.problems, false);
+  paragraph(context, report.problems.intro, style.compactSubtle, { gapAfter: theme.space(2) });
+  const refWidth = 40;
+  const textX = left + 16;
+  const textWidth = contentWidth - 16 - refWidth - theme.space(2);
+  for (const problem of report.problems.items) {
+    const where = `${problem.statusLabel} · ${problem.records} record${problem.records === 1 ? "" : "s"} in ${problem.objects.map((object) => object.label).join(", ")}`;
+    const runs: Run[] = [
+      { text: problem.title, style: { ...style.bodyStrong, color: LINK_COLOR }, goTo: anchorName(problem.target) },
+      { text: where, style: style.compactSubtle },
+      { text: problem.message, style: style.compact },
+    ];
+    const height = stackHeight(context.doc, runs, textWidth);
+    ensureSpace(context, height + theme.space(2));
+    const y = context.y;
+    marker(context.doc, problem.tone, left, y + 3, 10);
+    drawStack(context.doc, runs, textX, y, textWidth);
+    context.refs.push({ key: problem.target, page: currentPage(context), x: left + contentWidth - refWidth, y, width: refWidth, style: style.data });
+    context.y = y + height + theme.space(2);
   }
 }
 
-function findingsSummary(counts: ExportCounts, findings: CheckGroup[], shown: number): string {
-  const parts = [
-    `${counts.byStatus.fail ?? 0} failed`,
-    `${counts.byStatus.warn ?? 0} warnings`,
-    `${counts.unresolved} unresolved`,
-  ];
-  return `${parts.join(" · ")} of ${counts.total} check records: ${shown} record${shown === 1 ? "" : "s"} in ${findings.length} group${findings.length === 1 ? "" : "s"} below.`;
+/* ------------------------------------------------------------------ */
+/* Object chapters                                                     */
+/* ------------------------------------------------------------------ */
+
+async function drawObject(context: PdfContext, object: HumanObject): Promise<void> {
+  newPage(context);
+  const firstPage = currentPage(context);
+  anchor(context, object.key);
+  addOutline(context, object.key, object.heading, 1);
+  context.y = put(context.doc, object.heading, style.section, left, context.y, contentWidth) + theme.space(1);
+  context.y = put(context.doc, object.url ?? object.source, { ...style.data, color: object.url ? LINK_COLOR : color.subtle }, left, context.y, contentWidth, undefined, { link: object.url }) + theme.space(2);
+  paragraph(context, object.summary, style.compactSubtle, { gapAfter: theme.space(1) });
+  backToContents(context);
+
+  chapterSection(context, `${object.key}:findings`, SECTION.findings);
+  if (object.findings.length === 0) paragraph(context, "No findings requiring attention.", style.body, { gapAfter: theme.space(3) });
+  for (const finding of object.findings) await drawFindingCard(context, finding);
+
+  chapterSection(context, `${object.key}:inventory`, SECTION.inventory);
+  paragraph(context, `Every recorded check of this list, ${object.counts.total} record${object.counts.total === 1 ? "" : "s"}. Records of one check with the same result share a row; passed and not-applicable rows give the number of records only.`, style.compactSubtle, {
+    gapAfter: theme.space(2),
+  });
+  if (object.inventory.length === 0) paragraph(context, "No check records.", style.body);
+  for (const section of object.inventory) {
+    paragraph(context, section.title.toUpperCase(), style.eyebrow, { gapAfter: theme.space(1), keepWithNext: 60 });
+    await inventoryTable(context, section.rows);
+    context.y += theme.space(4);
+  }
+
+  chapterSection(context, `${object.key}:details`, SECTION.details);
+  keyValues(context, object.details.facts);
+  if (object.details.namesNote) paragraph(context, object.details.namesNote, style.compactSubtle, { gapAfter: theme.space(3) });
+  if (object.details.certificates.length > 0) {
+    detailHeading(context, `${object.key}:certificates`, "Certificates", object.key);
+    await drawTable(
+      context,
+      [
+        { header: "Certificate", width: 110 },
+        { header: "Subject and issuer", width: contentWidth - 110 - 120 },
+        { header: "Validity", width: 120 },
+      ],
+      object.details.certificates.map((certificate) => ({
+        cells: [
+          [{ text: certificate.role, style: style.compactStrong }],
+          [
+            { text: certificate.subject, style: style.compact },
+            { text: `Issued by ${certificate.issuer}`, style: style.compactSubtle, gapBefore: theme.space(1) },
+          ],
+          [{ text: certificate.validity, style: style.compact }],
+        ],
+      })),
+    );
+    context.y += theme.space(3);
+  }
+  if (object.details.parent) {
+    detailHeading(context, `${object.key}:parent`, "Parent list context", object.key);
+    paragraph(context, "Context only: this list inherits no trust from its parent.", style.compactSubtle, { gapAfter: theme.space(2) });
+    keyValues(context, object.details.parent);
+  }
+  for (const block of object.details.results) await drawResultBlock(context, block, object.key);
+  if (object.details.limitations.length > 0) {
+    detailHeading(context, `${object.key}:limitations`, "Limitations of this assessment", object.key);
+    bullets(context, object.details.limitations, style.compact);
+  }
+  context.y += theme.space(2);
+  backToContents(context);
+  for (let page = firstPage; page <= currentPage(context); page += 1) context.pageHeadings.set(page, object.heading);
+  await yieldToEventLoop(context);
 }
+
+function backToContents(context: PdfContext): void {
+  ensureSpace(context, style.compact.leading);
+  context.y = put(context.doc, "Back to contents", { ...style.compact, color: LINK_COLOR }, left, context.y, contentWidth, undefined, { goTo: anchorName("contents") }) + theme.space(2);
+}
+
+/** One of an object's three sections: a subsection heading with its anchor and a nested bookmark. */
+function chapterSection(context: PdfContext, key: string, title: string): void {
+  const height = measure(context.doc, title, style.subsection, contentWidth);
+  ensureSpace(context, theme.space(6) + height + 70);
+  if (context.y > PDF_PAGE.contentTop + 0.5) context.y += theme.space(6);
+  anchor(context, key);
+  addOutline(context, key, title, 2, key.slice(0, key.lastIndexOf(":")));
+  context.y = put(context.doc, title, style.subsection, left, context.y, contentWidth) + theme.space(2);
+}
+
+/** A sub-result of the assessment details: a smaller heading bookmarked under the object's details. */
+function detailHeading(context: PdfContext, key: string, title: string, objectKey: string): void {
+  const height = measure(context.doc, title, style.cardTitle, contentWidth);
+  ensureSpace(context, theme.space(4) + height + 60);
+  if (context.y > PDF_PAGE.contentTop + 0.5) context.y += theme.space(4);
+  anchor(context, key);
+  addOutline(context, key, title, 3, `${objectKey}:details`);
+  context.y = put(context.doc, title, { ...style.cardTitle, color: color.heading }, left, context.y, contentWidth) + theme.space(2);
+}
+
+async function drawResultBlock(context: PdfContext, block: HumanResultBlock, objectKey: string): Promise<void> {
+  detailHeading(context, block.key, `${block.title} (reported separately)`, objectKey);
+  callout(context, block.statement);
+  keyValues(context, [{ label: "Status", value: block.status }, ...block.facts]);
+  if (block.limitations.length > 0) {
+    paragraph(context, "Limitations of this result", style.compactStrong, { keepWithNext: 30 });
+    bullets(context, block.limitations, style.compact);
+  }
+  for (const finding of block.findings) await drawFindingCard(context, finding);
+  if (block.inventory.length > 0) await inventoryTable(context, block.inventory);
+  context.y += theme.space(4);
+}
+
+function callout(context: PdfContext, text: string): void {
+  const { doc } = context;
+  const pad = theme.space(3);
+  const height = measure(doc, text, style.body, contentWidth - pad * 2 - 3) + pad * 2;
+  ensureSpace(context, height);
+  const y = context.y;
+  doc.save().rect(left, y, contentWidth, height).fill(color.surface).restore();
+  doc.save().rect(left, y, 3, height).fill(color.heading).restore();
+  put(doc, text, style.body, left + 3 + pad, y + pad, contentWidth - pad * 2 - 3);
+  context.y = y + height + theme.space(3);
+}
+
+/* ------------------------------------------------------------------ */
+/* Finding cards                                                       */
+/* ------------------------------------------------------------------ */
 
 interface CardRow {
   label: string;
   runs: Run[];
 }
 
-async function drawFindingCard(context: PdfContext, group: CheckGroup, key: string): Promise<void> {
-  const rows: CardRow[] = [];
-  const single = group.entries.length === 1;
-  rows.push({ label: "Observed", runs: [{ text: group.message, style: style.body }] });
-  const missing = missingEvidence(group);
-  if (missing) rows.push({ label: "What is missing", runs: [{ text: missing, style: style.body }] });
-  rows.push({ label: "Next action", runs: [{ text: nextAction(group), style: style.body }] });
-  const source = ruleSource(group);
-  if (source) rows.push({ label: "Rule source", runs: [{ text: source, style: style.compact }] });
-  for (const axis of group.explanation.axes) {
-    rows.push({ label: `Axis ${axis.axis}`, runs: [{ text: `${axis.label}${axis.detail ? ` — ${axis.detail}` : ""}`, style: style.compact }] });
-  }
-
-  const observations = group.entries.map((entry) => observationOf(entry.check.evidence));
-  const partial = observations.some((item) => item.partial);
-  const { shared, own } = splitObservations(observations);
-  let records: RecordList | undefined;
-  if (single) {
-    rows.push({ label: "Check ID", runs: [{ text: group.entries[0].check.id, style: style.dataStrong }] });
-    if (shared.length > 0) rows.push({ label: "Evidence", runs: [{ text: softWrap(formatFields(shared)), style: style.compact }] });
-  } else {
-    if (shared.length > 0) rows.push({ label: "Evidence (all)", runs: [{ text: softWrap(formatFields(shared)), style: style.compact }] });
-    records = own.every((fields) => fields.length === 0)
-      ? { kind: "ids", runs: [{ text: group.entries.map((entry) => entry.check.id).join(", "), style: style.data }] }
-      : { kind: "rows", rows: recordRows(group, own) };
-  }
-  if (partial) {
-    rows.push({ label: "Full evidence", runs: [{ text: `Complete values are in the JSON export, under ${single ? "this check ID" : "each check ID"}.`, style: style.compactSubtle }] });
-  }
-  await drawCard(context, group, key, rows, records);
-}
-
-/** The affected records of a group: one list of IDs, or one row per record with its own evidence. */
-type RecordList = { kind: "ids"; runs: Run[] } | { kind: "rows"; rows: Array<{ ids: string; text: string }> };
-
-/** Records whose own evidence summary is identical share one row, in recorded order. */
-function recordRows(group: CheckGroup, own: ObservationField[][]): Array<{ ids: string; text: string }> {
-  const rows = new Map<string, string[]>();
-  group.entries.forEach((entry, index) => {
-    const text = own[index].length > 0 ? softWrap(formatFields(own[index])) : "No further evidence was recorded for these records.";
-    rows.set(text, [...(rows.get(text) ?? []), entry.check.id]);
-  });
-  return [...rows.entries()].map(([text, ids]) => ({ ids: ids.join(", "), text }));
+async function drawFindingCard(context: PdfContext, finding: HumanFinding): Promise<void> {
+  const rows: CardRow[] = [{ label: "Result", runs: [{ text: finding.message, style: style.body }] }];
+  if (finding.affected.length > 0) rows.push({ label: "Affected", runs: [{ text: finding.affectedListedBelow ? `${finding.multiplicity}, each listed below with its own observation.` : finding.affected.join("; "), style: style.compact }] });
+  if (finding.observations.length > 0) rows.push({ label: "Observed", runs: finding.observations.map((line, index) => ({ text: line, style: style.compact, gapBefore: index > 0 ? theme.space(1) : 0 })) });
+  if (finding.missing) rows.push({ label: "What is missing", runs: [{ text: finding.missing, style: style.body }] });
+  if (finding.limitation) rows.push({ label: "Tool limitation", runs: [{ text: finding.limitation, style: style.compact }] });
+  rows.push({ label: "Next step", runs: [{ text: finding.action, style: style.body }] });
+  if (finding.basis) rows.push({ label: "Rule source", runs: [{ text: finding.basis.label, style: finding.basis.url ? { ...style.compact, color: LINK_COLOR } : style.compact, link: finding.basis.url }] });
+  await drawCard(context, finding, rows);
 }
 
 /**
- * A finding card: status chip, bold title, labelled rows and the affected
- * records. It breaks between rows and inside the record list; each page
+ * A finding card: status chip, bold title, labelled rows and the per-record
+ * observations. It breaks between rows and inside the record list; each page
  * segment keeps its status stripe, and a continuation repeats the title.
  */
-async function drawCard(context: PdfContext, group: CheckGroup, key: string, rows: CardRow[], records: RecordList | undefined): Promise<void> {
+async function drawCard(context: PdfContext, finding: HumanFinding, rows: CardRow[]): Promise<void> {
   const { doc } = context;
   const pad = theme.space(3);
   const stripe = 3;
@@ -782,22 +602,15 @@ async function drawCard(context: PdfContext, group: CheckGroup, key: string, row
   const labelWidth = 92;
   const valueX = innerX + labelWidth;
   const valueWidth = innerWidth - labelWidth;
-  const tone = theme.tone[group.tone];
+  const tone = theme.tone[finding.tone];
   const chipHeight = 16;
-  const category = group.entries[0].check.category;
-  const origin = group.standard ?? (category ? `Category ${category}` : "Inspector check");
-  const eyebrow = group.entries.length > 1 ? `${origin} · rule family ${group.family}` : origin;
-  const headerRuns: Run[] = [
-    { text: group.title, style: style.cardTitle, gapBefore: theme.space(2) },
-    { text: eyebrow, style: style.dataSubtle, gapBefore: theme.space(1) },
-  ];
+  const headerRuns: Run[] = [{ text: finding.title, style: style.cardTitle, gapBefore: theme.space(2) }];
   const headerHeight = chipHeight + stackHeight(doc, headerRuns, innerWidth);
   const rowHeights = rows.map((row) => Math.max(measure(doc, row.label, style.label, labelWidth - theme.space(2)), stackHeight(doc, row.runs, valueWidth)));
-  const recordsLabel = `Affected records (${group.entries.length})`;
 
   ensureSpace(context, pad + headerHeight + theme.space(3) + (rowHeights[0] ?? 0) + pad);
   let segmentTop = context.y;
-  anchor(context, key);
+  anchor(context, finding.key);
 
   const closeSegment = (bottom: number) => {
     doc.save().rect(left, segmentTop, stripe, bottom - segmentTop).fill(tone.marker).restore();
@@ -808,28 +621,24 @@ async function drawCard(context: PdfContext, group: CheckGroup, key: string, row
     newPage(context);
     segmentTop = context.y;
     context.y += pad;
-    const continued = `${group.title} — continued (${group.statusLabel})`;
-    context.y = put(doc, continued, style.compactStrong, innerX, context.y, innerWidth) + theme.space(2);
+    context.y = put(doc, `${finding.title} — continued (${finding.statusLabel})`, style.compactStrong, innerX, context.y, innerWidth) + theme.space(2);
   };
   const room = () => PDF_PAGE.contentBottom - pad - context.y;
 
   context.y += pad;
-  statusChip(doc, group.tone, group.statusLabel, innerX, context.y);
-  const severity = group.severity ? `Severity ${group.severity}` : "";
-  const countText = `${group.entries.length} record${group.entries.length === 1 ? "" : "s"}`;
-  put(doc, severity, style.compactSubtle, innerX + chipWidth(doc, group.statusLabel) + theme.space(2), context.y + 1.5, innerWidth / 2);
-  put(doc, countText, style.compactStrong, innerX, context.y + 1.5, innerWidth, "right");
+  statusChip(doc, finding.tone, finding.statusLabel, innerX, context.y);
+  put(doc, finding.severity ? `Recorded severity ${finding.severity}` : "", style.compactSubtle, innerX + chipWidth(doc, finding.statusLabel) + theme.space(2), context.y + 1.5, innerWidth / 2);
+  put(doc, finding.multiplicity, style.compactStrong, innerX, context.y + 1.5, innerWidth, "right");
   context.y = drawStack(doc, headerRuns, innerX, context.y + chipHeight, innerWidth) + theme.space(3);
 
   const pageRoom = PDF_PAGE.contentBottom - PDF_PAGE.contentTop - pad * 2;
-  rows.forEach((row, index) => {
+  const drawRow = (row: CardRow, measured: number) => {
     let runs = row.runs;
-    let height = rowHeights[index];
+    let height = measured;
     while (runs.length > 0) {
       if (height <= room()) {
         put(doc, row.label, style.label, innerX, context.y + 1.5, labelWidth - theme.space(2));
-        drawStack(doc, runs, valueX, context.y, valueWidth);
-        context.y += height + theme.space(2);
+        context.y = Math.max(context.y + height, drawStack(doc, runs, valueX, context.y, valueWidth)) + theme.space(2);
         break;
       }
       // A row that fits a fresh page moves there whole; only a row taller than half a page is split between lines.
@@ -844,54 +653,45 @@ async function drawCard(context: PdfContext, group: CheckGroup, key: string, row
       height = stackHeight(doc, runs, valueWidth);
       breakPage();
     }
+  };
+  // The rule source and next step close the card; per-record observations come before them.
+  const closing = rows.filter((row) => row.label === "Next step" || row.label === "Rule source");
+  rows.forEach((row, index) => {
+    if (!closing.includes(row)) drawRow(row, rowHeights[index]);
   });
 
-  if (records) {
-    if (style.label.leading + style.data.leading * 2 > room()) breakPage();
-    context.y = put(doc, recordsLabel, style.label, innerX, context.y + theme.space(1), innerWidth) + theme.space(1);
-    if (records.kind === "ids") {
-      let remaining = records.runs;
-      while (remaining.length > 0) {
-        const [head, tail] = takeStack(doc, remaining, innerWidth, room());
-        if (head.length === 0) {
-          breakPage();
-          continue;
+  if (finding.records.length > 0) {
+    if (style.label.leading + style.compact.leading * 2 > room()) breakPage();
+    context.y = put(doc, "PER RECORD", style.label, innerX, context.y + theme.space(1), innerWidth) + theme.space(1);
+    const subjectWidth = 170;
+    const textX = innerX + subjectWidth + theme.space(3);
+    const textWidth = innerWidth - subjectWidth - theme.space(3);
+    for (const [index, record] of finding.records.entries()) {
+      let cells: [Run[], Run[]] = [[{ text: record.subjects.join("; "), style: style.compactStrong }], [{ text: record.text, style: style.compact }]];
+      while (cells[0].length > 0 || cells[1].length > 0) {
+        const height = Math.max(stackHeight(doc, cells[0], subjectWidth), stackHeight(doc, cells[1], textWidth));
+        if (height <= room()) {
+          const bottom = Math.max(drawStack(doc, cells[0], innerX, context.y, subjectWidth), drawStack(doc, cells[1], textX, context.y, textWidth), context.y + height);
+          context.y = bottom + theme.space(1);
+          break;
         }
-        context.y = drawStack(doc, head, innerX, context.y, innerWidth);
-        remaining = tail;
-        if (remaining.length > 0) breakPage();
-        await yieldToEventLoop(context);
-      }
-    } else {
-      const idWidth = 200;
-      const textX = innerX + idWidth + theme.space(3);
-      const textWidth = innerWidth - idWidth - theme.space(3);
-      const pageRoom = PDF_PAGE.contentBottom - PDF_PAGE.contentTop - pad * 2;
-      for (const [index, record] of records.rows.entries()) {
-        let cells: [Run[], Run[]] = [[{ text: record.ids, style: style.dataStrong }], [{ text: record.text, style: style.compact }]];
-        while (cells[0].length > 0 || cells[1].length > 0) {
-          const height = Math.max(stackHeight(doc, cells[0], idWidth), stackHeight(doc, cells[1], textWidth));
-          if (height <= room()) {
-            drawStack(doc, cells[0], innerX, context.y, idWidth);
-            drawStack(doc, cells[1], textX, context.y, textWidth);
-            context.y += height + theme.space(1);
-            break;
-          }
-          // A short row moves to the next page whole; a row with many IDs is split between lines.
-          const ids = height > pageRoom / 2 ? takeStack(doc, cells[0], idWidth, room()) : [[], cells[0]];
-          const text = height > pageRoom / 2 ? takeStack(doc, cells[1], textWidth, room()) : [[], cells[1]];
-          if (ids[0].length > 0 || text[0].length > 0) {
-            const used = Math.max(drawStack(doc, ids[0], innerX, context.y, idWidth), drawStack(doc, text[0], textX, context.y, textWidth));
-            context.y = used;
-            cells = [ids[1], text[1]];
-          }
-          breakPage();
+        // A short row moves to the next page whole; a long row is split between lines.
+        const subjects = height > pageRoom / 2 ? takeStack(doc, cells[0], subjectWidth, room()) : [[], cells[0]];
+        const text = height > pageRoom / 2 ? takeStack(doc, cells[1], textWidth, room()) : [[], cells[1]];
+        if (subjects[0].length > 0 || text[0].length > 0) {
+          context.y = Math.max(drawStack(doc, subjects[0], innerX, context.y, subjectWidth), drawStack(doc, text[0], textX, context.y, textWidth));
+          cells = [subjects[1], text[1]];
         }
-        if (index % 50 === 49) await yieldToEventLoop(context);
+        breakPage();
       }
+      if (index % 50 === 49) await yieldToEventLoop(context);
     }
+    context.y += theme.space(2);
   }
-  context.y += pad;
+  rows.forEach((row, index) => {
+    if (closing.includes(row)) drawRow(row, rowHeights[index]);
+  });
+  context.y += pad - theme.space(2);
   closeSegment(context.y);
   context.y += theme.space(4);
   await yieldToEventLoop(context);
@@ -944,110 +744,8 @@ function marker(doc: PDFKit.PDFDocument, tone: PrintTone, x: number, y: number, 
 }
 
 /* ------------------------------------------------------------------ */
-/* Separate result axes and fixture groups                             */
+/* Inventory and tables                                                */
 /* ------------------------------------------------------------------ */
-
-async function drawAxes(context: PdfContext, model: ExportModel, multiple: boolean): Promise<void> {
-  section(context, "axes", SECTION.axes);
-  paragraph(
-    context,
-    "These results are displayed next to, never merged into, the strict ETSI findings. They are not counted in the status summary, a pilot pass cannot erase a strict deviation, and no axis is an official EU qualification.",
-    style.bodySubtle,
-    { gapAfter: theme.space(4) },
-  );
-  for (const artifact of model.artifacts.filter((item) => item.axisBlocks.length > 0)) {
-    if (multiple) artifactSubsection(context, `axes:${artifact.index}:${artifact.id}`, artifact);
-    for (const [index, axis] of artifact.axisBlocks.entries()) {
-      await drawAxis(context, artifact, axis, index);
-    }
-  }
-}
-
-async function drawAxis(context: PdfContext, artifact: ExportArtifact, axis: ExportAxisBlock, index: number): Promise<void> {
-  subsection(context, axis.title, 140);
-  axisChip(context, axis);
-  callout(context, axis.statement);
-  keyValues(context, axis.details.map((detail) => [detail.label, detail.value] as [string, string]));
-  if (axis.limitations.length > 0) {
-    paragraph(context, "Axis limitations", style.compactStrong, { keepWithNext: 30 });
-    bullets(context, axis.limitations, style.compact);
-  }
-  paragraph(context, countsLine(axis.counts, "axis check records"), style.compactSubtle, { gapAfter: theme.space(3) });
-  const groups = groupChecks(axis.checks);
-  for (const [groupIndex, group] of prioritizedGroups(groups).entries()) {
-    await drawFindingCard(context, group, `axis-finding:${artifact.id}:${index}:${groupIndex}`);
-  }
-  await inventoryTable(context, groupChecks(axis.checks, { byFamily: false }));
-  context.y += theme.space(4);
-}
-
-function axisChip(context: PdfContext, axis: ExportAxisBlock): void {
-  const { doc } = context;
-  const text = `Axis ${axis.axis} · status ${axis.status}`;
-  applyStyle(doc, style.dataStrong);
-  const width = doc.widthOfString(text) + theme.space(3) * 2;
-  ensureSpace(context, 20);
-  doc.save().roundedRect(left, context.y, Math.min(width, contentWidth), 18, 3).fill(color.tableHeader).restore();
-  put(doc, text, { ...style.dataStrong, color: color.heading }, left + theme.space(3), context.y + 2.5, contentWidth - theme.space(3) * 2);
-  context.y += 18 + theme.space(2);
-}
-
-function callout(context: PdfContext, text: string): void {
-  const { doc } = context;
-  const pad = theme.space(3);
-  const height = measure(doc, text, style.body, contentWidth - pad * 2 - 3) + pad * 2;
-  ensureSpace(context, height);
-  const y = context.y;
-  doc.save().rect(left, y, contentWidth, height).fill(color.surface).restore();
-  doc.save().rect(left, y, 3, height).fill(color.heading).restore();
-  put(doc, text, style.body, left + 3 + pad, y + pad, contentWidth - pad * 2 - 3);
-  context.y = y + height + theme.space(3);
-}
-
-async function drawFixtureGroups(context: PdfContext, model: ExportModel): Promise<void> {
-  section(context, "fixtures", SECTION.fixtures);
-  paragraph(context, "Report-level groups that describe test inputs and scenarios. They are counted in the status summary, as on screen, and they are not production trust decisions.", style.bodySubtle, {
-    gapAfter: theme.space(4),
-  });
-  for (const [index, group] of model.fixtureGroups.entries()) {
-    subsection(context, group.title, 100, `fixture:${index}`);
-    paragraph(context, group.description, style.body, { gapAfter: theme.space(1) });
-    paragraph(context, countsLine(group.counts, "check records"), style.compactSubtle, { gapAfter: theme.space(3) });
-    const groups = groupChecks(group.checks);
-    for (const [groupIndex, item] of prioritizedGroups(groups).entries()) {
-      await drawFindingCard(context, item, `fixture-finding:${index}:${groupIndex}`);
-    }
-    if (group.checks.length === 0) paragraph(context, "No checks were recorded in this group.", style.body);
-    else await inventoryTable(context, groupChecks(group.checks, { byFamily: false }));
-    context.y += theme.space(4);
-  }
-}
-
-function countsLine(counts: ExportCounts, noun: string): string {
-  if (counts.total === 0) return `0 ${noun}.`;
-  const parts = counts.statuses.map((status) => `${status.label} ${status.count}`);
-  return `${counts.total} ${noun}: ${parts.join(" · ")}. Unresolved ${counts.unresolved}.`;
-}
-
-/* ------------------------------------------------------------------ */
-/* Inventory                                                           */
-/* ------------------------------------------------------------------ */
-
-async function drawInventory(context: PdfContext, digests: ArtifactDigest[], multiple: boolean): Promise<void> {
-  section(context, "inventory", SECTION.inventory);
-  paragraph(
-    context,
-    "Every recorded strict and reference-profile check record, in recorded order. Records that share a rule family, status, severity and recorded message share one row, which lists each record by its stable check ID; the row's record count is exact. Separate result axes and fixture groups list their own records in their sections.",
-    style.bodySubtle,
-    { gapAfter: theme.space(4) },
-  );
-  for (const digest of digests) {
-    if (multiple) artifactSubsection(context, `inventory:${digest.artifact.index}:${digest.artifact.id}`, digest.artifact);
-    paragraph(context, `${digest.artifact.counts.total} check records in ${digest.inventory.length} rows.`, style.compactSubtle, { gapAfter: theme.space(2), keepWithNext: 60 });
-    await inventoryTable(context, digest.inventory);
-    context.y += theme.space(5);
-  }
-}
 
 interface TableColumn {
   header: string;
@@ -1057,57 +755,55 @@ interface TableColumn {
 interface TableRow {
   cells: Run[][];
   /** Draws a marker beside the first cell. */
-  tone?: PrintTone;
-  /** Lines drawn across the full row width below the cells, such as a long list of check IDs. */
+  tone?: Tone;
+  /** Lines drawn across the full row width below the cells, such as a long list of affected elements. */
   tail?: Run[];
 }
 
-async function inventoryTable(context: PdfContext, groups: CheckGroup[]): Promise<void> {
-  if (groups.length === 0) return;
-  const statusWidth = 112;
+async function inventoryTable(context: PdfContext, rows: HumanRow[]): Promise<void> {
+  if (rows.length === 0) return;
+  const checkWidth = 196;
+  const resultWidth = 88;
   const columns: TableColumn[] = [
-    { header: "Status", width: statusWidth },
-    { header: "Recorded result and check IDs", width: contentWidth - statusWidth },
+    { header: "Check", width: checkWidth },
+    { header: "Result", width: resultWidth },
+    { header: "Recorded outcome", width: contentWidth - checkWidth - resultWidth },
   ];
-  const rows: TableRow[] = groups.map((group) => {
-    const ids: Run = { text: group.entries.map((entry) => entry.check.id).join(", "), style: style.dataSubtle, gapBefore: theme.space(1) };
-    // Up to three IDs stay beside the result; a longer list runs across the full row width.
-    const wide = group.entries.length > 3;
+  const tableRows: TableRow[] = rows.map((row) => {
+    const decided = row.tone === "pass" || row.tone === "not_applicable";
+    const affected = decided || row.affected.length === 0 ? "" : `Affected: ${row.affected.join("; ")}`;
+    // A short list of affected elements stays beside the outcome; a longer one runs across the full row width.
+    const wide = affected.length > 160;
     return {
-      tone: group.tone,
+      tone: row.tone,
       cells: [
         [
-          { text: group.statusLabel, style: { ...style.compactStrong, color: theme.tone[group.tone].text }, indent: 13 },
-          {
-            text: `${group.entries.length} record${group.entries.length === 1 ? "" : "s"}${group.severity ? ` · ${group.severity}` : ""}`,
-            style: style.compactSubtle,
-            indent: 13,
-          },
+          { text: row.title, style: style.compactStrong, indent: 13 },
+          { text: row.multiplicity, style: style.compactSubtle, indent: 13 },
         ],
-        [{ text: group.message, style: style.compact }, ...(wide ? [] : [ids])],
+        [{ text: row.statusLabel, style: { ...style.compactStrong, color: theme.tone[row.tone].text } }],
+        [{ text: row.message, style: style.compact }, ...(affected && !wide ? [{ text: affected, style: style.compactSubtle, gapBefore: theme.space(1) }] : [])],
       ],
-      ...(wide ? { tail: [{ ...ids, gapBefore: 0 }] } : {}),
+      ...(wide ? { tail: [{ text: affected, style: style.compactSubtle }] } : {}),
     };
   });
-  await drawTable(context, columns, rows);
+  await drawTable(context, columns, tableRows);
 }
 
 /**
  * A table whose rows are measured once and drawn as measured. A row taller
  * than the room left is split between lines, never clipped; the header and a
- * "continued" status repeat on the next page.
+ * "continued" label repeat on the next page.
  */
-async function drawTable(context: PdfContext, columns: TableColumn[], rows: TableRow[], options: { header?: boolean } = {}): Promise<void> {
+async function drawTable(context: PdfContext, columns: TableColumn[], rows: TableRow[]): Promise<void> {
   const { doc } = context;
   const padX = theme.space(2);
   const padY = theme.space(1) + 1;
-  const showHeader = options.header !== false;
-  const headerHeight = showHeader ? style.eyebrow.leading + padY * 2 : 0;
+  const headerHeight = style.eyebrow.leading + padY * 2;
   const total = columns.reduce((sum, column) => sum + column.width, 0);
   if (Math.abs(total - contentWidth) > 1) throw new ExportError("render_failed", `Table columns are ${total} points wide, expected ${contentWidth}.`, 500);
 
   const drawHeader = () => {
-    if (!showHeader) return;
     const y = context.y;
     doc.save().rect(left, y, contentWidth, headerHeight).fill(color.tableHeader).restore();
     let x = left;
@@ -1128,13 +824,13 @@ async function drawTable(context: PdfContext, columns: TableColumn[], rows: Tabl
       const heights = cells.map((cell, index) => stackHeight(doc, cell, columns[index].width - padX * 2));
       const needed = Math.max(...heights) + padY * 2;
       // A row with a tail keeps at least one tail line with its cells.
-      const required = needed + (row.tail?.length ? style.data.leading : 0);
+      const required = needed + (row.tail?.length ? style.compact.leading : 0);
       const room = PDF_PAGE.contentBottom - context.y;
       let draw = cells;
       let rest: Run[][] = cells.map(() => []);
       if (required > room) {
         const fresh = context.y <= PDF_PAGE.contentTop + headerHeight + 0.5;
-        // A short row moves to the next page whole; a long row (many check IDs) is split between lines.
+        // A short row moves to the next page whole; a long row is split between lines.
         const short = required <= Math.min(180, PDF_PAGE.contentBottom - PDF_PAGE.contentTop - headerHeight);
         if (!fresh && (room < minimumRow || short)) {
           newPage(context);
@@ -1178,7 +874,7 @@ async function drawTable(context: PdfContext, columns: TableColumn[], rows: Tabl
   }
 }
 
-/** The full-width lines of a row, split between lines across pages with a "continued" status. */
+/** The full-width lines of a row, split between lines across pages with a "continued" label. */
 async function drawTableTail(context: PdfContext, row: TableRow, rowIndex: number, drawHeader: () => void, padX: number, padY: number): Promise<void> {
   const { doc } = context;
   const x = left + padX + 13;
@@ -1219,180 +915,74 @@ async function drawTableTail(context: PdfContext, row: TableRow, rowIndex: numbe
 }
 
 /* ------------------------------------------------------------------ */
-/* Details, standards, about                                           */
+/* Readiness, limitations and glossary                                 */
 /* ------------------------------------------------------------------ */
 
-async function drawDetails(context: PdfContext, model: ExportModel, multiple: boolean): Promise<void> {
-  section(context, "details", SECTION.details);
-  for (const artifact of model.artifacts) {
-    if (multiple) artifactSubsection(context, `details:${artifact.index}:${artifact.id}`, artifact);
-    keyValues(context, artifactFacts(artifact));
-    if (artifact.certificates.length > 0) {
-      paragraph(context, `Certificates recorded (${artifact.certificates.length}): parsed summaries; raw DER/base64 material is not reproduced.`, style.compactStrong, {
-        gapAfter: theme.space(2),
-        keepWithNext: 60,
-      });
-      await drawTable(
-        context,
-        [
-          { header: "Subject and source", width: 190 },
-          { header: "Validity", width: 106 },
-          { header: "SHA-256 fingerprint", width: contentWidth - 296 },
-        ],
-        artifact.certificates.map((certificate) => ({
-          cells: [
-            [
-              { text: (certificate.subject ?? "subject not recorded").replace(/\n/g, ", "), style: style.compact },
-              { text: certificate.source.replaceAll("_", " "), style: style.compactSubtle },
-            ],
-            [
-              { text: `${certificate.validAtAssessmentTime ? "Valid" : "Not valid"} at assessment`, style: style.compact },
-              { text: `until ${formatDate(certificate.notAfter)}`, style: style.dataSubtle },
-            ],
-            [{ text: certificate.fingerprintSha256 ?? "not recorded", style: style.data }],
-          ],
-        })),
-      );
-    }
-    context.y += theme.space(5);
-    await yieldToEventLoop(context);
-  }
-  if (model.parentContext) {
-    subsection(context, "Parent and declaration context");
-    paragraph(context, "Context only: no parent or index trust is inherited by the exported list.", style.bodySubtle, { gapAfter: theme.space(2) });
-    keyValues(context, parentFacts(model.parentContext));
-  }
-}
-
-function artifactFacts(artifact: ExportArtifact): Array<[string, string, TextStyle?]> {
-  return [
-    ["Name", `${artifact.identity.name} (${artifact.identity.basisLabel})`],
-    ["Scope role", artifact.role],
-    ["Result ID", artifact.id, style.data],
-    ["Source", artifact.source, style.data],
-    ["Fetch", describeFetch(artifact)],
-    ["Fetched bytes", artifact.fetch.bytes === undefined ? "not recorded" : String(artifact.fetch.bytes), style.data],
-    ["Input SHA-256", artifact.inputSha256 ?? "not recorded", style.data],
-    ["Declared by pointer", `type ${artifact.declared.loteType ?? "not declared"}; MIME ${artifact.declared.mimeType ?? "not declared"}; operator ${artifact.declared.schemeOperatorName ?? "not declared"}; territory ${artifact.declared.schemeTerritory ?? "not declared"}`],
-    ["Detected artifact", `${artifact.detected.artifactKind} (${artifact.detected.format})`],
-    ["TS 119 602 classification", `${artifact.classification.dataModel}; binding ${artifact.classification.binding} (${artifact.classification.bindingStatus}); profile ${artifact.classification.profile} (${artifact.classification.profileStatus})`],
-    ["Applicability", `TS 119 612 ${artifact.applicability.ts119612}; TS 119 602 ${artifact.applicability.ts119602}; WE BUILD ${artifact.applicability.weBuildProfile}; EUDI trust role ${artifact.applicability.eudiTrustRole}`],
-    ["Verdicts", `TS 119 612 ${artifact.verdicts.ts119612.conformanceLevel} (score ${artifact.verdicts.ts119612.score ?? "n/a"}); TS 119 602 ${artifact.verdicts.ts119602.conformanceLevel} (score ${artifact.verdicts.ts119602.score ?? "n/a"})`],
-    ...artifact.verdicts.referenceProfiles.map((profile) => [`${profile.label} reference profile`, `applicability ${profile.applicability}; recognised ${profile.recognized ? "yes" : "no"}`] as [string, string]),
-    ...(artifact.verdicts.aptitudeProfile
-      ? ([["APTITUDE pilot profile", `${artifact.verdicts.aptitudeProfile.profileId} at specification revision ${artifact.verdicts.aptitudeProfile.profileRevision}: ${artifact.verdicts.aptitudeProfile.status}${artifact.verdicts.aptitudeProfile.subStatus ? ` (${artifact.verdicts.aptitudeProfile.subStatus})` : ""}; separate axis, not an official EU qualification`]] as Array<[string, string]>)
-      : []),
-    ...(artifact.coverage.ts119612 ? ([["TS 119 612 coverage", formatCoverage(artifact.coverage.ts119612)]] as Array<[string, string]>) : []),
-    ...(artifact.coverage.ts119602 ? ([["TS 119 602 coverage", formatCoverage(artifact.coverage.ts119602)]] as Array<[string, string]>) : []),
-    ["Applied standards and schemas", appliedStandardsLabel(artifact.appliedStandards), style.compact],
-    ["Artifact limitations", artifact.limitations.length > 0 ? artifact.limitations.join(" ") : "none recorded"],
-  ];
-}
-
-function parentFacts(parent: ExportParentContext): Array<[string, string, TextStyle?]> {
-  return [
-    ["Parent input", `${parent.input.source} (${parent.input.kind})`, style.data],
-    ["Parent input SHA-256", parent.input.sha256 ?? "not recorded", style.data],
-    ["Parent scheme name", parent.lotl.schemeName ?? "not available"],
-    ["Parent scheme operator", parent.lotl.schemeOperatorName ?? "not available"],
-    ["Parent LoTE type", parent.lotl.loteType ?? "not available", style.data],
-    ["Parent sequence number", parent.lotl.sequenceNumber === undefined ? "not available" : String(parent.lotl.sequenceNumber), style.data],
-    ["Parent issue / next update", `${parent.lotl.issueDateTime ?? "not available"} / ${parent.lotl.nextUpdate ?? "not available"}`, style.data],
-    ...(parent.index
-      ? ([
-          ["Index assessment", `${parent.index.id}; ${parent.index.source}`, style.data],
-          ["Index fetch", parent.index.fetchOutcome],
-          ["Index input SHA-256", parent.index.inputSha256 ?? "not recorded", style.data],
-          ["Index verdicts", `TS 119 612 ${parent.index.verdicts.ts119612.conformanceLevel}; TS 119 602 ${parent.index.verdicts.ts119602.conformanceLevel}`],
-        ] as Array<[string, string, TextStyle?]>)
-      : []),
-    ["Pointer declaration", `type ${parent.pointerDeclaration.loteType ?? "not declared"}; MIME ${parent.pointerDeclaration.mimeType ?? "not declared"}; operator ${parent.pointerDeclaration.schemeOperatorName ?? "not declared"}; territory ${parent.pointerDeclaration.schemeTerritory ?? "not declared"}`],
-    ["Trust scope", parent.trustScope],
-  ];
-}
-
-function drawStandards(context: PdfContext, model: ExportModel): void {
-  section(context, "standards", SECTION.standards, false);
-  paragraph(context, "Availability is not application: each list's assessment details name the standards actually applied to it.", style.bodySubtle, { gapAfter: theme.space(3) });
-  if (model.standards.length === 0) paragraph(context, "Standard provenance was not recorded in this saved snapshot.", style.body);
-  for (const standard of model.standards) {
-    paragraph(context, `${standard.standard} V${standard.version}`, style.bodyStrong, { keepWithNext: 30 });
-    paragraph(context, `Reference profiles: ${standard.profiles.join(", ") || "none"}`, style.compact, { gapAfter: theme.space(1) });
-    for (const schema of standard.schemas) {
-      paragraph(
-        context,
-        softWrap(`${schema.binding.toUpperCase()} schema ${schema.sourcePath} · SHA-256 ${schema.sha256} · ${schema.sourceRepository ?? "source not recorded"} ${schema.sourceTag ?? ""} ${schema.sourceCommit ?? ""}`.trim()),
-        style.dataSubtle,
-        { indent: 12, gapAfter: theme.space(1) },
-      );
-    }
-    context.y += theme.space(2);
-  }
-  for (const profile of model.applicationProfiles) {
-    paragraph(context, `Opt-in application profile ${profile.id}`, style.bodyStrong, { keepWithNext: 30 });
-    paragraph(
+async function drawReadiness(context: PdfContext, report: HumanReport): Promise<void> {
+  sectionHeading(context, "readiness", SECTION.readiness, true);
+  paragraph(context, "Run-level entries that describe the test inputs available from this run. They are not results for one list.", style.bodySubtle, { gapAfter: theme.space(3) });
+  for (const table of report.readiness) {
+    const height = measure(context.doc, table.title, style.subsection, contentWidth);
+    ensureSpace(context, theme.space(4) + height + 90);
+    if (context.y > PDF_PAGE.contentTop + 0.5) context.y += theme.space(4);
+    anchor(context, table.key);
+    addOutline(context, table.key, table.title, 2, "readiness");
+    context.y = put(context.doc, table.title, style.subsection, left, context.y, contentWidth) + theme.space(2);
+    for (const paragraphText of table.intro) paragraph(context, paragraphText, style.body, { gapAfter: theme.space(2) });
+    await drawTable(
       context,
-      softWrap(`${profile.label}; specification ${profile.sourceUrl} at ${profile.sourceRevision} (${profile.sourceState.replace("_", " ")}, not a released standard). Applied only when explicitly selected.`),
-      style.compact,
-      { gapAfter: theme.space(1) },
+      [
+        { header: table.columns[0], width: 200 },
+        { header: table.columns[1], width: 96 },
+        { header: table.columns[2], width: contentWidth - 296 },
+      ],
+      table.rows.map(({ row, result, needed }) => ({
+        tone: row.tone,
+        cells: [
+          [{ text: row.title, style: style.compactStrong, indent: 13 }],
+          [{ text: result, style: { ...style.compactStrong, color: theme.tone[row.tone].text } }],
+          [{ text: needed, style: style.compact }],
+        ],
+      })),
     );
-    for (const reference of profile.standards) paragraph(context, `${reference.standard} ${reference.edition} (${reference.status})`, style.compactSubtle, { indent: 12 });
-    context.y += theme.space(2);
+    context.y += theme.space(4);
   }
 }
 
-function drawAbout(context: PdfContext, model: ExportModel): void {
-  section(context, "about", SECTION.about, false);
-  subsection(context, "Complete saved evidence");
-  paragraph(
-    context,
-    "This PDF is the human report of the saved inspection snapshot. Use the JSON export of the same scope for the complete saved evidence: every check record with its full evidence value, certificate summaries and the raw result structure. Find a record there by the stable check ID shown in this report.",
-    style.body,
-    { gapAfter: theme.space(3) },
-  );
-  subsection(context, "Not reproduced in this PDF");
-  bullets(
-    context,
-    [
-      "Long evidence values, nested evidence structures and certificate-like base64 are summarised or omitted here; their complete values are in the JSON export.",
-      "Raw fetched artifact bodies are not stored in the saved snapshot and are not reproduced in any export. The snapshot records each source URL, byte count and SHA-256.",
-      "Embedded X.509 certificates are shown as parsed subject, validity and SHA-256 summaries; raw DER/base64 values are not printed.",
-    ],
-    style.compact,
-  );
-  context.y += theme.space(3);
-  subsection(context, "Limitations");
-  bullets(context, model.limitations, style.compact);
-  context.y += theme.space(3);
-  paragraph(
-    context,
-    `Report rendered from export model v${model.exportVersion}. The assessment provenance above (time, tool and build revision) is the saved assessment's own; rendering this PDF again does not change it.`,
-    style.compactSubtle,
-  );
+function drawClosing(context: PdfContext, report: HumanReport): void {
+  sectionHeading(context, "limitations", SECTION.limitations, true);
+  subsection(context, "Limitations of this report", 40);
+  bullets(context, report.limitations, style.compact);
+  if (report.glossary.length > 0) {
+    context.y += theme.space(3);
+    subsection(context, "Glossary", 40);
+    keyValues(context, report.glossary.map((entry) => ({ label: entry.term, value: entry.definition })));
+  }
 }
 
 /* ------------------------------------------------------------------ */
 /* Running header and footer                                           */
 /* ------------------------------------------------------------------ */
 
-function drawRunningHeadersAndFooters(context: PdfContext, model: ExportModel): void {
+function drawRunningHeadersAndFooters(context: PdfContext, report: HumanReport): void {
   const { doc } = context;
   const range = doc.bufferedPageRange();
-  const scope = scopeName(model);
+  const scope = report.eyebrow;
+  const footer = `${report.software} · assessed ${report.assessed}`;
   for (let index = 0; index < range.count; index += 1) {
     doc.switchToPage(range.start + index);
     const page = `Page ${index + 1} of ${range.count}`;
     applyStyle(doc, style.runnerData);
     const pageWidth = doc.widthOfString(page);
-    if (index >= context.firstRunningPage) {
+    if (index > 0) {
       applyStyle(doc, style.runner);
       const scopeWidth = doc.widthOfString(scope);
-      putLine(doc, model.scope.identity.name, style.runner, left, PDF_PAGE.headerBaseline, contentWidth - scopeWidth - theme.space(4));
+      putLine(doc, context.pageHeadings.get(index) ?? report.title, style.runner, left, PDF_PAGE.headerBaseline, contentWidth - scopeWidth - theme.space(4));
       putLine(doc, scope, style.runner, left + contentWidth - scopeWidth, PDF_PAGE.headerBaseline, scopeWidth + 1);
       doc.save().moveTo(left, PDF_PAGE.headerRule).lineTo(left + contentWidth, PDF_PAGE.headerRule).lineWidth(0.5).strokeColor(color.rule).stroke().restore();
     }
     doc.save().moveTo(left, PDF_PAGE.footerRule).lineTo(left + contentWidth, PDF_PAGE.footerRule).lineWidth(0.5).strokeColor(color.rule).stroke().restore();
-    putLine(doc, `Assessed ${formatTime(model.assessmentTime)} · ${model.tool.name} ${model.tool.version}`, style.runnerData, left, PDF_PAGE.footerBaseline, contentWidth - pageWidth - theme.space(4));
+    putLine(doc, footer, style.runnerData, left, PDF_PAGE.footerBaseline, contentWidth - pageWidth - theme.space(4));
     putLine(doc, page, style.runnerData, left + contentWidth - pageWidth, PDF_PAGE.footerBaseline, pageWidth + 1);
   }
 }
@@ -1413,37 +1003,181 @@ function textOptions(textStyle: TextStyle, width: number, align?: "left" | "righ
   return { width, lineGap: lineGap(textStyle), characterSpacing: textStyle.tracking ?? 0, align: align ?? "left", lineBreak: true };
 }
 
-function measure(doc: PDFKit.PDFDocument, text: string, textStyle: TextStyle, width: number): number {
+/** The height of text at a width; text with a URL is measured with the same URL-safe line layout it is drawn with. */
+function measure(doc: PDFKit.PDFDocument, text: string, textStyle: TextStyle, width: number, segments?: TextSegment[]): number {
   if (!text) return 0;
   applyStyle(doc, textStyle);
+  const parts = segments ?? urlSegments(text);
+  if (parts) return linesHeight(doc, textStyle, layoutLines(doc, parts, width).length);
   return doc.heightOfString(text, textOptions(textStyle, width));
 }
 
-/** Draw wrapped text at (x, y) and return the y below it. */
-function put(doc: PDFKit.PDFDocument, text: string, textStyle: TextStyle, x: number, y: number, width: number, align?: "left" | "right"): number {
+/** The segments of text that contains an exact HTTP(S) URL; undefined for text without one. */
+function urlSegments(text: string): TextSegment[] | undefined {
+  if (!/https?:\/\//i.test(text)) return undefined;
+  const segments = linkSegments(text);
+  return segments.some((segment) => segment.url) ? segments : undefined;
+}
+
+/**
+ * Draw wrapped text at (x, y) and return the y below it. A link or goTo
+ * target underlines the text and gives every drawn line its own annotation.
+ * Text that contains a URL is laid out line by line so that a URL breaks
+ * only after one of its own separators and never inside `https://`; each
+ * line of the URL is drawn as exactly the characters it holds, underlined
+ * in the link colour, with a URI annotation to the complete URL.
+ */
+function put(
+  doc: PDFKit.PDFDocument,
+  text: string,
+  textStyle: TextStyle,
+  x: number,
+  y: number,
+  width: number,
+  align?: "left" | "right",
+  target: { link?: string; goTo?: string; segments?: TextSegment[] } = {},
+): number {
   if (!text) return y;
   applyStyle(doc, textStyle);
-  doc.fillColor(textStyle.color).text(text, x, y, textOptions(textStyle, width, align));
+  // A run that links as a whole to the URL it shows is laid out like any other URL.
+  const segments = target.goTo ? undefined : target.link ? (target.link === text ? [{ text, url: text }] : undefined) : (target.segments ?? urlSegments(text));
+  if (segments) {
+    const lines = layoutLines(doc, segments, width);
+    const step = linesHeight(doc, textStyle, 2) - linesHeight(doc, textStyle, 1);
+    lines.forEach((line, index) => {
+      let cursor = x;
+      for (const fragment of line.fragments) {
+        doc.fillColor(fragment.url ? LINK_COLOR : textStyle.color).text(fragment.text, cursor, y + index * step, {
+          lineBreak: false,
+          characterSpacing: textStyle.tracking ?? 0,
+          link: fragment.url ?? null,
+          underline: fragment.url !== undefined,
+        } as PDFKit.Mixins.TextOptions);
+        cursor += doc.widthOfString(fragment.text);
+      }
+    });
+    return y + linesHeight(doc, textStyle, lines.length);
+  }
+  const linked = target.link !== undefined || target.goTo !== undefined;
+  doc.fillColor(textStyle.color).text(text, x, y, { ...textOptions(textStyle, width, align), link: target.link ?? null, goTo: target.goTo, underline: linked } as PDFKit.Mixins.TextOptions);
   return doc.y;
+}
+
+/** The height PDFKit gives `count` lines of a style, so laid-out lines advance exactly like wrapped text. */
+function linesHeight(doc: PDFKit.PDFDocument, textStyle: TextStyle, count: number): number {
+  if (count === 0) return 0;
+  applyStyle(doc, textStyle);
+  return doc.heightOfString(Array.from({ length: count }, () => "X").join("\n"), textOptions(textStyle, 10_000));
+}
+
+interface Token {
+  text: string;
+  url?: string;
+}
+
+/** URL characters after which a URL may wrap. */
+const URL_BREAK_AFTER = /[/?&=#\-_.~;,]/;
+
+/**
+ * Greedy line layout of text with URLs. Prose breaks at spaces; a URL breaks
+ * only after its own separators (never inside the scheme and `//`), and
+ * punctuation that follows a URL stays on the URL's last line. A piece wider
+ * than a whole line is cut between characters. No character is added, and
+ * every URL fragment keeps the complete URL as its link destination.
+ */
+function layoutLines(doc: PDFKit.PDFDocument, segments: TextSegment[], width: number): Array<{ fragments: TextSegment[] }> {
+  const tokens: Token[] = [];
+  for (const segment of segments) {
+    if (segment.url) {
+      const scheme = segment.text.match(/^[a-z][a-z0-9+.-]*:\/\//i)?.[0].length ?? 0;
+      let start = 0;
+      for (let index = scheme; index < segment.text.length - 1; index += 1) {
+        if (URL_BREAK_AFTER.test(segment.text[index]) && !URL_BREAK_AFTER.test(segment.text[index + 1])) {
+          tokens.push({ text: segment.text.slice(start, index + 1), url: segment.url });
+          start = index + 1;
+        }
+      }
+      tokens.push({ text: segment.text.slice(start), url: segment.url });
+    } else {
+      for (const match of segment.text.matchAll(/\s*\S+\s*|\s+/g)) tokens.push({ text: match[0] });
+    }
+  }
+  // A break is allowed at whitespace and between the pieces of one URL; nowhere else.
+  const groups: Token[][] = [];
+  tokens.forEach((token, index) => {
+    const previous = tokens[index - 1];
+    const breakable = !previous || /\s$/.test(previous.text) || /^\s/.test(token.text) || (previous.url !== undefined && previous.url === token.url);
+    if (breakable) groups.push([token]);
+    else groups.at(-1)!.push(token);
+  });
+  const widthOf = (text: string) => doc.widthOfString(text);
+  const lines: Token[][] = [];
+  let current: Token[] = [];
+  let used = 0;
+  const newLine = () => {
+    lines.push(current);
+    current = [];
+    used = 0;
+  };
+  const place = (token: Token) => {
+    if (current.length > 0 && used + widthOf(token.text.trimEnd()) > width) newLine();
+    // A line never starts with the space it broke at.
+    const piece = current.length === 0 ? { ...token, text: token.text.trimStart() } : token;
+    if (!piece.text) return;
+    if (current.length === 0 && widthOf(piece.text.trimEnd()) > width) {
+      // A single piece wider than the line: cut between characters, as any renderer must.
+      let rest = piece;
+      while (widthOf(rest.text.trimEnd()) > width) {
+        let cut = 1;
+        while (cut < rest.text.length && widthOf(rest.text.slice(0, cut + 1)) <= width) cut += 1;
+        lines.push([{ ...rest, text: rest.text.slice(0, cut) }]);
+        rest = { ...rest, text: rest.text.slice(cut) };
+      }
+      current = [rest];
+      used = widthOf(rest.text);
+      return;
+    }
+    current.push(piece);
+    used += widthOf(piece.text);
+  };
+  for (const group of groups) {
+    const groupWidth = widthOf(group.map((token) => token.text).join("").trim());
+    // A group that fits on a line moves to the next line whole; a wider one is broken where it must be.
+    if (current.length > 0 && used + groupWidth > width && groupWidth <= width) newLine();
+    for (const token of group) place(token);
+  }
+  if (current.length > 0) lines.push(current);
+  return lines.map((line) => {
+    const fragments: TextSegment[] = [];
+    for (const token of line) {
+      const last = fragments.at(-1);
+      if (last && last.url === token.url) last.text += token.text;
+      else fragments.push(token.url ? { text: token.text, url: token.url } : { text: token.text });
+    }
+    const tail = fragments.at(-1);
+    if (tail) tail.text = tail.text.trimEnd();
+    return { fragments: fragments.filter((fragment) => fragment.text.length > 0) };
+  });
 }
 
 /** One line, shortened with an ellipsis when it does not fit (running header and footer only). */
 function putLine(doc: PDFKit.PDFDocument, text: string, textStyle: TextStyle, x: number, y: number, width: number): void {
   applyStyle(doc, textStyle);
-  doc.fillColor(textStyle.color).text(text, x, y, { width, height: textStyle.leading, ellipsis: true, lineBreak: false });
+  doc.fillColor(textStyle.color).text(text, x, y, { width, height: textStyle.leading, ellipsis: true, lineBreak: false, link: null, underline: false } as PDFKit.Mixins.TextOptions);
 }
 
 function stackHeight(doc: PDFKit.PDFDocument, runs: Run[], width: number): number {
-  return runs.reduce((total, run) => total + (run.gapBefore ?? 0) + measure(doc, run.text, run.style, width - (run.indent ?? 0)), 0);
+  return runs.reduce((total, run) => total + (run.gapBefore ?? 0) + measure(doc, run.text, run.style, width - (run.indent ?? 0), run.segments), 0);
 }
 
+/** Draw runs top to bottom; the cursor follows whichever is lower, the measured or the drawn height. */
 function drawStack(doc: PDFKit.PDFDocument, runs: Run[], x: number, y: number, width: number): number {
   let cursor = y;
   for (const run of runs) {
     cursor += run.gapBefore ?? 0;
-    const height = measure(doc, run.text, run.style, width - (run.indent ?? 0));
-    put(doc, run.text, run.style, x + (run.indent ?? 0), cursor, width - (run.indent ?? 0));
-    cursor += height;
+    const height = measure(doc, run.text, run.style, width - (run.indent ?? 0), run.segments);
+    const drawn = put(doc, run.text, run.style, x + (run.indent ?? 0), cursor, width - (run.indent ?? 0), undefined, { link: run.link, goTo: run.goTo, segments: run.segments });
+    cursor = Math.max(cursor + height, drawn);
   }
   return cursor;
 }
@@ -1456,38 +1190,84 @@ function takeStack(doc: PDFKit.PDFDocument, runs: Run[], width: number, maxHeigh
     const run = runs[index];
     const gap = head.length === 0 ? 0 : (run.gapBefore ?? 0);
     const runWidth = width - (run.indent ?? 0);
-    const height = measure(doc, run.text, run.style, runWidth);
+    const height = measure(doc, run.text, run.style, runWidth, run.segments);
     if (used + gap + height <= maxHeight) {
       head.push({ ...run, gapBefore: gap });
       used += gap + height;
       continue;
     }
     const room = maxHeight - used - gap;
-    if (room >= run.style.leading) {
-      const [first, rest] = splitTextToHeight(doc, run.text, run.style, runWidth, room);
-      if (first) head.push({ ...run, text: first, gapBefore: gap });
-      return [head, [{ ...run, text: rest, gapBefore: 0 }, ...runs.slice(index + 1)].filter((item) => item.text.length > 0)];
+    if (room >= run.style.leading && !run.link && !run.goTo) {
+      const [first, rest] = splitRun(doc, run, runWidth, room);
+      if (first) head.push({ ...first, gapBefore: gap });
+      return [head, [{ ...rest, gapBefore: 0 }, ...runs.slice(index + 1)].filter((item) => item.text.length > 0)];
     }
     return [head, [{ ...run, gapBefore: 0 }, ...runs.slice(index + 1)]];
   }
   return [head, []];
 }
 
-function splitTextToHeight(doc: PDFKit.PDFDocument, text: string, textStyle: TextStyle, width: number, maxHeight: number): [string, string] {
-  let low = 1;
-  let high = text.length;
-  while (low < high) {
-    const middle = Math.ceil((low + high) / 2);
-    if (measure(doc, text.slice(0, middle), textStyle, width) <= maxHeight) low = middle;
-    else high = middle - 1;
+/**
+ * The longest head of a run that fits in `maxHeight`. Prose is cut after a
+ * space or a list separator. Text with a URL is cut between the lines of its
+ * URL-safe layout, and both parts keep explicit segments, so every part of a
+ * URL still links to the complete URL.
+ */
+function splitRun(doc: PDFKit.PDFDocument, run: Run, width: number, maxHeight: number): [Run | undefined, Run] {
+  const { text } = run;
+  const segments = run.segments ?? urlSegments(text);
+  if (segments) {
+    applyStyle(doc, run.style);
+    const lines = layoutLines(doc, segments, width);
+    let fit = 0;
+    while (fit < lines.length && linesHeight(doc, run.style, fit + 1) <= maxHeight) fit += 1;
+    if (fit === 0) return [undefined, run];
+    const part = (from: number, to: number): Run => {
+      const joined: TextSegment[] = [];
+      lines.slice(from, to).forEach((line, index) => {
+        line.fragments.forEach((fragment, position) => {
+          const last = joined.at(-1);
+          // Lines of one URL join directly; anything else was separated by the space the layout broke at.
+          const separator = index > 0 && position === 0 && !(last?.url && last.url === fragment.url) ? " " : "";
+          if (separator && last && !last.url) last.text += separator;
+          else if (separator) joined.push({ text: separator });
+          const tail = joined.at(-1);
+          if (tail && tail.url === fragment.url) tail.text += fragment.text;
+          else joined.push({ ...fragment });
+        });
+      });
+      return { ...run, text: joined.map((fragment) => fragment.text).join(""), segments: joined };
+    };
+    return [part(0, fit), part(fit, lines.length)];
   }
-  let cut = low;
-  const boundary = text.slice(0, cut + 1).search(/[\s,\u200B][^\s,\u200B]*$/);
-  if (boundary > cut * 0.5) cut = boundary + 1;
-  const head = text.slice(0, cut).trimEnd();
-  const tail = text.slice(cut).replace(/^[\s\u200B]+/, "");
-  if (measure(doc, head, textStyle, width) > maxHeight) return ["", text];
-  return [head, tail];
+  const cuts: number[] = [];
+  for (const match of text.matchAll(/[\s,;]+/g)) {
+    const cut = (match.index ?? 0) + match[0].length;
+    if (cut < text.length) cuts.push(cut);
+  }
+  let low = 0;
+  let high = cuts.length - 1;
+  let best = -1;
+  while (low <= high) {
+    const middle = Math.floor((low + high) / 2);
+    if (measure(doc, text.slice(0, cuts[middle]).trimEnd(), run.style, width) <= maxHeight) {
+      best = middle;
+      low = middle + 1;
+    } else high = middle - 1;
+  }
+  if (best < 0) {
+    // An unbroken token without spaces: cut between characters, as PDFKit itself would wrap it.
+    let lowChar = 1;
+    let highChar = text.length;
+    while (lowChar < highChar) {
+      const middle = Math.ceil((lowChar + highChar) / 2);
+      if (measure(doc, text.slice(0, middle), run.style, width) <= maxHeight) lowChar = middle;
+      else highChar = middle - 1;
+    }
+    if (measure(doc, text.slice(0, lowChar), run.style, width) > maxHeight) return [undefined, run];
+    return [{ ...run, text: text.slice(0, lowChar) }, { ...run, text: text.slice(lowChar) }];
+  }
+  return [{ ...run, text: text.slice(0, cuts[best]).trimEnd() }, { ...run, text: text.slice(cuts[best]) }];
 }
 
 function currentPage(context: PdfContext): number {
@@ -1512,15 +1292,15 @@ function anchor(context: PdfContext, key: string): void {
   context.doc.addNamedDestination(anchorName(key), "XYZ", left, context.y, 0);
 }
 
-function addOutline(context: PdfContext, key: string, title: string, level: 1 | 2): void {
-  const parent = level === 1 ? context.doc.outline : (context.outline.get("level1") ?? context.doc.outline);
+/** A bookmark under `parentKey` (or at the top level), pointing at the current position. */
+function addOutline(context: PdfContext, key: string, title: string, level: 1 | 2 | 3, parentKey?: string): void {
+  const parent = level === 1 ? context.doc.outline : (context.outline.get(parentKey ?? "") ?? context.doc.outline);
   const item = parent.addItem(title, { top: context.y } as never);
-  if (level === 1) context.outline.set("level1", item);
   context.outline.set(key, item);
 }
 
-/** A top-level section. Major sections start a page; short closing sections only keep their heading with what follows. */
-function section(context: PdfContext, key: string, title: string, startPage = true): void {
+/** A top-level section. A major section starts a page; a following one only keeps its heading with what follows. */
+function sectionHeading(context: PdfContext, key: string, title: string, startPage: boolean): void {
   if (startPage) newPage(context);
   else {
     ensureSpace(context, theme.space(8) + style.section.leading + 120);
@@ -1531,40 +1311,30 @@ function section(context: PdfContext, key: string, title: string, startPage = tr
   context.y = put(context.doc, title, style.section, left, context.y, contentWidth) + theme.space(3);
 }
 
-function subsection(context: PdfContext, title: string, keepWithNext = 70, key?: string): void {
+function subsection(context: PdfContext, title: string, keepWithNext = 70): void {
   const height = measure(context.doc, title, style.subsection, contentWidth);
   ensureSpace(context, theme.space(4) + height + keepWithNext);
   if (context.y > PDF_PAGE.contentTop + 0.5) context.y += theme.space(4);
-  if (key) {
-    anchor(context, key);
-    addOutline(context, key, title, 2);
-  }
   context.y = put(context.doc, title, style.subsection, left, context.y, contentWidth) + theme.space(2);
-}
-
-function artifactSubsection(context: PdfContext, key: string, artifact: ExportArtifact): void {
-  subsection(context, artifactHeading(artifact), 90, key);
-  const meta = `${artifact.source} · ${artifact.id}`;
-  paragraph(context, softWrap(meta), style.dataSubtle, { gapAfter: theme.space(2), keepWithNext: 40 });
 }
 
 function paragraph(context: PdfContext, text: string, textStyle: TextStyle, options: { gapAfter?: number; keepWithNext?: number; indent?: number } = {}): void {
   const indent = options.indent ?? 0;
   const width = contentWidth - indent;
-  let remaining = text;
+  let [run] = [{ text: text, style: textStyle }];
   let first = true;
-  while (remaining) {
-    const height = measure(context.doc, remaining, textStyle, width);
+  while (run.text) {
+    const height = measure(context.doc, run.text, textStyle, width);
     const room = PDF_PAGE.contentBottom - context.y;
     if (height + (first ? (options.keepWithNext ?? 0) : 0) <= room) {
-      context.y = put(context.doc, remaining, textStyle, left + indent, context.y, width);
+      context.y = drawStack(context.doc, [run], left + indent, context.y, width);
       break;
     }
     if (height > room && room >= textStyle.leading * 2 && height > textStyle.leading * 3) {
-      const [head, tail] = splitTextToHeight(context.doc, remaining, textStyle, width, room);
+      const [head, tail] = splitRun(context.doc, run, width, room);
       if (head) {
-        put(context.doc, head, textStyle, left + indent, context.y, width);
-        remaining = tail;
+        drawStack(context.doc, [head], left + indent, context.y, width);
+        run = tail;
       }
     }
     newPage(context);
@@ -1576,33 +1346,32 @@ function paragraph(context: PdfContext, text: string, textStyle: TextStyle, opti
 function bullets(context: PdfContext, items: string[], textStyle: TextStyle): void {
   const width = contentWidth - 14;
   for (const item of items) {
-    const height = measure(context.doc, item, textStyle, width);
+    const runs = [{ text: item, style: textStyle }];
+    const height = stackHeight(context.doc, runs, width);
     ensureSpace(context, Math.min(height, textStyle.leading * 3));
     if (height > PDF_PAGE.contentBottom - context.y) {
       paragraph(context, item, textStyle, { indent: 14, gapAfter: theme.space(1) });
       continue;
     }
     put(context.doc, "•", textStyle, left + 3, context.y, 10);
-    context.y = put(context.doc, item, textStyle, left + 14, context.y, width) + theme.space(1);
+    context.y = Math.max(context.y + height, drawStack(context.doc, runs, left + 14, context.y, width)) + theme.space(1);
   }
 }
 
-function keyValues(context: PdfContext, entries: Array<[string, string, TextStyle?]>): void {
+/** Label and value rows; a URL in a value is drawn exactly and linked. */
+function keyValues(context: PdfContext, entries: Fact[]): void {
   const { doc } = context;
   const labelWidth = 150;
   const valueWidth = contentWidth - labelWidth;
   const padY = theme.space(1) + 1;
-  for (const [label, value, valueStyle] of entries) {
-    const text = softWrap(value);
-    const runStyle = valueStyle ?? style.compact;
-    const height = Math.max(measure(doc, label, style.compactStrong, labelWidth - theme.space(3)), measure(doc, text, runStyle, valueWidth)) + padY * 2;
-    if (height > PDF_PAGE.contentBottom - context.y) {
-      newPage(context);
-    }
+  for (const { label, value, data } of entries) {
+    const runs = [{ text: value, style: data ? style.data : style.compact }];
+    const height = Math.max(measure(doc, label, style.compactStrong, labelWidth - theme.space(3)), stackHeight(doc, runs, valueWidth)) + padY * 2;
+    if (height > PDF_PAGE.contentBottom - context.y) newPage(context);
     const y = context.y;
     put(doc, label, { ...style.compactStrong, color: color.subtle }, left, y + padY, labelWidth - theme.space(3));
-    put(doc, text, runStyle, left + labelWidth, y + padY, valueWidth);
-    context.y = y + height;
+    const bottom = drawStack(doc, runs, left + labelWidth, y + padY, valueWidth);
+    context.y = Math.max(y + height, bottom + padY);
     doc.save().moveTo(left, context.y).lineTo(left + contentWidth, context.y).lineWidth(0.5).strokeColor(color.rule).stroke().restore();
   }
   context.y += theme.space(2);
@@ -1620,53 +1389,3 @@ async function yieldToEventLoop(context: PdfContext): Promise<void> {
     );
   }
 }
-
-/* ------------------------------------------------------------------ */
-/* Text helpers                                                        */
-/* ------------------------------------------------------------------ */
-
-/**
- * Normalise untrusted text and add zero-width break opportunities after the
- * separators of long URLs, so they wrap at a readable place instead of at an
- * arbitrary character. Other long tokens wrap where PDFKit must break them.
- */
-function softWrap(value: string): string {
-  const text = String(value ?? "").replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, " ");
-  return text
-    .split(/(\s+)/)
-    .map((part) => (part.length > 40 && /[/?&=#]/.test(part) ? part.replace(/([/?&=#])(?=[^/?&=#])/g, "$1\u200B") : part))
-    .join("");
-}
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-/** DESIGN.md date and time (`DD MMM YYYY, HH:mm`, 24 h, UTC), followed by the exact recorded value. */
-function formatTime(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  const pad = (number: number) => String(number).padStart(2, "0");
-  return `${pad(date.getUTCDate())} ${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}, ${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())} UTC (${value})`;
-}
-
-/** DESIGN.md date (`DD/MM/YYYY`). */
-function formatDate(value: string | undefined): string {
-  const date = new Date(value ?? "");
-  if (!value || Number.isNaN(date.getTime())) return value ?? "not recorded";
-  const pad = (number: number) => String(number).padStart(2, "0");
-  return `${pad(date.getUTCDate())}/${pad(date.getUTCMonth() + 1)}/${date.getUTCFullYear()}`;
-}
-
-function describeFetch(artifact: ExportArtifact): string {
-  if (!artifact.fetch.attempted) return "not attempted";
-  if (!artifact.fetch.ok) return `failed: ${artifact.fetch.error ?? "no detail"}${artifact.fetch.status ? ` (HTTP ${artifact.fetch.status})` : ""}`;
-  return `ok (HTTP ${artifact.fetch.status ?? "status not recorded"})${artifact.fetch.bytes === undefined ? "" : `, ${artifact.fetch.bytes} bytes`}`;
-}
-
-function describeBuild(tool: ExportModel["tool"]): string {
-  return `${tool.name} ${tool.version} · revision ${tool.revision ?? "not available"} (${tool.revisionSource})`;
-}
-
-function formatCoverage(coverage: NonNullable<ExportArtifact["coverage"]["ts119612"]>): string {
-  return `${coverage.ledger.total} families; applicable ${coverage.ledger.applicable}; not applicable ${coverage.ledger.notApplicable}; implemented ${coverage.ledger.implemented}; partial ${coverage.ledger.partial}; not implemented ${coverage.ledger.notImplemented}; complete-verdict eligible ${coverage.completeVerdictEligible ? "yes" : "no"}`;
-}
-

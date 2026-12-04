@@ -239,6 +239,52 @@ export interface ExportFixtureOptions {
   empty?: boolean;
   includeAptitude?: boolean;
   includeFailedFetch?: boolean;
+  /**
+   * Records and URLs taken from the reviewed saved run of 04/12/2026: the
+   * IDunion DblnEVuf and TwJYLuh0 sources (List 9 keeps its number), two
+   * inconclusive certificate-role records of an EAA/Q list (provider 5 has no
+   * recorded name, provider 6 has one), and the run's eight FCAF scenarios.
+   */
+  capturedExamples?: boolean;
+}
+
+const DBLNEVUF = "https://tl-api.dev.idunion.info/api/v1/DblnEVuf/etsi/tl.xml";
+const TWJYLUH0 = "https://tl-api.dev.idunion.info/api/v1/TwJYLuh0/etsi/tl.xml";
+
+function capturedCertificateChecks(): CheckResult[] {
+  const role = (service: string, subject: string, issuer: string, fingerprint: string): CheckResult => ({
+    id: `ts119612.service.${service}.certificate_role`,
+    category: "certificates",
+    status: "inconclusive",
+    severity: "warning",
+    message: "Certificate evidence was extracted, but this service type has no locally asserted certificate-purpose rule.",
+    evidence: {
+      serviceType: "http://uri.etsi.org/TrstSvc/Svctype/EAA/Q",
+      certificates: [{ subject, issuer, serialNumber: "0E9A6984671084182AECD957A913D880", notBefore: "2026-07-14T16:26:36.000Z", notAfter: "2027-07-14T16:26:35.000Z", fingerprintSha256: fingerprint, keyUsage: ["digitalSignature"], isCertificateAuthority: false }],
+      chainValidationChecked: false,
+      revocationChecked: false,
+    },
+  });
+  return [
+    role("5.1", "C=IT\nST=Rome\nL=Rome\nO=InfoCamere\nCN=wall.infocamere.it", "C=NL\nO=WEBUILD - WP 4 - Group 5 - Trust Registry Infrastructure\nCN=https://webuild-consortium.github.io/", "16f9e0eb".repeat(8)),
+    role("6.1", "CN=Digidentity B.V.\norganizationIdentifier=NTRNL-27322631\nO=Digidentity B.V.\nC=NL", "CN=TEST Digidentity Business Qualified CA\nO=Digidentity B.V.\nC=NL", "5ae5a344".repeat(8)),
+    {
+      id: "ts119612.service.6.1.certificate_subject_tsp_name",
+      category: "certificates",
+      status: "fail",
+      severity: "error",
+      message: "Certificate subject organization does not match TSPName and no SchemeServiceDefinitionURI fallback is present.",
+      evidence: { organizations: ["Digidentity B.V."], tspNames: ["Digidentity B.V. (Spade)", "NTRNL-27322631"], hasSchemeDefinition: false, schemeDefinitionFetched: false },
+    },
+  ];
+}
+
+function capturedFcafScenarios(): AuditReport["fcafTrustedAuthorities"]["scenarios"] {
+  const ready = ["aki_positive_match_possible", "aki_no_match_possible", "etsi_tl_positive_match_possible", "etsi_tl_no_match_possible", "etsi_tl_unreachable_negative_possible", "etsi_tl_invalid_signature_negative_possible", "etsi_tl_cascading_lotl_tl_possible"] as const;
+  return [
+    ...ready.map((id) => ({ id, status: "ready" as const, evidence: { pointerCertificatesParsed: 12 }, missingPrerequisites: [] })),
+    { id: "rpac_chain_to_access_ca_possible", status: "not_checked", evidence: { accessCaOrWrpacProviderCount: 1, rpacChain: null }, missingPrerequisites: ["Supply an RPAC/WRPAC chain with --rpac-chain to assess chaining to an Access CA."] },
+  ];
 }
 
 export async function exportReport(options: ExportFixtureOptions = {}): Promise<AuditReport> {
@@ -298,8 +344,12 @@ export async function exportReport(options: ExportFixtureOptions = {}): Promise<
     first.aptitudeRuntime = runtime();
   }
 
-  const second = withFetch(xml, "artifact-002-beta", 2, "https://example.test/xml/tl.xml");
-  const third = withFetch(alternative, "artifact-003-gamma", 3, "https://example.test/alternative.xml");
+  const second = withFetch(xml, "artifact-002-beta", 2, options.capturedExamples ? DBLNEVUF : "https://example.test/xml/tl.xml");
+  const third = withFetch(alternative, "artifact-003-gamma", options.capturedExamples ? 9 : 3, options.capturedExamples ? TWJYLUH0 : "https://example.test/alternative.xml");
+  if (options.capturedExamples) {
+    second.ts119612 = { ...second.ts119612, checks: [...second.ts119612.checks, ...capturedCertificateChecks()] };
+    third.extracted = { ...third.extracted, schemeName: ["EU:EN_WEBUILD - SCA attestation issuers"] };
+  }
   const results = [first, second, third];
 
   if (options.includeFailedFetch) {
@@ -343,7 +393,7 @@ export async function exportReport(options: ExportFixtureOptions = {}): Promise<
       checks: [],
       caveats: ["Fixture caveat: the saved fixture is not a production trust decision."],
     },
-    fcafTrustedAuthorities: { scenarios: [] },
+    fcafTrustedAuthorities: { scenarios: options.capturedExamples ? capturedFcafScenarios() : [] },
     negativeFixtureDescriptors: [],
     results,
     version: "0.0.0-test",

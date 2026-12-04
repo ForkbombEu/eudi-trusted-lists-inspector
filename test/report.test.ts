@@ -3,6 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runAudit, runAuditFromContent } from "../src/audit.js";
+import { buildExportModel } from "../src/report/exportModel.js";
+import { leakedIdentifiers } from "./humanContract.js";
 
 const originalFetch = globalThis.fetch;
 
@@ -111,42 +113,26 @@ describe("runAudit", () => {
     expect(reportJson).toContain("\"json_lote.version_identifier\"");
     expect(reportJson).toContain("\"ts119602.binding.json_schema\"");
     const markdown = await readFile(join(outDir, "report.md"), "utf8");
-    expect(markdown).toContain("TS 119 602");
-    expect(markdown).toContain("**structure.scheme_information**");
-    expect(markdown).toContain("**structure.trust_service_provider_list**");
-    expect(markdown).toContain("**schema.xsd**");
-    expect(markdown).toContain("**signature.signing_certificate_present**");
-    expect(markdown).toContain("### Certificate evidence");
-    expect(markdown).toContain("Source: xml_signature");
-    expect(markdown).toContain("## LoTL assessment");
-    const rootSection = markdown.slice(markdown.indexOf("## LoTL assessment"), markdown.indexOf("## WE BUILD profile"));
-    expect(rootSection).toContain("**ts119602.binding.json_schema**");
-    expect(rootSection).toContain("- Source: test/fixtures/lotl.json");
-    expect(JSON.parse(reportJson).lotlAssessment.ts119602.checks.map((check: { id: string }) => check.id)).toContain("ts119602.binding.json_schema");
-    expect(markdown).toContain("**json_lote.pointers.service_digital_identities**");
-    expect(markdown).toContain("### ETSI TS 119 602 assessment");
-    expect(markdown).toContain("### EUDI RI TS 119 612 reference profile");
-    expect(markdown).toContain("### WE BUILD TS 119 612 reference profile");
-    expect(markdown).toContain("### ETSI TS 119 612 ledger coverage");
-    expect(markdown).toContain("### ETSI TS 119 602 ledger coverage");
-    expect(markdown).toContain("| ts119612.operations.availability | applicable | not_implemented | contextual | not_implemented | none |");
-    expect(markdown).toContain("TS 119 602 classification: data model=ts119602; binding=scheme_explicit_json (selected)");
-    expect(markdown).toContain("Can this trust-list bundle be used as a wallet trust fixture?");
-    expect(markdown).toContain("## FCAF trusted_authorities fixture readiness");
+    const model = buildExportModel({ report }, { kind: "full" });
+    // The Markdown is the human report: readable check titles, no check identifiers, one chapter per list.
+    expect(leakedIdentifiers(markdown, model)).toEqual([]);
+    expect(markdown).toMatch(/\| TS 119 612 XML Schema validation \| /);
+    expect(markdown).toContain("Signing certificate included");
+    expect(markdown).toContain("#### Certificates");
+    const rootSection = markdown.slice(markdown.indexOf("## Index/root · "), markdown.indexOf("## List 1 · "));
+    expect(rootSection).toContain("- **Source:** test/fixtures/lotl.json");
+    expect(rootSection).toContain("### Complete check inventory");
+    expect(markdown.split("### Complete check inventory").length - 1).toBe(report.results.length + 1);
+    expect(markdown).toMatch(/\*\*Requirement coverage:\*\* ETSI TS 119 612: \d+ of \d+ requirement families apply/);
+    expect(markdown).toMatch(/ETSI TS 119 602: \d+ of 81 requirement families apply/);
+    expect(markdown).toContain("- **TS 119 602 reading:** binding scheme explicit JSON (selected)");
+    expect(markdown).toContain("### Use of this run as wallet test input");
+    expect(markdown).toContain("### Wallet and verifier test scenarios (FCAF trusted authorities)");
     expect(report.fcafTrustedAuthorities.scenarios).toHaveLength(8);
-    expect(markdown).toContain("## Negative fixture descriptors");
+    expect(markdown).toContain("### Negative test scenarios");
     expect(report.negativeFixtureDescriptors).toHaveLength(8);
-    for (const result of report.results) {
-      for (const finding of [...result.ts119612.checks, ...result.ts119602.checks]) {
-        expect(markdown).toContain(`**${finding.id}** (${finding.status}; ${finding.severity})`);
-      }
-      for (const requirement of result.ts119612Coverage?.requirements ?? []) {
-        expect(markdown).toContain(`| ${requirement.requirementId} |`);
-      }
-      for (const requirement of result.ts119602Coverage?.requirements ?? []) {
-        expect(markdown).toContain(`| ${requirement.requirementId} |`);
-      }
-    }
+    // Requirement ledgers and every check record stay complete in the JSON written next to it.
+    expect(JSON.parse(reportJson).results[1].ts119602Coverage.requirements).toHaveLength(81);
   });
 
   it("adds WE BUILD list-type and pointer-consistency summary from a reduced fixture", async () => {
@@ -180,7 +166,7 @@ describe("runAudit", () => {
     expect(report.results[0].ts119612.checks).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: "we_build.pointer.declared_mime_matches_detected", status: "warn" }),
     ]));
-    await expect(readFile(join(outDir, "report.md"), "utf8")).resolves.toContain("## WE BUILD profile");
+    await expect(readFile(join(outDir, "report.md"), "utf8")).resolves.toMatch(/#### Warning · Declared MIME type matches the content/);
   });
 
   it("derives generic EAA and QEAA observations from exact current services in both LoTL bindings", async () => {
@@ -337,6 +323,6 @@ describe("runAudit", () => {
       expect.objectContaining({ id: "json_lote.signature.jades_cryptographic_verification_result", status: "pass" }),
       expect.objectContaining({ id: "json_lote.signature.jades_signer_trust", status: "not_checked" }),
     ]));
-    await expect(readFile(join(outDir, "report.md"), "utf8")).resolves.toContain("## LoTL assessment");
+    await expect(readFile(join(outDir, "report.md"), "utf8")).resolves.toContain("## Index/root · ");
   });
 });

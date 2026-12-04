@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { buildExportModel, countFindings, exportFileName, renderExportMarkdown, toJsonExportDocument } from "../src/report/exportModel.js";
+import { buildExportModel, countFindings, exportFileName, toJsonExportDocument } from "../src/report/exportModel.js";
+import { renderExportMarkdown } from "../src/report/markdownReport.js";
+import { leakedIdentifiers } from "./humanContract.js";
 import { exportReport } from "./exportFixtures.js";
 
 describe("shared export view model", () => {
@@ -89,33 +91,62 @@ describe("shared export view model", () => {
     expect(artifactJson.result).toEqual(report.results[0]);
   });
 
-  it("renders the complete Markdown inventory, explanations and evidence appendix", async () => {
-    const report = await exportReport({ includeFailedFetch: true });
+  it("renders human Markdown: object chapters, readable checks, exact autolinks and no identifiers or appendix", async () => {
+    const report = await exportReport({ includeFailedFetch: true, capturedExamples: true });
     const model = buildExportModel({ report }, { kind: "full" });
-    const markdown = renderExportMarkdown(model);
-    const checks = model.artifacts.flatMap((artifact) => artifact.checks);
-    const firstCheck = checks[0].check.id;
-    const lastCheck = checks.at(-1)!.check.id;
+    const run = { id: "lSIKuofXoz-LwfJL77vmBw", url: "https://inspector.example/runs/lSIKuofXoz-LwfJL77vmBw" };
+    const markdown = renderExportMarkdown(model, { run });
 
-    expect(markdown).toContain(`**${firstCheck}**`);
-    expect(markdown).toContain(`**${lastCheck}**`);
-    expect(markdown).toContain("Tests:");
-    expect(markdown).toContain("Action or evidence needed:");
-    expect(markdown).toContain("Not applicable (separate completed decision)");
-    expect(markdown).toContain("Unresolved aggregate");
-    expect(markdown).toContain("Evidence appendix");
-    expect(markdown).toContain("JSON only; not reproduced here");
-    expect(markdown).toContain("Non-rendered raw material");
-    expect(markdown).toContain("No source is fetched");
+    expect(leakedIdentifiers(markdown, model)).toEqual([]);
+    expect(markdown).not.toMatch(/Evidence appendix|Non-rendered raw material|Build revision|SHA-256/);
+    // The run link is at the top; every list chapter shows its exact URL as an autolink under its heading.
+    expect(markdown.indexOf(`<${run.url}>`)).toBeLessThan(markdown.indexOf("## Contents"));
+    for (const artifact of model.artifacts) {
+      const heading = `## ${artifact.role === "index" ? "Index/root" : `List ${artifact.index}`} · `;
+      const at = markdown.indexOf(heading);
+      expect(at).toBeGreaterThan(markdown.indexOf("## Main observed problems"));
+      expect(markdown.slice(at).split("\n")[2]).toBe(`<${artifact.source}>`);
+    }
+    // Status summary, then contents, then main problems; each list's three sections stay together.
+    const order = ["## Status of", "## Contents", "## Main observed problems", "## Index/root", "### Findings that need attention", "### Complete check inventory", "### Assessment details", "## List 1 · "].map((text) => markdown.indexOf(text));
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(markdown.split("### Findings that need attention").length - 1).toBe(model.artifacts.length);
+    expect(markdown).toContain("#### Inconclusive · Certificate suitability for the listed service");
+    expect(markdown).toContain("Provider 5 · service 1 (EAA/Q); Provider 6 “Digidentity B.V. (Spade)” · service 1 (EAA/Q)");
+    expect(markdown).toContain("| Matching authority key identifier | Ready | — |");
+    expect(markdown).toContain("| Relying-party certificate chain to an Access CA | Not assessed | Supply an RPAC/WRPAC chain to assess chaining to an Access CA. |");
     expect(markdown).toContain("Failed fetch list");
+    // Untrusted text stays inert and readable; standard citations link to the official document.
     expect(markdown).not.toContain("<img src=x onerror=alert(1)>");
     expect(markdown).toContain("&lt;img src=x onerror=alert(1)&gt;");
     expect(markdown).toContain("Ελληνικά ονόματα");
-    expect(markdown).toContain("Национальный орган");
-    expect(markdown).toContain("https://example.test/lists/very-long-path-segment-");
+    expect(markdown).toContain(`<${report.results[0].source}>`);
+    expect(markdown).toMatch(/\[ETSI TS 119 612 V2\.4\.1, clause [\d.]+[^\]]*\]\(<https:\/\/www\.etsi\.org\/deliver\/[^>]+>\)/);
+    // Every internal link resolves to a heading anchor as GFM renderers derive it.
+    const anchors = gfmAnchors(markdown);
+    const targets = [...markdown.matchAll(/\]\(#([^)]+)\)/g)].map((match) => match[1]);
+    expect(targets.length).toBeGreaterThan(model.artifacts.length);
+    for (const target of targets) expect({ target, resolves: anchors.has(target) }).toEqual({ target, resolves: true });
+
+    // Without a saved run, no run link is invented.
+    const stateless = renderExportMarkdown(model);
+    expect(stateless).toContain("**Saved run:** none");
+    expect(stateless).not.toContain("/runs/");
   });
 
-  it("explains only unresolved and not-applicable rows, never a pass or a failure", async () => {
+  it("gives repeated and non-Latin headings distinct anchors that resolve", async () => {
+    const report = await exportReport({ includeFailedFetch: true });
+    report.results[1].extracted = { ...report.results[1].extracted, schemeName: ["Ελληνικός Κατάλογος — Δοκιμή"] };
+    report.results[2].extracted = { ...report.results[2].extracted, schemeName: ["Ελληνικός Κατάλογος — Δοκιμή"] };
+    const markdown = renderExportMarkdown(buildExportModel({ report }, { kind: "full" }));
+    const anchors = gfmAnchors(markdown);
+    expect(anchors.has("list-2--ελληνικός-κατάλογος--δοκιμή")).toBe(true);
+    expect(anchors.has("list-3--ελληνικός-κατάλογος--δοκιμή")).toBe(true);
+    expect(anchors.has("findings-that-need-attention-1")).toBe(true);
+    for (const [, target] of markdown.matchAll(/\]\(#([^)]+)\)/g)) expect({ target, resolves: anchors.has(target) }).toEqual({ target, resolves: true });
+  });
+
+  it("explains only unresolved rows, never a pass or a failure", async () => {
     const report = await exportReport();
     const history = (status: "pass" | "fail" | "not_checked", service: number) => ({
       id: `ts119612.service.${service}.1.history.structure`,
@@ -127,15 +158,13 @@ describe("shared export view model", () => {
     report.results[0].ts119612.checks.push(history("pass", 7), history("fail", 8), history("not_checked", 9));
     const model = buildExportModel({ report }, { kind: "list", resultId: report.results[0].id });
     const markdown = renderExportMarkdown(model);
-    const block = (service: number) => {
-      const start = markdown.indexOf(`**ts119612.service.${service}.1.history.structure**`);
-      const next = markdown.indexOf("\n- **", start + 1);
-      return markdown.slice(start, next === -1 ? undefined : next);
+    const block = (heading: string) => {
+      const start = markdown.indexOf(heading);
+      return markdown.slice(start, markdown.indexOf("\n#### ", start + 1));
     };
-
-    expect(block(7)).not.toContain("Why:");
-    expect(block(8)).not.toContain("Why:");
-    expect(block(9)).toContain("Why: No ServiceHistory");
+    expect(block("#### Failed · Service history")).not.toContain("What is missing");
+    expect(block("#### Not checked · Service history")).toContain("What is missing:** No ServiceHistory was found");
+    expect(markdown).toContain("| Service history | Passed | 1 service | ServiceHistory check recorded as pass. |");
   });
 
   it("keeps the APTITUDE pilot result as a separate axis with the bootstrap assumption", async () => {
@@ -167,12 +196,16 @@ describe("shared export view model", () => {
     expect(runtimeBlock.details.find((detail) => detail.label === "Authentication preserved")?.value).toContain("independently observed false");
     expect(runtimeBlock.details.find((detail) => detail.label === "Specification ambiguities")?.value).toContain("FUTURE_LIST_PRECEDENCE");
     const markdown = renderExportMarkdown(model);
-    expect(markdown).toContain("APTITUDE PR #135 pilot profile — separate result axis");
+    expect(markdown).toContain("#### APTITUDE PR #135 pilot profile (reported separately)");
     expect(markdown).toContain("not an official EU qualification");
-    expect(markdown).toContain("Result axis profile");
-    expect(markdown).toContain("APTITUDE scoped trust context — separate result axis");
-    expect(markdown).toContain("ETSI TS 119 615 V1.4.1 consumption coverage — separate result axis");
-    expect(markdown).toContain("APTITUDE runtime freshness and rollback — separate result axis");
+    expect(markdown).toContain("- **Status:** PROCESS_PASSED");
+    expect(markdown).toContain("#### APTITUDE scoped trust context (reported separately)");
+    expect(markdown).toContain("#### ETSI TS 119 615 V1.4.1 consumption coverage (reported separately)");
+    expect(markdown).toContain("#### APTITUDE runtime freshness and rollback (reported separately)");
+    // The separate results sit inside the list's assessment details, not in a global section.
+    const list = markdown.indexOf("## List 1 · ");
+    expect(markdown.indexOf("### Assessment details", list)).toBeLessThan(markdown.indexOf("#### APTITUDE PR #135 pilot profile"));
+    expect(markdown.indexOf("#### APTITUDE runtime freshness and rollback")).toBeLessThan(markdown.indexOf("## List 2 · "));
   });
 
   it("retains TS 119 602 alternative-binding and reference-profile material", async () => {
@@ -190,7 +223,7 @@ describe("shared export view model", () => {
     expect(model.artifacts).toEqual([]);
     expect(model.counts.total).toBe(0);
     expect(model.counts.unresolved).toBe(0);
-    expect(renderExportMarkdown(model)).toContain("No artifacts were recorded in this scope.");
+    expect(renderExportMarkdown(model)).toContain("No lists were recorded in this scope.");
     const pdfName = exportFileName(model, "pdf");
     expect(pdfName).toMatch(/^we-build-tl-audit_full-analysis_[a-z0-9-]+_2026-12-02t12-00-00z\.pdf$/);
 
@@ -225,8 +258,9 @@ describe("shared export view model", () => {
     expect(child.scope.resultId).toBe(eaa.id);
     expect(child.parentContext?.lotl.schemeName).toBe("EU:WP4 List of Trusted Lists");
     const markdown = renderExportMarkdown(child);
-    expect(markdown).toContain("# WE BUILD Trusted List Audit — List assessment (pointed list) — SE:EN_NXD Foundation - EAA Providers");
-    expect(markdown).toContain("- Run input (parent LoTL): https://example.test/lotl.json");
+    expect(markdown).toContain("# Trust Inspector report — SE:EN_NXD Foundation - EAA Providers");
+    expect(markdown).toContain("- **Run input (parent list):** EU:WP4 List of Trusted Lists · <https://example.test/lotl.json>");
+    expect(markdown).toContain("## List 1 · SE:EN_NXD Foundation - EAA Providers");
 
     // Two lists of one operator without an observed scheme name stay distinguishable by their sources.
     for (const result of [eaa, qeaa]) {
@@ -310,3 +344,20 @@ describe("shared export view model", () => {
     expect(counts.statuses.find((status) => status.status === "future_status")?.known).toBe(false);
   });
 });
+
+/** Heading anchors as GitHub's renderer derives them (github-slugger): an independent reference for the link targets. */
+function gfmAnchors(markdown: string): Set<string> {
+  const anchors = new Set<string>();
+  const seen = new Map<string, number>();
+  for (const [, raw] of markdown.matchAll(/^#{1,6} (.+)$/gm)) {
+    const text = raw.replace(/\\([\\`*_[\]|])/g, "$1").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+    const base = text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, "").replace(/ /g, "-");
+    let slug = base;
+    while (anchors.has(slug)) {
+      seen.set(base, (seen.get(base) ?? 0) + 1);
+      slug = `${base}-${seen.get(base)}`;
+    }
+    anchors.add(slug);
+  }
+  return anchors;
+}

@@ -108,10 +108,11 @@ describe("API server", () => {
     expect(lotl.statusCode).toBe(200);
     const body = lotl.json();
     expect(body.report.provenance).toEqual(artifactProvenance);
-    expect(body.markdown).toContain("## Provenance");
-    expect(body.markdown).toContain(`Build revision: ${"d".repeat(40)} (embedded in the build)`);
+    // The human Markdown names the software version; the revision and schema hashes are JSON evidence.
+    expect(body.markdown).toContain(`- **Software:** Trust Inspector ${build.version}`);
+    expect(body.markdown).not.toContain("d".repeat(40));
 
-    // Health, reports, Markdown and every export format carry one build, schema and profile identity.
+    // Health, reports and the JSON export carry one build, schema and profile identity.
     const health = (await app.inject({ method: "GET", url: "/health" })).json();
     const { ok, ...healthIdentity } = health;
     expect(ok).toBe(true);
@@ -120,8 +121,7 @@ describe("API server", () => {
       standard.schemas.map((schema) => schema.sha256),
     );
     expect(schemaHashes.length).toBeGreaterThan(0);
-    for (const hash of schemaHashes) expect(body.markdown).toContain(hash);
-    expect(body.markdown).toContain("1941b7f7bae424ca99fb7365ab771ef8eff367f7");
+    for (const hash of schemaHashes) expect(body.markdown).not.toContain(hash);
     for (const format of ["json", "markdown", "pdf"] as const) {
       const exported = await app.inject({
         method: "POST",
@@ -133,8 +133,8 @@ describe("API server", () => {
         expect(exported.json().export).toMatchObject({ tool: build, standards: artifactProvenance.standards });
         expect(exported.json().export.applicationProfiles).toEqual(artifactProvenance.applicationProfiles);
       } else if (format === "markdown") {
-        expect(exported.body).toContain(`${"d".repeat(40)} (embedded_build)`);
-        for (const hash of schemaHashes) expect(exported.body).toContain(hash);
+        expect(exported.body).toContain(`- **Software:** Trust Inspector ${build.version}`);
+        for (const hash of ["d".repeat(40), ...schemaHashes]) expect(exported.body).not.toContain(hash);
       } else {
         expect(exported.rawPayload.subarray(0, 5).toString()).toBe("%PDF-");
       }
@@ -228,7 +228,7 @@ describe("API server", () => {
       detected: { format: "json", artifactKind: "json_lotl" },
       fetch: { attempted: false },
     });
-    expect(body.markdown).toContain("## LoTL assessment");
+    expect(body.markdown).toContain("## Index/root · ");
     expect(body.report.results[1].ts119612.conformanceLevel).toBe(
       "not_applicable",
     );
@@ -239,7 +239,7 @@ describe("API server", () => {
       binding: "scheme_explicit_json",
       bindingStatus: "selected",
     });
-    expect(body.markdown).toContain("# WE BUILD Trusted List Audit");
+    expect(body.markdown).toContain("# Trust Inspector report — ");
     const rendered = await app.inject({
       method: "POST",
       url: "/api/v1/report/markdown",
@@ -808,7 +808,7 @@ describe("API server", () => {
       payload: { report },
     });
     expect(response.statusCode).toBe(200);
-    expect(response.json().markdown).toContain("# WE BUILD Trusted List Audit");
+    expect(response.json().markdown).toContain("# Trust Inspector report — ");
     await app.close();
   });
 
@@ -1008,7 +1008,7 @@ describe("API server", () => {
       payload: documentedExample,
     });
     expect(exampleResponse.statusCode).toBe(200);
-    expect(exampleResponse.json().markdown).toContain("Report schema: v7");
+    expect(exampleResponse.json().markdown).toContain("No lists were recorded in this scope.");
     await app.close();
   });
 

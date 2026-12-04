@@ -797,7 +797,9 @@ export const auditUiScript = `
     try {
       const text = getJsonText();
       if (generation !== renderGeneration) { if (button) button.disabled = false; return; }
-      const query = "?format=" + encodeURIComponent(format) + "&scope=" + encodeURIComponent(scope.kind) + (scope.resultId ? "&resultId=" + encodeURIComponent(scope.resultId) : "");
+      // The run link goes with the export only while the shown snapshot is that run's own; the server checks it again.
+      const runId = currentRun && (currentRun.response.report === latest || currentRun.response.result === latest) ? currentRun.id : null;
+      const query = "?format=" + encodeURIComponent(format) + "&scope=" + encodeURIComponent(scope.kind) + (scope.resultId ? "&resultId=" + encodeURIComponent(scope.resultId) : "") + (runId ? "&runId=" + encodeURIComponent(runId) : "");
       const response = await fetch("/api/v1/report/export" + query, { method:"POST", headers:{"content-type":"application/json"}, body:text });
       if (generation !== renderGeneration) { if (button) button.disabled = false; return; }
       if (!response.ok) {

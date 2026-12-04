@@ -270,8 +270,10 @@ paths:
         TrustedListAuditResult. No source is fetched, re-audited or authenticated during
         export. A full scope includes the index, every child and failed fetches; a list
         scope includes one list plus parent/declaration context only; an artifact scope
-        includes one standalone result. The PDF is rendered server-side with bundled fonts
-        and applies explicit check-count, evidence-byte, output-size and time limits.
+        includes one standalone result. Markdown and PDF are human reports organised by
+        assessed list; JSON is the complete machine export with every check ID, hash and raw
+        evidence value. The PDF is rendered server-side with bundled fonts and applies
+        explicit check-count, evidence-byte, output-size and time limits.
       parameters:
         - name: format
           in: query
@@ -286,6 +288,14 @@ paths:
           required: false
           description: Required for scope=list; the saved result ID, including the index assessment ID.
           schema: { type: string, minLength: 1, maxLength: 300 }
+        - name: runId
+          in: query
+          required: false
+          description: >-
+            The saved run the snapshot was opened from. The Markdown and PDF link to that run only
+            when the stored run holds the same assessment as the request body; otherwise, and
+            without this parameter, no run link is added.
+          schema: { type: string, pattern: '^[A-Za-z0-9_-]{22}$' }
       requestBody:
         required: true
         description: The exact saved AuditReport (full/list) or TrustedListAuditResult (artifact) object from the audit response.
@@ -323,7 +333,7 @@ paths:
   /api/v1/report/markdown:
     post:
       summary: Render Markdown from a machine-readable audit report
-      description: Renders the supplied report without adding findings, preserving each standard and reference-profile finding ID, status, and severity.
+      description: Renders the supplied report as the human Markdown report, organised by assessed list, without adding findings or changing any status or count. Check IDs and raw evidence stay in the JSON report.
       requestBody:
         required: true
         content:
@@ -1175,6 +1185,7 @@ components:
           $ref: '#/components/schemas/AuditReport'
         markdown:
           type: string
+          description: The human Markdown report. For a saved run it is rendered from the saved assessment when the run is read, with a link to the run.
     RunRequest:
       type: object
       required: [target]

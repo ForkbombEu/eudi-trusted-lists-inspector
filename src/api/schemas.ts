@@ -866,6 +866,8 @@ export const exportReportSchema: FastifySchema = {
       format: { type: "string", enum: ["json", "markdown", "pdf"] },
       scope: { type: "string", enum: ["full", "list", "artifact"] },
       resultId: { type: "string", minLength: 1, maxLength: 300 },
+      // The saved run this snapshot was opened from; the link is added only when the run holds this same assessment.
+      runId: { type: "string", pattern: "^[A-Za-z0-9_-]{22}$" },
     },
   },
   body: {

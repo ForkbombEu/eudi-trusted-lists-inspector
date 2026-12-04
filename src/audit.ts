@@ -36,8 +36,8 @@ import { auditTs119602Coverage, inferTs119602CoverageSchemeMode, ts119602Coverag
 import { assessTs119612Context } from "./standards/ts119612Context.js";
 import { auditTs119612Coverage, ts119612CoverageFinding } from "./standards/ts119612Coverage.js";
 import { buildAuditReport } from "./report/jsonReport.js";
-import { renderMarkdownReport } from "./report/markdownReport.js";
-import { buildExportModel, renderExportMarkdown } from "./report/exportModel.js";
+import { renderExportMarkdown, renderMarkdownReport } from "./report/markdownReport.js";
+import { buildExportModel } from "./report/exportModel.js";
 import {
   createAuditProvenance,
   loadAppliedStandardsProvenance,

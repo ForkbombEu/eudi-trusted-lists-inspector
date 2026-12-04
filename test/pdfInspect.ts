@@ -1,4 +1,5 @@
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
+import { printFonts } from "../src/report/pdfTheme.js";
 
 /** Text, font, geometry and rendering inspection of a generated PDF, for tests. */
 
@@ -24,8 +25,80 @@ export interface InspectedPdf {
   pageWidth: number;
 }
 
+/** Whitespace-collapsed text. Nothing else is removed, so an inserted character in a URL stays visible to a test. */
 export function normalized(text: string): string {
-  return text.replaceAll("\u200B", "").replace(/\s+/g, " ");
+  return text.replace(/\s+/g, " ");
+}
+
+export interface PdfLink {
+  page: number;
+  /** Hit area in top-down page coordinates (points). */
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+  url?: string;
+  /** 1-based page an internal link opens. */
+  destinationPage?: number;
+}
+
+/** Every link annotation of the document, with its URI or resolved internal destination page. */
+export async function pdfLinks(pdf: InspectedPdf): Promise<PdfLink[]> {
+  const links: PdfLink[] = [];
+  for (let index = 1; index <= pdf.pages.length; index += 1) {
+    const page = await pdf.document.getPage(index);
+    for (const annotation of (await page.getAnnotations()) as Array<{ subtype: string; rect: number[]; url?: string; unsafeUrl?: string; dest?: unknown }>) {
+      if (annotation.subtype !== "Link") continue;
+      const [x1, y1, x2, y2] = annotation.rect;
+      const link: PdfLink = { page: index, left: x1, right: x2, top: pdf.pageHeight - y2, bottom: pdf.pageHeight - y1 };
+      // pdf.js normalises `url` through the URL parser (lower-cased host); `unsafeUrl` is the destination exactly as written in the PDF.
+      if (annotation.unsafeUrl ?? annotation.url) link.url = annotation.unsafeUrl ?? annotation.url;
+      if (annotation.dest) {
+        const destination = typeof annotation.dest === "string" ? await pdf.document.getDestination(annotation.dest) : (annotation.dest as unknown[]);
+        if (destination) link.destinationPage = (await pdf.document.getPageIndex(destination[0] as never)) + 1;
+      }
+      links.push(link);
+    }
+  }
+  return links;
+}
+
+const FONTS: Record<string, (typeof printFonts)[keyof typeof printFonts]> = {
+  "Inter-Regular": printFonts.regular,
+  "Inter-Medium": printFonts.medium,
+  "Inter-SemiBold": printFonts.semibold,
+  "Inter-Bold": printFonts.bold,
+};
+
+/**
+ * The text drawn inside a link's hit area on its line. An item wholly inside
+ * is taken whole; a link inside a longer line (a URL in prose) is cut from
+ * the item at the glyph boundaries the font's own advances place inside the
+ * hit area. Nothing is removed from the text.
+ */
+export function linkText(pdf: InspectedPdf, link: PdfLink): string {
+  return pdf.items[link.page - 1]
+    .filter((item) => (item.top + item.bottom) / 2 > link.top && (item.top + item.bottom) / 2 < link.bottom && item.right > link.left + 0.5 && item.left < link.right - 0.5)
+    .sort((a, b) => a.left - b.left)
+    .map((item) => {
+      if (item.left >= link.left - 1 && item.right <= link.right + 1) return item.text;
+      const font = FONTS[item.font];
+      if (!font) return "";
+      const run = font.layout(item.text);
+      const scale = item.size / font.unitsPerEm;
+      let x = item.left;
+      let at = 0;
+      let start = -1;
+      let end = item.text.length;
+      run.glyphs.forEach((glyph, index) => {
+        if (start < 0 && x >= link.left - 1) start = at;
+        if (end === item.text.length && x >= link.right - 1) end = at;
+        x += run.positions[index].xAdvance * scale;
+        at += String.fromCodePoint(...glyph.codePoints).length;
+      });
+      return start < 0 ? "" : item.text.slice(start, end);
+    })
+    .join("");
 }
 
 export async function inspectPdf(buffer: Buffer): Promise<InspectedPdf> {

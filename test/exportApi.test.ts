@@ -1,7 +1,13 @@
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
 import { buildServer } from "../src/api/server.js";
 import { createBuildInfo } from "../src/provenance.js";
+import { RunStore } from "../src/runs/runStore.js";
 import { exportReport } from "./exportFixtures.js";
+import { inspectPdf, pdfLinks } from "./pdfInspect.js";
 
 describe("export API", () => {
   it("returns scoped JSON, Markdown and PDF with attachment metadata", async () => {
@@ -35,9 +41,11 @@ describe("export API", () => {
     expect(markdown.statusCode).toBe(200);
     expect(markdown.headers["content-type"]).toContain("text/markdown");
     expect(markdown.headers["content-disposition"]).toMatch(/\.md"$/);
-    expect(markdown.body).toContain(childId);
-    expect(markdown.body).not.toContain(report.results[1].id);
-    expect(markdown.body).toContain("Parent and declaration context");
+    expect(markdown.body).not.toContain(childId);
+    expect(markdown.body).toContain(`<${report.results[0].source}>`);
+    expect(markdown.body).not.toContain(`<${report.results[1].source}>`);
+    expect(markdown.body).toContain("#### Parent list context");
+    expect(markdown.body).toContain("**Saved run:** none");
     expect(markdown.body).toContain("not an official EU qualification");
     expect(markdown.body).not.toMatch(/^\s*<img/m);
 
@@ -61,6 +69,58 @@ describe("export API", () => {
     expect(artifact.json().parentContext).toBeUndefined();
 
     await app.close();
+  });
+
+  it("links Markdown and PDF exports and saved-run views to the run they belong to, never to another snapshot", async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), "inspector-export-runs-"));
+    const app = await buildServer({ build: createBuildInfo({ version: "0.0.0-test" }), runStore: new RunStore(dataDir, 64 * 1024 * 1024) });
+    try {
+      const lotl = await readFile("test/fixtures/lotl.json", "utf8");
+      const created = await app.inject({
+        method: "POST",
+        url: "/api/v1/runs",
+        payload: { target: "lotl", content: lotl, fileName: "lotl.json", contentType: "application/json", options: { fetch: false } },
+      });
+      const run = created.json().run;
+      const runUrl = `http://localhost:80/runs/${run.id}`;
+      const report = run.response.report;
+      // A fresh saved run already presents its Markdown with the run link at the top.
+      expect(run.response.markdown.indexOf(`**Saved run:** <${runUrl}>`)).toBeGreaterThan(0);
+      expect(run.response.markdown.indexOf(`**Saved run:** <${runUrl}>`)).toBeLessThan(run.response.markdown.indexOf("## Status of"));
+
+      const exported = (query: string, payload: unknown = report) => app.inject({ method: "POST", url: `/api/v1/report/export?${query}`, payload });
+      const full = await exported(`format=markdown&scope=full&runId=${run.id}`);
+      expect(full.statusCode).toBe(200);
+      expect(full.body).toContain(`**Saved run:** <${runUrl}>`);
+      const child = await exported(`format=markdown&scope=list&resultId=${encodeURIComponent(report.results[0].id)}&runId=${run.id}`);
+      expect(child.body).toContain(`**Saved run:** <${runUrl}>`);
+      const pdf = await exported(`format=pdf&scope=list&resultId=${encodeURIComponent(report.results[0].id)}&runId=${run.id}`);
+      expect((await pdfLinks(await inspectPdf(pdf.rawPayload))).filter((link) => link.url === runUrl).length).toBeGreaterThan(0);
+
+      // Stateless, stale or mismatched run IDs never produce a link.
+      expect((await exported("format=markdown&scope=full")).body).toContain("**Saved run:** none");
+      expect((await exported(`format=markdown&scope=full&runId=${"A".repeat(22)}`)).body).toContain("**Saved run:** none");
+      const other = await exportReport();
+      const mismatched = await exported(`format=markdown&scope=full&runId=${run.id}`, other);
+      expect(mismatched.statusCode).toBe(200);
+      expect(mismatched.body).not.toContain(`/runs/${run.id}`);
+      expect((await exported("format=markdown&scope=full&runId=not-a-run-id", other)).statusCode).toBe(400);
+
+      // An older run whose cached Markdown is technical is shown with the human Markdown, without changing the stored run.
+      const stored = join(dataDir, "runs", run.id, "report.json.gz");
+      const saved = JSON.parse(gunzipSync(await readFile(stored)).toString("utf8"));
+      saved.markdown = "# WE BUILD Trusted List Audit\n\n- **ts119602.binding.json_schema** (pass; info)\n";
+      await writeFile(stored, gzipSync(JSON.stringify(saved)));
+      const reopened = (await app.inject({ method: "GET", url: `/api/v1/runs/${run.id}` })).json().run;
+      expect(reopened.response.markdown).toContain(`**Saved run:** <${runUrl}>`);
+      expect(reopened.response.markdown).toContain("## Index/root · ");
+      expect(reopened.response.markdown).not.toContain("ts119602.binding.json_schema");
+      expect(reopened.response.report).toEqual(report);
+      expect(JSON.parse(gunzipSync(await readFile(stored)).toString("utf8")).markdown).toBe(saved.markdown);
+    } finally {
+      await app.close();
+      await rm(dataDir, { recursive: true, force: true });
+    }
   });
 
   it("never fetches or re-audits a source during export", async () => {

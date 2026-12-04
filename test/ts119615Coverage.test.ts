@@ -430,7 +430,7 @@ describe("ETSI TS 119 615 V1.4.1 consumption coverage", () => {
     report.json.results[0].ts119615Coverage = assessTs119615Consumption({ listOnly: true });
     const markdown = renderMarkdownReport(report.json);
     expect(markdown).toContain("ETSI TS 119 615 V1.4.1 consumption coverage");
-    expect(markdown).toContain("Ledger: total=");
+    expect(markdown).toMatch(/- \*\*Ledger:\*\* total \d+; implemented \d+/);
     expect(markdown).toContain("4.12");
   });
 

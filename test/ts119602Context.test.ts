@@ -324,8 +324,8 @@ describe("ETSI TS 119 602 contextual validation", () => {
     });
     expect(result.json.results[0].ts119602Coverage?.requirements).toHaveLength(81);
     expect(result.json.results[0].ts119602.checks).toContainEqual(expect.objectContaining({ id: "ts119602.scheme.sequence.history", status: "pass" }));
-    expect(result.markdown).toContain("**ts119602.scheme.sequence.history**");
-    expect(result.markdown).toContain("### ETSI TS 119 602 ledger coverage");
+    expect(result.markdown).toMatch(/\| Sequence number progression across versions \| Passed \|/);
+    expect(result.markdown).toMatch(/\*\*Requirement coverage:\*\* ETSI TS 119 602: \d+ of 81 requirement families apply/);
   });
 });
 

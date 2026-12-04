@@ -53,12 +53,17 @@ describe("CLI exports", () => {
       expect(files).toEqual(expect.arrayContaining([`${stem}.json`, `${stem}.md`, `${stem}.pdf`]));
       const document = JSON.parse(await readFile(join(listDir, `${stem}.json`), "utf8")) as {
         export: { scope: { kind: string; resultId: string; title: string } };
-        result: { id: string };
+        result: { id: string; source: string };
       };
       expect(document.export.scope.kind).toBe("list");
       expect(document.result.id).toBe(document.export.scope.resultId);
       exportedIds.push(document.result.id);
-      expect(await readFile(join(listDir, `${stem}.md`), "utf8")).toContain(document.export.scope.title);
+      const markdown = await readFile(join(listDir, `${stem}.md`), "utf8");
+      expect(markdown).toContain("# Trust Inspector report — ");
+      expect(markdown).toContain(document.result.source);
+      expect(markdown).not.toContain(document.result.id);
+      // A CLI export belongs to no saved run, so it links none.
+      expect(markdown).toContain("**Saved run:** none");
       expect((await readFile(join(listDir, `${stem}.pdf`))).subarray(0, 5).toString()).toBe("%PDF-");
     }
     expect(exportedIds.sort()).toEqual([...expectedIds].sort());
@@ -82,7 +87,7 @@ describe("CLI exports", () => {
     expect(result.ts119615Coverage?.input.evaluationTime).toBe("2026-12-02T12:00:00Z");
     expect(result.aptitudeRuntime).toMatchObject({ status: "accepted" });
     expect(result.aptitudeRuntime?.checks.find((check) => check.id === "aptitude.runtime.artifact_binding")?.status).toBe("pass");
-    expect(await readFile(join(run.outDir, "report.md"), "utf8")).toContain("Standalone artifact assessment");
+    expect(await readFile(join(run.outDir, "report.md"), "utf8")).toContain("**Trust Inspector · Standalone list**");
     expect((await readdir(run.outDir)).filter((name) => name.endsWith(".pdf"))).toHaveLength(1);
   });
 
@@ -150,7 +155,7 @@ describe("CLI exports", () => {
     };
     expect(document.export.scope.kind).toBe("artifact");
     expect(document.result.source).toBe("test/fixtures/aptitude-pilot-pid.jwt");
-    expect(await readFile(join(listDir, `${stem}.md`), "utf8")).toContain(document.export.scope.title);
+    expect(await readFile(join(listDir, `${stem}.md`), "utf8")).toContain("test/fixtures/aptitude-pilot-pid.jwt");
     expect((await readFile(join(listDir, `${stem}.pdf`))).subarray(0, 5).toString()).toBe("%PDF-");
   });
 

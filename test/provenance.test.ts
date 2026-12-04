@@ -161,13 +161,14 @@ describe("report provenance", () => {
       standards,
       applicationProfiles: [...INSTALLED_APPLICATION_PROFILES],
     });
-    expect(result.markdown).toContain("## Provenance");
-    expect(result.markdown).toContain(`Build revision: ${"c".repeat(40)} (embedded in the build)`);
-    expect(result.markdown).toContain("Assessment time: 2026-11-30T12:00:00.000Z");
-    expect(result.markdown).toContain("61def65d304ca5357d745f273c3db2efae8b00de8d857abbaba78725bf690d4e");
+    // The human Markdown names the software and assessment time; the revision and hashes stay in the JSON.
+    expect(result.markdown).toContain("- **Software:** Trust Inspector 9.9.9-test");
+    expect(result.markdown).toContain("- **Assessed:** 30 Nov 2026, 12:00 UTC");
+    expect(result.markdown).not.toContain("c".repeat(40));
+    expect(result.markdown).not.toContain("61def65d304ca5357d745f273c3db2efae8b00de8d857abbaba78725bf690d4e");
   });
 
-  it("labels an unavailable revision honestly in Markdown", async () => {
+  it("keeps an unavailable revision in the JSON and never presents it as verified in Markdown", async () => {
     const content = await readFile("test/fixtures/lotl.json", "utf8");
     const result = await runAuditFromContent(
       content,
@@ -184,11 +185,9 @@ describe("report provenance", () => {
       "0.0.0-test",
     );
 
-    const provenance = result.markdown.slice(result.markdown.indexOf("## Provenance"), result.markdown.indexOf("## LoTL summary"));
-    expect(provenance).toContain("Build revision: not available (no embedded or configured build revision)");
-    expect(provenance).toContain("Available standard bundles: not recorded in this report");
-    expect(provenance).toContain("Available opt-in application profile: aptitude-pr135-1941b7f at source revision 1941b7f7bae424ca99fb7365ab771ef8eff367f7");
-    expect(provenance).not.toMatch(/verified/i);
+    expect(result.json.provenance?.tool).toMatchObject({ revision: null, revisionSource: "unavailable" });
+    expect(result.markdown).toContain("- **Software:** Trust Inspector 9.9.9-test");
+    expect(result.markdown).not.toMatch(/revision|verified build/i);
   });
 
   it("renders provenance in the browser UI without presenting an unknown revision as verified", () => {

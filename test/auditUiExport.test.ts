@@ -8,7 +8,8 @@ import {
   type TestNode,
 } from "./auditUiHarness.js";
 import { exportReport } from "./exportFixtures.js";
-import { buildExportModel, renderExportMarkdown } from "../src/report/exportModel.js";
+import { buildExportModel } from "../src/report/exportModel.js";
+import { renderExportMarkdown } from "../src/report/markdownReport.js";
 
 function groupFor(harness: AuditHarness, text: string): TestNode {
   const group = findAll(
@@ -51,6 +52,8 @@ describe("audit UI exports", () => {
     expect(harness.exportRequests).toHaveLength(1);
     expect(exportQuery(harness.exportRequests[0].url).get("scope")).toBe("full");
     expect(exportQuery(harness.exportRequests[0].url).get("format")).toBe("pdf");
+    // The audit was saved as a run, so the export names that run for the report's run link.
+    expect(exportQuery(harness.exportRequests[0].url).get("runId")).toBe(harness.runs.at(-1)!.id);
     expect(JSON.parse(harness.exportRequests[0].body)).toEqual(report);
     expect(harness.exportedBlobs[0].type).toContain("application/pdf");
     expect(harness.revokedUrls).toHaveLength(1);
@@ -199,12 +202,13 @@ describe("audit UI exports", () => {
       const card = findAll(harness.el("summary"), (node) => node.getAttribute("data-status") === status)[0];
       expect(findByClass(card, "metric-value")[0]?.textContent, status).toBe(String(count));
     }
-    const fixtureIds = ["fixture_readiness.source_reachable", "fcaf.aki_positive_match_possible", "negative_fixture.expired_rpac"];
+    // The readiness entries shown on screen are in the Markdown under readable labels, never their IDs.
     const markdown = renderExportMarkdown(full);
-    for (const id of fixtureIds) expect(markdown).toContain(`**${id}**`);
+    for (const label of ["| At least one list retrieved |", "| Matching authority key identifier |", "| Expired relying-party access certificate |"]) expect(markdown).toContain(label);
+    expect(markdown).not.toMatch(/fixture_readiness\.|fcaf\.|negative_fixture\./);
 
     const perList = buildExportModel({ report }, { kind: "list", resultId: report.results[0].id });
     expect(perList.fixtureGroups).toEqual([]);
-    expect(renderExportMarkdown(perList)).not.toContain("negative_fixture.expired_rpac");
+    expect(renderExportMarkdown(perList)).not.toContain("Expired relying-party access certificate");
   });
 });

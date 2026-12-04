@@ -12,7 +12,7 @@ import { assessCertificateChain } from "../eudi/certificateChain.js";
 import type { EudiTrustRole } from "../eudi/roles.js";
 import { isUrl } from "../input.js";
 import { parseLotl } from "../lotl.js";
-import { renderMarkdownReport } from "../report/markdownReport.js";
+import { renderExportMarkdown, renderMarkdownReport } from "../report/markdownReport.js";
 import {
   buildExportModel,
   EXPORT_MODEL_VERSION,
@@ -20,9 +20,9 @@ import {
   exportContentType,
   exportFileName,
   MAX_EXPORT_REQUEST_BYTES,
-  renderExportMarkdown,
   toJsonExportDocument,
 } from "../report/exportModel.js";
+import type { RunLink } from "../report/humanReport.js";
 import type { ExportCounts, ExportFormat, ExportScopeKind, ExportSnapshot } from "../report/exportModel.js";
 import { renderExportPdf } from "../report/pdfReport.js";
 import { createAuditProvenance, deployedIdentity, loadAppliedStandardsProvenance } from "../provenance.js";
@@ -128,6 +128,7 @@ interface ExportQuery {
   format: ExportFormat;
   scope: ExportScopeKind;
   resultId?: string;
+  runId?: string;
 }
 
 export async function registerRoutes(
@@ -385,6 +386,7 @@ export async function registerRoutes(
         const snapshot = exportSnapshot(request.body);
         const model = buildExportModel(snapshot, { kind: request.query.scope, resultId: request.query.resultId });
         const format = request.query.format;
+        const run = request.query.runId ? await associatedRun(request.query.runId, snapshot, request.headers, options) : undefined;
         reply.header("content-disposition", `attachment; filename="${exportFileName(model, format)}"`);
         reply.header("cache-control", "no-store");
         reply.header("x-export-model-version", String(EXPORT_MODEL_VERSION));
@@ -393,9 +395,9 @@ export async function registerRoutes(
           return reply.send(JSON.stringify(toJsonExportDocument(model, snapshot), null, 2));
         }
         if (format === "markdown") {
-          return reply.send(renderExportMarkdown(model));
+          return reply.send(renderExportMarkdown(model, { run }));
         }
-        return reply.send(await renderExportPdf(model));
+        return reply.send(await renderExportPdf(model, { run }));
       } catch (error) {
         if (error instanceof ExportError) {
           return reply.status(error.statusCode).send({
@@ -427,13 +429,13 @@ export async function registerRoutes(
     const { content, ...runRequest } = request.body;
     const run = await saveRun(runRequest, content, options, request.server);
     reply.status(201).header("location", `/runs/${run.id}`);
-    return { run };
+    return { run: presentRun(run, request.headers, options) };
   });
 
   app.get<{ Params: { id: string } }>("/api/v1/runs/:id", { schema: runIdSchema }, async (request) => {
     const run = await options.runStore.get(request.params.id);
     if (!run) throw runNotFound(request.server);
-    return { run };
+    return { run: presentRun(run, request.headers, options) };
   });
 
   app.get<{ Params: { id: string } }>("/api/v1/runs/:id/history", { schema: runIdSchema }, async (request) => {
@@ -456,7 +458,7 @@ export async function registerRoutes(
     if (!input) throw runNotFound(request.server);
     const run = await saveRun(input.request, input.content, options, request.server);
     reply.status(201).header("location", `/runs/${run.id}`);
-    return { run };
+    return { run: presentRun(run, request.headers, options) };
   });
 }
 
@@ -578,4 +580,46 @@ function exportSnapshot(body: unknown): ExportSnapshot {
     "invalid_snapshot",
     "The export body is neither a saved LoTL AuditReport nor a TrustedListAuditResult.",
   );
+}
+
+type RequestHeaders = Parameters<typeof requestBaseUrl>[0];
+
+function runUrl(id: string, headers: RequestHeaders, routeOptions: RouteOptions): string {
+  return `${requestBaseUrl(headers, routeOptions.config).replace(/\/+$/, "")}/runs/${encodeURIComponent(id)}`;
+}
+
+/**
+ * A saved LoTL run as the API returns it: the stored machine response, with
+ * its Markdown presented by the current human renderer from the saved
+ * assessment and linked to the run. Nothing is fetched or re-audited, and
+ * the stored run, including an older run's cached Markdown, is unchanged.
+ */
+function presentRun(run: StoredRun, headers: RequestHeaders, routeOptions: RouteOptions): StoredRun {
+  if (!("report" in run.response)) return run;
+  const link: RunLink = { id: run.id, url: runUrl(run.id, headers, routeOptions) };
+  return { ...run, response: { report: run.response.report, markdown: renderMarkdownReport(run.response.report, { run: link }) } };
+}
+
+/**
+ * The saved run an export belongs to: only a stored run holding the same
+ * assessment as the exported snapshot (same assessment time and input) is
+ * linked, so a stale run ID from the browser never labels another snapshot.
+ */
+async function associatedRun(runId: string, snapshot: ExportSnapshot, headers: RequestHeaders, routeOptions: RouteOptions): Promise<RunLink | undefined> {
+  const run = await routeOptions.runStore.get(runId);
+  if (!run) return undefined;
+  const saved = run.response;
+  const same =
+    "report" in saved
+      ? snapshot.report !== undefined &&
+        saved.report.generatedAt === snapshot.report.generatedAt &&
+        saved.report.input.source === snapshot.report.input.source &&
+        saved.report.input.sha256 === snapshot.report.input.sha256 &&
+        saved.report.provenance?.assessmentTime === snapshot.report.provenance?.assessmentTime
+      : snapshot.result !== undefined &&
+        saved.result.id === snapshot.result.id &&
+        saved.result.source === snapshot.result.source &&
+        saved.result.fetch.sha256 === snapshot.result.fetch.sha256 &&
+        saved.result.provenance?.assessmentTime === snapshot.result.provenance?.assessmentTime;
+  return same ? { id: run.id, url: runUrl(run.id, headers, routeOptions) } : undefined;
 }

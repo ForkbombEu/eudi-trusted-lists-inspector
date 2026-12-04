@@ -791,7 +791,8 @@ describe("ETSI TS 119 602 Annex D-I profile validation", () => {
         severity: "error",
         message: expect.stringContaining("RFC 5280 section 4.2.1.9"),
       }));
-      expect(result.markdown).toContain("**ts119602.profile.wallet_providers.service**");
+      expect(result.markdown).toContain("#### Failed · Wallet providers profile (Annex E): service and history rules");
+      expect(result.markdown).not.toContain("ts119602.profile.wallet_providers.service");
       expect(result.markdown).toContain("RFC 5280 section 4.2.1.9");
       expect(result.markdown).toContain("Test digitalSignature keyCertSign CA false");
     } finally {

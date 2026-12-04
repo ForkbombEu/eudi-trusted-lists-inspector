@@ -33,7 +33,7 @@ describe("XML LoTL audit inputs", () => {
       id: "ts119612.structure.tsl_tag",
       status: "pass",
     }));
-    expect(result.markdown).toContain("## LoTL assessment");
+    expect(result.markdown).toContain("## Index/root · ");
     expect(result.json.results).toHaveLength(1);
     expect(result.json.results[0]).toMatchObject({
       location: "https://example.test/member-state.xml",
@@ -61,7 +61,8 @@ describe("XML LoTL audit inputs", () => {
       severity: "critical",
       evidence: expect.objectContaining({ outcome, observed, expected: "http://uri.etsi.org/19612/TSLTag" }),
     }));
-    expect(result.markdown).toContain("**ts119612.structure.tsl_tag** (fail; critical)");
+    const finding = result.markdown.slice(result.markdown.indexOf("#### Failed · TSL tag value"));
+    expect(finding).toMatch(/^#### Failed · TSL tag value\n(?:.*\n)*?- \*\*Result:\*\* Failed \(recorded severity critical\)/);
     expect(result.json.summary).toMatchObject({ totalPointers: 1, fetched: 0 });
     expect(result.json.results).toHaveLength(1);
   });

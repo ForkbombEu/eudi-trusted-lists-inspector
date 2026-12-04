@@ -780,11 +780,12 @@ describe("audit integration", () => {
       processResult: { status: "PROCESS_PASSED" },
     }));
     const markdown = renderMarkdownReport(report.json);
-    expect(markdown).toContain("APTITUDE scoped trust context (independent axes)");
-    expect(markdown).toContain("signatureIntegrity: pass");
-    expect(markdown).toContain("runtimeAcceptance: fail");
-    expect(markdown).toContain("OJA authenticated: no");
-    expect(markdown).toContain("Pilot/institutional authority: not_established");
+    const block = markdown.slice(markdown.indexOf("#### APTITUDE scoped trust context (reported separately)"));
+    expect(block).toContain("Independent trust axes");
+    expect(block).toMatch(/- \*\*Signature integrity:\*\* pass\b/);
+    expect(block).toMatch(/- \*\*Runtime acceptance:\*\* fail\b/);
+    expect(block).toContain("- **Bootstrap assumption:** OJA authenticated false; conclusion pilot bootstrap only;");
+    expect(block).toMatch(/- \*\*Pilot authority:\*\* .* never institutional EU authority/);
   });
 });
 
