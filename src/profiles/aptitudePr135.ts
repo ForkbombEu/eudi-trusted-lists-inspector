@@ -34,7 +34,7 @@ export const APTITUDE_PR135_STANDARDS: readonly AptitudeStandardReference[] = Ob
     edition: "V0.0.3 (2026-06)",
     status: "draft",
     mapping:
-      "PR-selected work-in-progress clause reference. Only rules expressly stated in the pinned pilot text are implemented; independent clause-level 605 coverage is unverified because a verified draft copy was not available.",
+      "PR-selected work-in-progress source. Mapping as stated by the pinned pilot text (docs/topics/trust-anchor-validation.md at 1941b7f): adopted — Clause 4.1 status and 4.1.2 LoTE sub-status values, 4.1.1 profile constraints with Annex C values for PID and Wallet lists (the pilot sets the other five types), 4.2 retrieval and authentication (PRO-4.2.4-01, -02, -07, -08) and 4.5 status applicability; modified — the 4.4.4 certificate-based entity/service search is replaced by a pilot search, Clause 4.6 is applied only through PRO-4.6.4-08 (SdiMatching) and PRO-4.6.4-13/-14 (critical extensions), and the Annex C.1.2/C.2.2 media type application/jose becomes application/jwt; omitted — pivots (PRO-4.2.4-03), the Clause 4.3 list-of-lists process, past validation (INP-4.6.2-01 POE-Set and Cert-VD) and the LOLOTE_* sub-statuses. Only these expressly stated rules are implemented; the mapping is the pilot's own and is not independently checked against the draft, which ETSI does not publish openly.",
   },
   {
     standard: "ETSI TS 119 612",
@@ -61,7 +61,7 @@ export const APTITUDE_PR135_DECLARED_DEVIATIONS: readonly string[] = Object.free
 
 export const APTITUDE_PR135_LIMITATIONS: readonly string[] = Object.freeze([
   "No partner OJA publication, live Aptitude endpoint or deployed implementation was supplied; this result is source/profile evidence only.",
-  "TS 119 605 V0.0.3 (2026-06) could not be read as a verified draft copy; clause-level 605 coverage is therefore unverified.",
+  "TS 119 605 V0.0.3 (2026-06) is not openly published by ETSI (absent from docbox ESI/Open/Latest_Drafts on 2026-12-04); the 605 clause mapping is the pinned pilot text's own and is not independently verified.",
   "Entity-to-certificate identity matching and trust-anchor selection for a caller-supplied Sign-Seal-Chain are not evaluated by this profile block.",
   "Runtime freshness caching, sequence persistence and rollback state are not implemented here; they remain separate runtime evaluation work.",
   "An accepted pilot result establishes signature integrity and conformity to the pinned pilot checks only; it does not establish a valid certificate path, qualification or institutional EU authority.",

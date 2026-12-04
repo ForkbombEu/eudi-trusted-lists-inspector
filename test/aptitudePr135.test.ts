@@ -186,6 +186,16 @@ describe("APTITUDE PR #135 pilot profile", () => {
     }
   });
 
+  it("uses the corrected WRPRC StatusDeterminationApproach, not the TS 119 602 typo", () => {
+    const certificate = createTestCertificate();
+    const loTE = createPilotLoTE(aptitudeLoteTypeProfileById("wrprc"), certificate);
+    const information = loTE.ListAndSchemeInformation as Record<string, unknown>;
+    expect(information.StatusDeterminationApproach).toBe("http://uri.etsi.org/19602/WRPRCProvidersList/StatusDetn/EU");
+    information.StatusDeterminationApproach = "http://uri.etsi.org/19602/WRPRCrovidersList/StatusDetn/EU";
+    const result = pilotResult("wrprc", certificate, { loTE });
+    expect(statusOf(result, "aptitude.pr135.lote.status_determination_approach")).toBe("fail");
+  });
+
   it("rejects missing, malformed and mismatched thumbprints with distinct outcomes", () => {
     const certificate = createTestCertificate();
     const other = createTestCertificate();
