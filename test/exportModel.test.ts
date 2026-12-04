@@ -201,10 +201,88 @@ describe("shared export view model", () => {
     expect(name).not.toMatch(/[^a-z0-9._-]/);
     expect(exportFileName(child, "json")).toBe(name.replace(/\.md$/, ".json"));
 
-    report.results[0].declared.schemeOperatorName = "Bundesnetzagentur fuer Elektrizitaet, Gas, Telekommunikation, Post und Eisenbahnen";
+    report.results[0].extracted = { ...report.results[0].extracted, schemeName: ["Bundesnetzagentur fuer Elektrizitaet, Gas, Telekommunikation, Post und Eisenbahnen"] };
     const long = buildExportModel({ report }, { kind: "list", resultId: report.results[0].id });
     expect(long.fileStem.length).toBeLessThanOrEqual(110);
     expect(long.fileStem).toMatch(/^we-build-tl-audit_list-child_bundesnetzagentur-[a-z0-9-]+_2026-12-02t12-00-00z$/);
+  });
+
+  it("names a selected child by its own observed scheme name, never its parent's", async () => {
+    const report = await exportReport({ includeFailedFetch: true });
+    report.lotl.schemeName = "EU:WP4 List of Trusted Lists";
+    const [eaa, qeaa] = report.results;
+    eaa.declared = { ...eaa.declared, schemeOperatorName: undefined, schemeTerritory: undefined };
+    eaa.extracted = { ...eaa.extracted, schemeName: ["SE:EN_NXD Foundation - EAA Providers", "SE:EN_NXD Foundation - EAA Providers"], schemeOperatorName: ["NXD Foundation"], schemeTerritory: "SE" };
+
+    const child = buildExportModel({ report }, { kind: "list", resultId: eaa.id });
+    expect(child.scope.identity).toMatchObject({ name: "SE:EN_NXD Foundation - EAA Providers", basis: "observed_scheme_name" });
+    expect(child.scope.identity.basisLabel).toContain("not an authenticated identity");
+    expect(child.scope.title).toBe("List assessment (pointed list) — SE:EN_NXD Foundation - EAA Providers");
+    expect(child.fileStem).toMatch(/^we-build-tl-audit_list-child_se-en-nxd-foundation-eaa-providers-artifact-001-alpha_/);
+    expect(child.artifacts[0].identity).toEqual(child.scope.identity);
+    // The observed name is not promoted into the declared pointer identity, and the selection is unchanged.
+    expect(child.artifacts[0].declared.schemeOperatorName).toBeUndefined();
+    expect(child.scope.resultId).toBe(eaa.id);
+    expect(child.parentContext?.lotl.schemeName).toBe("EU:WP4 List of Trusted Lists");
+    const markdown = renderExportMarkdown(child);
+    expect(markdown).toContain("# WE BUILD Trusted List Audit — List assessment (pointed list) — SE:EN_NXD Foundation - EAA Providers");
+    expect(markdown).toContain("- Run input (parent LoTL): https://example.test/lotl.json");
+
+    // Two lists of one operator without an observed scheme name stay distinguishable by their sources.
+    for (const result of [eaa, qeaa]) {
+      result.extracted = { ...result.extracted, schemeName: undefined, schemeOperatorName: ["NXD Foundation"] };
+    }
+    const eaaByOperator = buildExportModel({ report }, { kind: "list", resultId: eaa.id }).scope.identity;
+    const qeaaByOperator = buildExportModel({ report }, { kind: "list", resultId: qeaa.id }).scope.identity;
+    expect(eaaByOperator).toMatchObject({ name: `NXD Foundation (${eaa.source})`, basis: "observed_scheme_operator" });
+    expect(qeaaByOperator.name).toBe(`NXD Foundation (${qeaa.source})`);
+    expect(eaaByOperator.name).not.toBe(qeaaByOperator.name);
+
+    // A territory alone never names a list, and neither does the parent.
+    eaa.extracted = { ...eaa.extracted, schemeName: ["SE"], schemeOperatorName: [] };
+    eaa.declared = { ...eaa.declared, schemeTerritory: "SE" };
+    const territoryOnly = buildExportModel({ report }, { kind: "list", resultId: eaa.id });
+    expect(territoryOnly.scope.identity).toMatchObject({ name: eaa.source, basis: "source" });
+    expect(territoryOnly.scope.title).not.toContain("EU:WP4 List of Trusted Lists");
+  });
+
+  it("keeps the correct identity for root, full, standalone, failed-fetch and older snapshots", async () => {
+    const report = await exportReport({ includeFailedFetch: true });
+    report.lotl.schemeName = "EU:WP4 List of Trusted Lists";
+
+    const full = buildExportModel({ report }, { kind: "full" });
+    expect(full.scope.identity).toMatchObject({ name: "EU:WP4 List of Trusted Lists", basis: "observed_lotl_scheme_name" });
+    expect(full.fileStem).toMatch(/^we-build-tl-audit_full-analysis_eu-wp4-list-of-trusted-lists_/);
+    expect(full.artifacts.map((artifact) => artifact.identity.name)).not.toContain(undefined);
+
+    const root = report.lotlAssessment!;
+    root.extracted = { ...root.extracted, schemeName: undefined };
+    const index = buildExportModel({ report }, { kind: "list", resultId: root.id });
+    expect(index.scope.identity).toMatchObject({ name: "EU:WP4 List of Trusted Lists", basis: "observed_lotl_scheme_name" });
+    expect(index.scope.title).toBe("List assessment (index/root) — EU:WP4 List of Trusted Lists");
+
+    const failed = report.results.at(-1)!;
+    expect(failed.fetch.ok).toBe(false);
+    failed.extracted = undefined;
+    const failedModel = buildExportModel({ report }, { kind: "list", resultId: failed.id });
+    expect(failedModel.scope.identity).toMatchObject({ name: `Failed fetch list (${failed.source})`, basis: "declared_scheme_operator" });
+
+    const standalone = structuredClone(report.results[1]);
+    standalone.extracted = { ...standalone.extracted, schemeName: ["AT: Trusted List"] };
+    const artifact = buildExportModel({ result: standalone }, { kind: "artifact" });
+    expect(artifact.scope.identity).toMatchObject({ name: "AT: Trusted List", basis: "observed_scheme_name" });
+    expect(artifact.scope.title).toBe("Standalone artifact assessment — AT: Trusted List");
+
+    // An older saved snapshot: no provenance, no extracted metadata, no declared operator.
+    const older = structuredClone(report);
+    delete (older as Partial<typeof older>).provenance;
+    const oldChild = older.results[0];
+    oldChild.extracted = undefined;
+    oldChild.declared = { pointerCertificateFingerprintsSha256: [] };
+    const oldModel = buildExportModel({ report: older }, { kind: "list", resultId: oldChild.id });
+    expect(oldModel.scope.identity).toMatchObject({ name: oldChild.source, basis: "source" });
+    expect(oldModel.assessmentTime).toBe(older.generatedAt);
+    expect(oldModel.scope.title).not.toContain("EU:WP4 List of Trusted Lists");
   });
 
   it("rejects missing or mismatched scopes explicitly", async () => {

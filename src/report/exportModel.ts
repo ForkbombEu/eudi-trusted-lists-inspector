@@ -121,10 +121,31 @@ export interface ExportVerdicts {
 
 export type ExportArtifactRole = "index" | "child" | "standalone";
 
+/**
+ * Where a list's display name comes from. Observed names are read from the
+ * saved artifact itself; they are not declared by a parent pointer and are
+ * not authenticated identities.
+ */
+export type ExportIdentityBasis =
+  | "observed_scheme_name"
+  | "observed_lotl_scheme_name"
+  | "observed_scheme_operator"
+  | "declared_scheme_operator"
+  | "source";
+
+export interface ExportIdentity {
+  name: string;
+  basis: ExportIdentityBasis;
+  /** Human statement of the basis, for example "scheme name observed in the list (not authenticated)". */
+  basisLabel: string;
+}
+
 export interface ExportArtifact {
   id: string;
   index: number;
   role: ExportArtifactRole;
+  /** The artifact's own display identity; never its parent's name. */
+  identity: ExportIdentity;
   source: string;
   location: string;
   declared: TrustedListAuditResult["declared"];
@@ -203,6 +224,8 @@ export interface ExportModel {
     kind: ExportScopeKind;
     title: string;
     statement: string;
+    /** The assessed list (list and artifact scopes) or the root LoTL (full scope). */
+    identity: ExportIdentity;
     resultIds: string[];
     resultId?: string;
     role?: ExportArtifactRole;
@@ -283,6 +306,7 @@ export function buildExportModel(snapshot: ExportSnapshot, scope: ExportScope): 
   let parentContext: ExportParentContext | undefined;
   let scopeTitle = "";
   let scopeStatement = "";
+  let scopeIdentity: ExportIdentity = sourceIdentity(report?.input.source ?? standalone?.source ?? "not recorded");
   let input: ExportModel["input"] = { source: report?.input.source ?? standalone?.source ?? "not recorded" };
 
   if (scope.kind === "full" && report) {
@@ -291,7 +315,8 @@ export function buildExportModel(snapshot: ExportSnapshot, scope: ExportScope): 
       ...report.results.map((result) => ({ result, role: "child" as const })),
     ];
     input = { source: report.input.source, kind: report.input.kind, sha256: report.input.sha256 };
-    scopeTitle = `Full trusted-list analysis${report.lotl.schemeName ? ` — ${report.lotl.schemeName}` : ""}`;
+    scopeIdentity = reportIdentity(report);
+    scopeTitle = `Full trusted-list analysis — ${scopeIdentity.name}`;
     scopeStatement =
       "Full analysis of the saved inspection snapshot. It includes the index assessment, every pointed list including failed fetches, and all recorded findings. No sibling is omitted from this scope.";
   } else if (scope.kind === "list" && report) {
@@ -325,22 +350,23 @@ export function buildExportModel(snapshot: ExportSnapshot, scope: ExportScope): 
       trustScope:
         "Only this list's own declared type, territory and signer context is assessed. The parent LoTL and index are context, and their trust is not inherited by, or transferred to, this list.",
     };
-    scopeTitle = `List assessment (${role === "index" ? "index/root" : "pointed list"}) — ${identityOf(found, report)}`;
+    scopeIdentity = identityOf(found, role, report);
+    scopeTitle = `List assessment (${role === "index" ? "index/root" : "pointed list"}) — ${scopeIdentity.name}`;
     scopeStatement =
       "Per-list export of the saved inspection snapshot. It includes only this list's assessment, its own declared type/territory/signer context and the necessary parent/declaration context. Sibling lists are excluded and no other card's trust is inherited.";
   } else if (scope.kind === "artifact" && standalone) {
     role = "standalone";
     selected = [{ result: standalone, role }];
     input = { source: standalone.source, kind: "artifact", sha256: standalone.fetch.sha256 };
-    scopeTitle = `Standalone artifact assessment — ${identityOf(standalone, undefined)}`;
+    scopeIdentity = identityOf(standalone, role, undefined);
+    scopeTitle = `Standalone artifact assessment — ${scopeIdentity.name}`;
     scopeStatement =
       "Standalone artifact export of the saved inspection snapshot. It includes only this artifact's assessment. No parent LoTL, sibling list or inherited trust is present.";
   }
 
-  const artifacts = selected.map(({ result, role: artifactRole }, index) => {
-    const artifact = buildArtifact(result, artifactRole, index + 1, evidenceAppendix, standards);
-    return artifact;
-  });
+  const artifacts = selected.map(({ result, role: artifactRole }, index) =>
+    buildArtifact(result, artifactRole, index + 1, identityOf(result, artifactRole, report), evidenceAppendix, standards),
+  );
   const fixtureGroups: ExportFixtureGroup[] = scope.kind === "full" && report
     ? createReportFixtureGroups()(report).map((group) => ({
       kind: group.kind,
@@ -386,7 +412,15 @@ export function buildExportModel(snapshot: ExportSnapshot, scope: ExportScope): 
   return {
     exportVersion: EXPORT_MODEL_VERSION,
     sourceKind: report ? "report" : "result",
-    scope: { kind: scope.kind, title: scopeTitle, statement: scopeStatement, resultIds: selected.map(({ result }) => result.id), resultId, role },
+    scope: {
+      kind: scope.kind,
+      title: scopeTitle,
+      statement: scopeStatement,
+      identity: scopeIdentity,
+      resultIds: selected.map(({ result }) => result.id),
+      resultId,
+      role,
+    },
     assessmentTime,
     tool,
     standards,
@@ -404,7 +438,7 @@ export function buildExportModel(snapshot: ExportSnapshot, scope: ExportScope): 
       "Raw fetched artifact bodies are not stored in the saved inspection snapshot and are therefore not reproduced in any export format. The snapshot records the source URL, byte count and SHA-256; CLI runs may save raw files separately under the audit output directory.",
       "Embedded X.509 certificate material is represented by parsed subject, issuer and SHA-256 summaries. Raw DER/base64 certificate values are not reproduced in Markdown or PDF.",
     ],
-    fileStem: fileStemFor(scope.kind, role, scope.kind === "full" ? undefined : selected[0]?.result, report, assessmentTime),
+    fileStem: fileStemFor(scope.kind, role, scope.kind === "full" ? undefined : selected[0]?.result, scopeIdentity, assessmentTime),
   };
 }
 
@@ -412,6 +446,7 @@ function buildArtifact(
   result: TrustedListAuditResult,
   role: ExportArtifactRole,
   index: number,
+  artifactIdentity: ExportIdentity,
   evidenceAppendix: ExportEvidenceEntry[],
   standards: AppliedStandardProvenance[],
 ): ExportArtifact {
@@ -450,6 +485,7 @@ function buildArtifact(
     id: result.id,
     index: result.index,
     role,
+    identity: artifactIdentity,
     source: result.source,
     location: result.location,
     declared: result.declared,
@@ -607,30 +643,69 @@ function describeFetch(result: Pick<TrustedListAuditResult, "fetch">): string {
   return `ok (${result.fetch.status ?? "unknown status"})`;
 }
 
-function identityOf(result: TrustedListAuditResult, report: AuditReport | undefined): string {
-  return (
-    result.declared.schemeOperatorName ??
-    result.declared.schemeTerritory ??
-    report?.lotl.schemeName ??
-    report?.lotl.schemeOperatorName ??
-    result.source
-  );
+const OBSERVED_LABELS: Record<ExportIdentityBasis, string> = {
+  observed_scheme_name: "scheme name observed in the assessed list (not an authenticated identity)",
+  observed_lotl_scheme_name: "scheme name observed in the assessed LoTL (not an authenticated identity)",
+  observed_scheme_operator: "scheme operator observed in the assessed list, with its source (no usable scheme name was observed)",
+  declared_scheme_operator: "scheme operator declared by the parent pointer, with the list source (the list's own name was not observed)",
+  source: "source location (no usable scheme name or operator was recorded)",
+};
+
+function identity(name: string, basis: ExportIdentityBasis): ExportIdentity {
+  return { name, basis, basisLabel: OBSERVED_LABELS[basis] };
+}
+
+function sourceIdentity(source: string): ExportIdentity {
+  return identity(source, "source");
+}
+
+/**
+ * A list's own display name. A child or standalone list is named by its own
+ * observed scheme name, then by an operator together with its source, so two
+ * lists of one operator (an EAA and a QEAA list) never share a name. A
+ * territory alone, and the parent LoTL's name, never name a child list. Older
+ * saved snapshots without extracted metadata fall back the same way.
+ */
+function identityOf(result: TrustedListAuditResult, role: ExportArtifactRole, report: AuditReport | undefined): ExportIdentity {
+  const observedName = firstUsableName(result.extracted?.schemeName);
+  if (observedName) return identity(observedName, "observed_scheme_name");
+  if (role === "index") {
+    const lotlName = firstUsableName([report?.lotl.schemeName]);
+    if (lotlName) return identity(lotlName, "observed_lotl_scheme_name");
+  }
+  const observedOperator = firstUsableName(result.extracted?.schemeOperatorName);
+  if (observedOperator) return identity(`${observedOperator} (${result.source})`, "observed_scheme_operator");
+  const declaredOperator = firstUsableName([result.declared.schemeOperatorName]);
+  if (declaredOperator) return identity(`${declaredOperator} (${result.source})`, "declared_scheme_operator");
+  return sourceIdentity(result.source);
+}
+
+function reportIdentity(report: AuditReport): ExportIdentity {
+  const observed = firstUsableName([report.lotl.schemeName, ...(report.lotlAssessment?.extracted?.schemeName ?? [])]);
+  if (observed) return identity(observed, "observed_lotl_scheme_name");
+  const operator = firstUsableName([report.lotl.schemeOperatorName]);
+  if (operator) return identity(`${operator} (${report.input.source})`, "observed_scheme_operator");
+  return sourceIdentity(report.input.source);
+}
+
+/** The first value that can name a list: not blank, and not a bare two-letter territory code. */
+function firstUsableName(values: Array<string | undefined> | undefined): string | undefined {
+  for (const value of values ?? []) {
+    const text = String(value ?? "").replace(/\s+/g, " ").trim();
+    if (text.length > 0 && !/^[A-Za-z]{2}$/.test(text)) return text;
+  }
+  return undefined;
 }
 
 function fileStemFor(
   kind: ExportScopeKind,
   role: ExportArtifactRole | undefined,
   result: TrustedListAuditResult | undefined,
-  report: AuditReport | undefined,
+  scopeIdentity: ExportIdentity,
   assessmentTime: string,
 ): string {
   const scopePart = kind === "full" ? "full-analysis" : kind === "artifact" ? "artifact" : `list-${role ?? "list"}`;
-  const identity = result ? identityOf(result, report) : (report?.lotl.schemeName ?? report?.lotl.schemeOperatorName ?? report?.input.source ?? "inspection");
-  let identitySlug = slug(identity);
-  if (!identitySlug) {
-    const fallback = result?.id ?? report?.input.sha256 ?? report?.input.source ?? "inspection";
-    identitySlug = slug(fallback) || "inspection";
-  }
+  let identitySlug = slug(scopeIdentity.name) || (result ? slug(result.id) : "") || "inspection";
   if (result && identitySlug === "inspection") identitySlug = slug(result.id) || "inspection";
   const resultPart = result ? `-${slug(result.id).slice(0, 24)}` : "";
   const timeSlug = assessmentTime === "not recorded" ? "time-not-recorded" : slug(assessmentTime.replace(/\.\d+Z$/, "Z")) || "time-not-recorded";
@@ -713,12 +788,13 @@ export function renderExportMarkdown(model: ExportModel): string {
   lines.push(`_${model.scope.statement}_`);
   lines.push("");
   lines.push(`- Export scope: ${scopeLabel(model.scope.kind)}`);
+  lines.push(`- ${model.scope.kind === "full" ? "Assessed LoTL" : "Assessed list"}: ${mdSafe(model.scope.identity.name)} (${model.scope.identity.basisLabel})`);
   lines.push(`- Result IDs in scope: ${model.scope.resultIds.join(", ") || "none"}`);
   lines.push(`- Assessment time: ${model.assessmentTime}`);
   lines.push(`- Tool: ${model.tool.name} ${model.tool.version}`);
   lines.push(`- Build revision: ${buildRevision(model.tool)}`);
-  lines.push(`- Input: ${model.input.source}${model.input.kind ? ` (${model.input.kind})` : ""}`);
-  lines.push(`- Input SHA-256: ${model.input.sha256 ?? "not recorded"}`);
+  lines.push(`- ${model.scope.kind === "list" ? "Run input (parent LoTL)" : "Input"}: ${model.input.source}${model.input.kind ? ` (${model.input.kind})` : ""}`);
+  lines.push(`- ${model.scope.kind === "list" ? "Run input SHA-256 (parent LoTL)" : "Input SHA-256"}: ${model.input.sha256 ?? "not recorded"}`);
   lines.push(`- Export model: v${model.exportVersion}`);
   lines.push("");
   lines.push("No source is fetched, re-audited or authenticated during this export. The export is built only from the saved inspection snapshot.");
@@ -773,6 +849,7 @@ function renderArtifact(lines: string[], artifact: ExportArtifact): void {
   lines.push(`### ${artifact.index}. ${mdSafe(artifact.source)}`);
   lines.push("");
   lines.push(`- Artifact ID: ${artifact.id}`);
+  lines.push(`- Name: ${mdSafe(artifact.identity.name)} (${artifact.identity.basisLabel})`);
   lines.push(`- Scope role: ${artifact.role}`);
   lines.push(`- Declared LoTE type: ${artifact.declared.loteType ?? "not available"}`);
   lines.push(`- Declared MIME type: ${artifact.declared.mimeType ?? "not available"}`);
