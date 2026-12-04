@@ -66,6 +66,8 @@ export interface ExportCounts {
 export interface ExportCheck {
   check: CheckResult;
   explanation: FindingExplanation;
+  /** Whether the explanation text applies: unresolved, not-applicable and unknown statuses only, as on screen. */
+  explained: boolean;
   /** Evidence appendix entry for bulky evidence that is not rendered in Markdown/PDF. */
   evidenceRef?: string;
 }
@@ -518,7 +520,7 @@ function buildChecksFrom(
         });
       }
     }
-    return { check, explanation, ...(evidenceRef ? { evidenceRef } : {}) };
+    return { check, explanation, explained: findingPresentation.explains(check), ...(evidenceRef ? { evidenceRef } : {}) };
   });
 }
 
@@ -825,15 +827,17 @@ function renderChecks(lines: string[], checks: ExportCheck[]): void {
     lines.push("- No checks were recorded in this scope.");
     return;
   }
-  for (const { check, explanation, evidenceRef } of checks) {
+  for (const { check, explanation, explained, evidenceRef } of checks) {
     const severity = check.severity ? `; ${check.severity}` : "";
     lines.push(`- **${check.id}** (${check.status}${severity}): ${mdSafe(check.message)}`);
-    lines.push(`  - Tests: ${mdSafe(explanation.whatItTests)}`);
-    lines.push(`  - Why: ${mdSafe(explanation.why)}`);
-    lines.push(`  - Action or evidence needed: ${mdSafe(explanation.action)}`);
-    lines.push(`  - Source: ${mdSafe(explanation.source)}`);
-    lines.push(`  - Implementation: ${implementationLabel(explanation)}`);
-    if (explanation.implementationNote) lines.push(`  - Note: ${explanation.implementationNote}`);
+    if (explained) {
+      lines.push(`  - Tests: ${mdSafe(explanation.whatItTests)}`);
+      lines.push(`  - Why: ${mdSafe(explanation.why)}`);
+      lines.push(`  - Action or evidence needed: ${mdSafe(explanation.action)}`);
+      lines.push(`  - Source: ${mdSafe(explanation.source)}`);
+      lines.push(`  - Implementation: ${implementationLabel(explanation)}`);
+      if (explanation.implementationNote) lines.push(`  - Note: ${explanation.implementationNote}`);
+    }
     for (const axis of explanation.axes) {
       lines.push(`  - Result axis ${axis.axis}: ${mdSafe(axis.label)}${axis.detail ? ` — ${mdSafe(axis.detail)}` : ""}`);
     }

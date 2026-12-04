@@ -369,7 +369,7 @@ function appendFindingSections(lines: string[], checks: readonly FindingLike[]):
       }
       const severity = check.severity ? `; ${check.severity}` : "";
       lines.push(`- **${check.id}** (${check.status}${severity}): ${check.message}${evidence}`);
-      if (!["pass", "fail", "warn"].includes(check.status)) {
+      if (findingPresentation.explains(check)) {
         lines.push(`  - Tests: ${explanation.whatItTests}`);
         lines.push(`  - Why: ${explanation.why}`);
         lines.push(`  - Action or evidence needed: ${explanation.action}`);

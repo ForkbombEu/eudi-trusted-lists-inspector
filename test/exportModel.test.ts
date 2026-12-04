@@ -115,6 +115,29 @@ describe("shared export view model", () => {
     expect(markdown).toContain("https://example.test/lists/very-long-path-segment-");
   });
 
+  it("explains only unresolved and not-applicable rows, never a pass or a failure", async () => {
+    const report = await exportReport();
+    const history = (status: "pass" | "fail" | "not_checked", service: number) => ({
+      id: `ts119612.service.${service}.1.history.structure`,
+      category: "services" as const,
+      status,
+      severity: status === "fail" ? ("error" as const) : ("info" as const),
+      message: `ServiceHistory check recorded as ${status}.`,
+    });
+    report.results[0].ts119612.checks.push(history("pass", 7), history("fail", 8), history("not_checked", 9));
+    const model = buildExportModel({ report }, { kind: "list", resultId: report.results[0].id });
+    const markdown = renderExportMarkdown(model);
+    const block = (service: number) => {
+      const start = markdown.indexOf(`**ts119612.service.${service}.1.history.structure**`);
+      const next = markdown.indexOf("\n- **", start + 1);
+      return markdown.slice(start, next === -1 ? undefined : next);
+    };
+
+    expect(block(7)).not.toContain("Why:");
+    expect(block(8)).not.toContain("Why:");
+    expect(block(9)).toContain("Why: No ServiceHistory");
+  });
+
   it("keeps the APTITUDE pilot result as a separate axis with the bootstrap assumption", async () => {
     const report = await exportReport();
     const model = buildExportModel({ report }, { kind: "full" });

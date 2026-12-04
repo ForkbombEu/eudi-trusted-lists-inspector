@@ -400,17 +400,18 @@ async function drawChecks(context: PdfContext, checks: ExportCheck[], appendix: 
 }
 
 function checkText(entry: ExportCheck, appendix: Map<string, ExportEvidenceEntry>): string {
-  const { check, explanation, evidenceRef } = entry;
-  const lines = [
-    `ID: ${check.id}`,
-    `Message: ${check.message}`,
-    `Tests: ${explanation.whatItTests}`,
-    `Why: ${explanation.why}`,
-    `Action or evidence needed: ${explanation.action}`,
-    `Source: ${explanation.source}`,
-    `Implementation: ${implementationLabel(explanation)}`,
-  ];
-  if (explanation.implementationNote) lines.push(`Note: ${explanation.implementationNote}`);
+  const { check, explanation, explained, evidenceRef } = entry;
+  const lines = [`ID: ${check.id}`, `Message: ${check.message}`];
+  if (explained) {
+    lines.push(
+      `Tests: ${explanation.whatItTests}`,
+      `Why: ${explanation.why}`,
+      `Action or evidence needed: ${explanation.action}`,
+      `Source: ${explanation.source}`,
+      `Implementation: ${implementationLabel(explanation)}`,
+    );
+    if (explanation.implementationNote) lines.push(`Note: ${explanation.implementationNote}`);
+  }
   for (const axis of explanation.axes) lines.push(`Result axis ${axis.axis}: ${axis.label}${axis.detail ? ` — ${axis.detail}` : ""}`);
   if (check.evidence !== undefined) {
     if (evidenceRef) {

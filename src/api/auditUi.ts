@@ -470,7 +470,7 @@ export const auditUiScript = `
     chip.setAttribute("data-status", item.status);
     state.append(chip);
     message.append(cell("div", "check-message-text", item.message));
-    if (info.unresolved || item.status === "not_applicable" || !info.known) {
+    if (findingPresentation.explains(item)) {
       const details = cell("details", "check-explanation");
       details.append(cell("summary", "", "Why this result"), explanationTerms(findingPresentation.explain(item)));
       message.append(details);

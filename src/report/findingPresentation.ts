@@ -69,6 +69,12 @@ export interface FindingPresentation {
   summarize(checks: readonly FindingLike[]): FindingSummary;
   matches(check: FindingLike, filter: string): boolean;
   explain(check: FindingLike): FindingExplanation;
+  /**
+   * Whether a result carries an explanation. Only unresolved, not-applicable and
+   * unknown statuses do; the explanations describe why no final verdict was
+   * reached, so they would contradict a pass, fail or warning.
+   */
+  explains(check: FindingLike): boolean;
 }
 
 export interface ResultAxisDetail {
@@ -1061,7 +1067,12 @@ export function createFindingPresentation(): FindingPresentation {
     );
   }
 
-  return { statuses, axes, presentStatus, summarize, matches, explain };
+  function explains(check: FindingLike): boolean {
+    const info = presentStatus(check.status);
+    return info.unresolved || info.status === "not_applicable";
+  }
+
+  return { statuses, axes, presentStatus, summarize, matches, explain, explains };
 }
 
 export const findingPresentation = createFindingPresentation();
