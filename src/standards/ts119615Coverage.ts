@@ -21,7 +21,7 @@ export const TS119615_STANDARD = Object.freeze({
   publicationDate: "2026-05",
   url: "https://www.etsi.org/deliver/etsi_ts/119600_119699/119615/01.04.01_60/ts_119615v010401p.pdf",
   sourceBasis:
-    "Pinned Aptitude PR #135 selects TS 119 615 V1.4.1 for pilot LOTL/TL authentication and QEAA qualification. Clause-level coverage below is limited to the bounded inputs this module consumes.",
+    "Pinned Aptitude PR #135 selects TS 119 615 V1.4.1 for pilot LOTL/TL authentication and QEAA qualification. Clause-level coverage below is limited to the bounded inputs this module consumes. Clause and PRO requirement numbers were checked against the published V1.4.1 PDF at the url above on 2026-12-04.",
 });
 
 export const WE_BUILD_TS119615_CONTRACT = Object.freeze({
@@ -44,8 +44,8 @@ export interface Ts119615RequirementDefinition {
 export const TS119615_REQUIREMENTS: readonly Ts119615RequirementDefinition[] = Object.freeze([
   {
     id: "ts119615.authentication.lotl",
-    clause: "4.3",
-    procedure: "LOTL/TL authentication — LOTL side",
+    clause: "4.1",
+    procedure: "Authenticating the EC compiled list of trusted lists (PRO-4.1.4)",
     title: "Authenticate the LOTL and preserve its source-defined status",
     evidenceScope: "mixed",
     implementation: "partial",
@@ -57,8 +57,8 @@ export const TS119615_REQUIREMENTS: readonly Ts119615RequirementDefinition[] = O
   },
   {
     id: "ts119615.authentication.tl",
-    clause: "4.3",
-    procedure: "LOTL/TL authentication — TL side",
+    clause: "4.2",
+    procedure: "Authenticating an EUMS trusted list (PRO-4.2.4)",
     title: "Authenticate the trusted list and preserve EUTL Status/Sub-Status",
     evidenceScope: "mixed",
     implementation: "partial",
@@ -70,8 +70,8 @@ export const TS119615_REQUIREMENTS: readonly Ts119615RequirementDefinition[] = O
   },
   {
     id: "ts119615.service.certificate_matching",
-    clause: "4.6",
-    procedure: "certificate-to-service matching",
+    clause: "4.3",
+    procedure: "Obtaining listed services matching a certificate: direct identity or certification path (PRO-4.3.4-03)",
     title: "Match a certificate or identity to the evaluated service",
     evidenceScope: "contextual",
     implementation: "partial",
@@ -84,8 +84,8 @@ export const TS119615_REQUIREMENTS: readonly Ts119615RequirementDefinition[] = O
   },
   {
     id: "ts119615.service.type_status",
-    clause: "4.6",
-    procedure: "service type/status at evaluation time",
+    clause: "4.3",
+    procedure: "Service information at Date-time (PRO-4.3.4-03 b)",
     title: "Evaluate service type and current status at the supplied evaluation time",
     evidenceScope: "local",
     implementation: "implemented",
@@ -97,8 +97,8 @@ export const TS119615_REQUIREMENTS: readonly Ts119615RequirementDefinition[] = O
   },
   {
     id: "ts119615.qeaa.service_type",
-    clause: "4.6",
-    procedure: "EAA/EAA-Q service determination",
+    clause: "4.12",
+    procedure: "QEAA determination: TLS-Sti set to EAA/Q (PRO-4.12.4-01), qualification through clause 4.6 (PRO-4.12.4-04)",
     title: "Require an exact EAA/Q service rather than a generic EAA or self-declared URI",
     evidenceScope: "local",
     implementation: "implemented",
@@ -111,7 +111,7 @@ export const TS119615_REQUIREMENTS: readonly Ts119615RequirementDefinition[] = O
   {
     id: "ts119615.qeaa.attestation_content",
     clause: "4.12",
-    procedure: "attestation-content gate",
+    procedure: "Qualified-type indication urn:etsi:esi:eaa:eu:qualified in the EAA content (PRO-4.12.4-03)",
     title: "Assess the attestation's required qualified-type indication",
     evidenceScope: "contextual",
     implementation: "partial",
@@ -124,7 +124,7 @@ export const TS119615_REQUIREMENTS: readonly Ts119615RequirementDefinition[] = O
   {
     id: "ts119615.credential.validity",
     clause: "4.12",
-    procedure: "caller credential signature/path validation boundary",
+    procedure: "EAA validity precondition of the 4.12 determination (4.12.1) and its signing certificate (PRO-4.12.4-02)",
     title: "Consume externally supplied credential validation without relabelling it as Inspector cryptography",
     evidenceScope: "contextual",
     implementation: "partial",
@@ -136,8 +136,8 @@ export const TS119615_REQUIREMENTS: readonly Ts119615RequirementDefinition[] = O
   },
   {
     id: "ts119615.history.withdrawal",
-    clause: "4.6",
-    procedure: "historical entitlement after withdrawal",
+    clause: "4.3",
+    procedure: "Service history instance selected at Date-time (PRO-4.3.4-03 b, PRO-4.3.4-03A)",
     title: "Separate a withdrawn current service from authenticated historical entitlement",
     evidenceScope: "contextual",
     implementation: "partial",
@@ -148,8 +148,8 @@ export const TS119615_REQUIREMENTS: readonly Ts119615RequirementDefinition[] = O
   },
   {
     id: "ts119615.runtime.separation",
-    clause: "4.3",
-    procedure: "authentication versus pilot runtime acceptance",
+    clause: "4.2",
+    procedure: "EUTL next-update warning (PRO-4.2.4-10) versus pilot runtime acceptance",
     title: "Preserve source authentication while refusing an overdue or not-yet-valid current list at runtime",
     evidenceScope: "mixed",
     implementation: "implemented",
