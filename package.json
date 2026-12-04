@@ -1,6 +1,6 @@
 {
   "name": "we-build-tl-audit",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Audit Trusted Lists referenced by JSON or ETSI TS 119 612 XML LoTL inputs.",
   "type": "module",
   "bin": {
