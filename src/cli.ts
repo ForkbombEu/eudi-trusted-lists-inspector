@@ -43,6 +43,7 @@ const program = new Command()
   .option("--contextual", "Opt in to bounded TL/LoTE pointer, distribution, archive, and supply-point dereferencing.", false)
   .option("--prior-lote <path>", "Optional prior TL or LoTE artifact for sequence/history evidence.")
   .option("--trust-context <path>", "JSON file with scoped APTITUDE trust-source evidence (direct/index-child axes).")
+  .option("--oja-publication <path>", "Current capture of the OJA publication; its SHA-256 is compared with the trust context's pinned oja.publicationSha256.")
   .option("--ts119615-evidence <path>", "JSON file with bounded ETSI TS 119 615 V1.4.1 consumption evidence.")
   .option("--runtime-evidence <path>", "JSON file with caller-supplied Aptitude runtime freshness/rollback evidence.")
   .option("--generate-negative-fixtures", "Write negative fixture descriptors under artifacts/generated-fixtures/.", false)
@@ -71,6 +72,7 @@ const opts = program.opts<{
   priorLote?: string;
   generateNegativeFixtures: boolean;
   trustContext?: string;
+  ojaPublication?: string;
   ts119615Evidence?: string;
   runtimeEvidence?: string;
   profile?: string;
@@ -164,7 +166,7 @@ async function loadContext(): Promise<TrustListContextOptions | undefined> {
   const entries = {
     dereference: opts.contextual || undefined,
     priorArtifacts: opts.priorLote ? [{ content: await readFile(opts.priorLote, "utf8"), source: opts.priorLote }] : undefined,
-    aptitudeTrustContext: await json(opts.trustContext),
+    aptitudeTrustContext: await withOjaCapture(await json(opts.trustContext)),
     ts119615: await json(opts.ts119615Evidence),
     runtime: await json(opts.runtimeEvidence),
   };
@@ -175,6 +177,15 @@ async function loadContext(): Promise<TrustListContextOptions | undefined> {
     throw new Error(`Invalid evidence file: ${problems.join("; ")}`);
   }
   return context as TrustListContextOptions;
+}
+
+/** Put the captured OJA publication into the trust context, so the Inspector hashes it against the pinned hash. */
+async function withOjaCapture(trustContext: unknown): Promise<unknown> {
+  if (!opts.ojaPublication) return trustContext;
+  if (!trustContext || typeof trustContext !== "object") throw new Error("--oja-publication needs --trust-context.");
+  const evidence = trustContext as { oja?: Record<string, unknown> };
+  const publicationBase64 = (await readFile(opts.ojaPublication)).toString("base64");
+  return { ...evidence, oja: { ...evidence.oja, publicationBase64 } };
 }
 
 /** Evidence attaches only to the list it names; say so when it names none of the audited lists. */

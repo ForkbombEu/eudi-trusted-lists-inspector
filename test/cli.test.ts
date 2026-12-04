@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -104,5 +105,33 @@ describe("CLI exports", () => {
     const listExports = await cli([...PILOT, "--list-exports"]);
     expect(listExports.status).toBe(1);
     expect(listExports.stderr).toContain("--list-exports needs a LoTL");
+  });
+
+  it("compares a captured OJA publication with the pinned hash and refuses the bootstrap signer set when it changed", async () => {
+    const scratch = await mkdtemp(join(tmpdir(), "tl-audit-oja-"));
+    outDirs.push(scratch);
+    const pinned = Buffer.from("OJA publication as reviewed\n");
+    const trustContext = JSON.parse(await readFile("test/fixtures/aptitude-trust-context.json", "utf8")) as { oja: Record<string, unknown> };
+    trustContext.oja.publicationSha256 = createHash("sha256").update(pinned).digest("hex");
+    await writeFile(join(scratch, "trust-context.json"), JSON.stringify(trustContext));
+    await writeFile(join(scratch, "oja-pinned.html"), pinned);
+    await writeFile(join(scratch, "oja-changed.html"), "OJA publication with a new signer\n");
+    const audit = async (capture: string) => {
+      const run = await cli([...PILOT, "--trust-context", join(scratch, "trust-context.json"), "--oja-publication", join(scratch, capture)]);
+      expect(run.stderr).toBe("");
+      return (JSON.parse(await readFile(join(run.outDir, "report.json"), "utf8")) as TrustedListAuditResult).aptitudeTrustContext!;
+    };
+
+    const unchanged = await audit("oja-pinned.html");
+    expect(unchanged.bootstrap.publication).toMatchObject({ outcome: "match", observedSha256: trustContext.oja.publicationSha256 });
+    expect(unchanged.axes.signerAuthorisation).toMatchObject({ outcome: "pass", authority: "pilot_bootstrap_only" });
+
+    const changed = await audit("oja-changed.html");
+    expect(changed.bootstrap.publication.outcome).toBe("mismatch");
+    expect(changed.axes.signerAuthorisation.outcome).toBe("fail");
+
+    const withoutTrustContext = await cli([...PILOT, "--oja-publication", join(scratch, "oja-pinned.html")]);
+    expect(withoutTrustContext.status).toBe(1);
+    expect(withoutTrustContext.stderr).toContain("--oja-publication needs --trust-context.");
   });
 });

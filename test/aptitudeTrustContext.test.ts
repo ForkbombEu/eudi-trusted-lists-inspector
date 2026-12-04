@@ -1,4 +1,5 @@
 import { once } from "node:events";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -140,6 +141,40 @@ describe("APTITUDE scoped trust context", () => {
     expect(axis(claimed, "signerAuthorisation").outcome).toBe("fail");
     expect(claimed.bootstrap.ojaAuthenticated).toBe(false);
     expect(claimed.pilotAuthority).toBe("not_established");
+  });
+
+  it("detects a changed OJA publication without treating an unchanged one as authenticated", () => {
+    const publication = Buffer.from("OJA publication as reviewed\n");
+    const pinned = createHash("sha256").update(publication).digest("hex");
+    const withOja = (oja: Partial<AptitudeTrustContextEvidence["oja"]>, overrides: Partial<AptitudeTrustContextEvidence> = {}) =>
+      assessAptitudeTrustContext(baseEvidence({ oja: { ...baseEvidence().oja, ...oja }, ...overrides }));
+    const check = (result: AptitudeTrustContextAssessment) => result.checks.find((entry) => entry.id === "aptitude.trust.oja.publication");
+
+    const unchanged = withOja({ publicationSha256: pinned.toUpperCase(), publicationBase64: publication.toString("base64") });
+    expect(unchanged.bootstrap).toMatchObject({ ojaAuthenticated: false, publication: { outcome: "match", pinnedSha256: pinned, observedSha256: pinned } });
+    expect(check(unchanged)?.status).toBe("pass");
+    expect(axis(unchanged, "signerAuthorisation")).toMatchObject({ outcome: "pass", authority: "pilot_bootstrap_only" });
+    expect(JSON.stringify(unchanged)).not.toContain(publication.toString("base64"));
+
+    const changed = withOja({ publicationSha256: pinned, publicationBase64: Buffer.from("OJA with a new signer\n").toString("base64") });
+    expect(changed.bootstrap.publication.outcome).toBe("mismatch");
+    expect(check(changed)?.status).toBe("fail");
+    expect(axis(changed, "signerAuthorisation")).toMatchObject({ outcome: "fail", authority: "not_established" });
+
+    // A set authenticated outside OJA does not depend on the OJA publication.
+    const independentSet = withOja(
+      { publicationSha256: pinned, publicationBase64: Buffer.from("OJA with a new signer\n").toString("base64") },
+      { authorisedSigners: [signerSet({ materialIndependentlyAuthenticated: true })] },
+    );
+    expect(axis(independentSet, "signerAuthorisation")).toMatchObject({ outcome: "pass", authority: "caller_authenticated_set" });
+
+    expect(withOja({ publicationSha256: pinned }).bootstrap.publication.outcome).toBe("no_capture");
+    expect(withOja({ publicationBase64: publication.toString("base64") }).bootstrap.publication).toMatchObject({ outcome: "no_pin", observedSha256: pinned });
+    const neither = withOja({});
+    expect(neither.bootstrap.publication.outcome).toBe("not_supplied");
+    expect(check(neither)?.status).toBe("not_checked");
+    expect(axis(neither, "signerAuthorisation").outcome).toBe("pass");
+    expect(JSON.stringify(createResultAxisBlocks()({ aptitudeTrustContext: changed }))).toContain(`mismatch; pinned ${pinned}; captured `);
   });
 
   it("authorises an index child only through an authenticated parent or explicit caller policy", () => {

@@ -1,3 +1,4 @@
+import { sha256Hex } from "../certs.js";
 import type { AptitudePr135ProfileId, CheckResult } from "../types.js";
 import {
   APTITUDE_PR135_PROFILE_ID,
@@ -59,7 +60,10 @@ export interface OjaBootstrapEvidence {
   origin: string;
   /** Always false for the pinned pilot input; present so a caller cannot accidentally flip the label. */
   independentlyAuthenticated: boolean;
+  /** Pinned SHA-256 of the OJA publication the caller accepted. */
   publicationSha256?: string;
+  /** The OJA publication as captured now, base64-encoded; the Inspector hashes it and does not echo it. */
+  publicationBase64?: string;
 }
 
 export interface AuthorisedSignerSet {
@@ -209,6 +213,8 @@ export interface AptitudeTrustContextAssessment {
     ojaAuthenticated: false;
     conclusion: "pilot_bootstrap_only";
     detail: string;
+    /** Change detection only: a matching hash never authenticates OJA. */
+    publication: OjaPublicationComparison;
   };
   processResult: {
     status: "PROCESS_PASSED" | "PROCESS_FAILED" | "not_checked";
@@ -390,7 +396,15 @@ export function assessAptitudeTrustContext(evidence: AptitudeTrustContextEvidenc
     signatureIntegrity.evidence,
   );
 
-  const authorisation = assessSignerAuthorisation(evidence, checks);
+  const ojaPublication = compareOjaPublication(evidence.oja);
+  add(
+    "aptitude.trust.oja.publication",
+    ojaPublication.outcome === "match" ? "pass" : ojaPublication.outcome === "mismatch" ? "fail" : "not_checked",
+    ojaPublication.outcome === "match" ? "info" : ojaPublication.outcome === "mismatch" ? "error" : "warning",
+    ojaPublication.detail,
+    { ...ojaPublication },
+  );
+  const authorisation = assessSignerAuthorisation(evidence, checks, ojaPublication);
   const pointer = assessPointerConsistency(evidence, checks);
 
   const runtime = assessRuntimeAcceptance(evidence.runtime);
@@ -522,6 +536,7 @@ export function assessAptitudeTrustContext(evidence: AptitudeTrustContextEvidenc
       ojaAuthenticated: false,
       conclusion: "pilot_bootstrap_only",
       detail: "Locations and signer certificate sets come from an unsigned OJA publication accepted under the explicit pilot assumption. They are not an authenticated Commission or Member State trust root.",
+      publication: ojaPublication,
     },
     processResult: { ...processResult },
     pathResult,
@@ -567,6 +582,7 @@ function signatureIntegrityDetail(signature: SignatureAxes): string {
 function assessSignerAuthorisation(
   evidence: AptitudeTrustContextEvidence,
   checks: CheckResult[],
+  ojaPublication: OjaPublicationComparison,
 ): TrustAxis {
   if (evidence.oja.independentlyAuthenticated !== false) {
     return {
@@ -684,6 +700,14 @@ function assessSignerAuthorisation(
     : set.materialIndependentlyAuthenticated
       ? (evidence.discovery === "index_child" ? "caller_policy" as const : "caller_authenticated_set" as const)
       : "pilot_bootstrap_only" as const;
+  if (authority === "pilot_bootstrap_only" && ojaPublication.outcome === "mismatch") {
+    return {
+      outcome: "fail",
+      detail: "The signer matches the OJA signer set, but the captured OJA publication no longer matches the pinned hash; changed OJA data is not accepted until it is reviewed and re-pinned.",
+      authority: "not_established",
+      evidence: { signer, materialSource: set.materialSource, ojaPublication },
+    };
+  }
   if (authority === "pilot_bootstrap_only") {
     checks.push({
       id: "aptitude.trust.signer.bootstrap_only",
@@ -713,6 +737,35 @@ function assessSignerAuthorisation(
       ojaAuthenticated: false,
     },
   };
+}
+
+export interface OjaPublicationComparison {
+  outcome: "match" | "mismatch" | "no_capture" | "no_pin" | "not_supplied";
+  pinnedSha256?: string;
+  observedSha256?: string;
+  detail: string;
+}
+
+/**
+ * Detect a change to the unsigned OJA publication: the hash of the publication
+ * captured now against the hash the caller pinned. A match shows the input is
+ * unchanged; it does not authenticate OJA.
+ */
+function compareOjaPublication(oja: OjaBootstrapEvidence): OjaPublicationComparison {
+  const pinnedSha256 = oja.publicationSha256?.toLowerCase();
+  const observedSha256 = oja.publicationBase64 === undefined ? undefined : sha256Hex(Buffer.from(oja.publicationBase64, "base64"));
+  if (pinnedSha256 && observedSha256) {
+    return pinnedSha256 === observedSha256
+      ? { outcome: "match", pinnedSha256, observedSha256, detail: "The captured OJA publication matches the pinned hash, so it is unchanged since it was pinned. This detects change only; it does not authenticate OJA." }
+      : { outcome: "mismatch", pinnedSha256, observedSha256, detail: "The captured OJA publication does not match the pinned hash: OJA changed since it was pinned, and its locations and signer sets are not accepted silently." };
+  }
+  if (pinnedSha256) {
+    return { outcome: "no_capture", pinnedSha256, detail: "A pinned OJA publication hash was supplied without a current capture, so a change to OJA cannot be detected." };
+  }
+  if (observedSha256) {
+    return { outcome: "no_pin", observedSha256, detail: "An OJA publication capture was supplied without a pinned hash, so a change to OJA cannot be detected; its hash is recorded." };
+  }
+  return { outcome: "not_supplied", detail: "Neither a pinned OJA publication hash nor a capture was supplied, so a change to OJA cannot be detected." };
 }
 
 function assessPointerConsistency(

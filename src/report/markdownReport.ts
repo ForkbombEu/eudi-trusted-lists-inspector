@@ -177,6 +177,8 @@ function renderAptitudeTrustContext(
     lines.push(`- ${name}: ${axis.outcome} (authority=${axis.authority}); ${axis.detail}`);
   }
   lines.push(`- OJA authenticated: ${assessment.bootstrap.ojaAuthenticated ? "yes" : "no"}; conclusion=${assessment.bootstrap.conclusion}; ${assessment.bootstrap.detail}`);
+  const publication = assessment.bootstrap.publication;
+  lines.push(`- OJA publication: ${publication.outcome}; pinned=${value(publication.pinnedSha256)}; captured=${value(publication.observedSha256)}; ${publication.detail}`);
   lines.push(`- PROCESS result: ${assessment.processResult.status}${assessment.processResult.subStatus ? ` (${assessment.processResult.subStatus})` : ""}`);
   lines.push(`- Path result: ${assessment.pathResult.outcome} (${assessment.pathResult.source}); ${assessment.pathResult.detail}`);
   lines.push(`- Credential validity: ${assessment.credentialValidity.outcome} (${assessment.credentialValidity.source}); ${assessment.credentialValidity.detail}`);

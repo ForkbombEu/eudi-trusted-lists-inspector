@@ -231,6 +231,7 @@ export function createResultAxisBlocks(): (result: Record<string, unknown>) => R
         const target = (assessment.target || {}) as Record<string, unknown>;
         const axes = (assessment.axes || {}) as Record<string, Record<string, unknown>>;
         const bootstrap = (assessment.bootstrap || {}) as Record<string, unknown>;
+        const ojaPublication = (bootstrap.publication || {}) as Record<string, unknown>;
         const processResult = (assessment.processResult || {}) as Record<string, unknown>;
         const pathResult = (assessment.pathResult || {}) as Record<string, unknown>;
         const credentialValidity = (assessment.credentialValidity || {}) as Record<string, unknown>;
@@ -285,6 +286,10 @@ export function createResultAxisBlocks(): (result: Record<string, unknown>) => R
                 text(bootstrap.conclusion) +
                 "; " +
                 text(bootstrap.detail),
+            },
+            {
+              label: "OJA publication",
+              value: text(ojaPublication.outcome) + "; pinned " + text(ojaPublication.pinnedSha256) + "; captured " + text(ojaPublication.observedSha256),
             },
             { label: "PROCESS result", value: status + (processResult.subStatus ? " (" + String(processResult.subStatus) + ")" : "") },
             {
