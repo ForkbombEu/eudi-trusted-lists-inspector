@@ -1,3 +1,4 @@
+import { tryCertificateFromBase64 } from "../certs.js";
 import { isRecord } from "../lotl.js";
 import { parseTs119602UtcDateTime } from "../standards/ts119602Syntax.js";
 import type { CheckResult } from "../types.js";
@@ -331,13 +332,18 @@ function checkService(
 
   const identity = isRecord(information.ServiceDigitalIdentity) ? information.ServiceDigitalIdentity : undefined;
   const certificates = identity && Array.isArray(identity.X509Certificates) ? identity.X509Certificates : [];
-  const identityPresent = certificates.length > 0 && certificates.every((entry) => isRecord(entry) && typeof entry.val === "string" && entry.val.length > 0);
+  const unparseable = certificates.flatMap((entry, index) => (
+    isRecord(entry) && typeof entry.val === "string" && tryCertificateFromBase64(entry.val, "service_digital_identity") ? [] : [index]
+  ));
+  const identityPresent = certificates.length > 0 && unparseable.length === 0;
   add(
     `${base}.service_digital_identity`,
     identityPresent ? "pass" : "fail",
     identityPresent ? "info" : "error",
-    identityPresent ? "ServiceDigitalIdentity contains at least one encoded X.509 certificate." : "ServiceDigitalIdentity is absent or does not contain a usable X.509 certificate value.",
-    { certificateCount: certificates.length },
+    identityPresent
+      ? "Every ServiceDigitalIdentity value is a parseable DER X.509 certificate."
+      : "ServiceDigitalIdentity is absent or holds a value that is not a parseable DER X.509 certificate.",
+    { certificateCount: certificates.length, unparseableIndexes: unparseable },
   );
 
   const statusValue = information.ServiceStatus;

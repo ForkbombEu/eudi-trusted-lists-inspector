@@ -429,6 +429,28 @@ describe("APTITUDE PR #135 pilot profile", () => {
     expect(pilotResult("wallet", certificate, { loTE: withoutExtension }).status).toBe("PROCESS_FAILED");
   });
 
+  it("rejects a service identity that is not a certificate and a service without ServiceInformation", () => {
+    const certificate = createTestCertificate();
+    const pid = aptitudeLoteTypeProfileById("pid");
+    const serviceOf = (loTE: Record<string, unknown>) => (((loTE.TrustedEntitiesList as unknown[])[0] as Record<string, unknown>)
+      .TrustedEntityServices as unknown[])[0] as Record<string, unknown>;
+
+    const notCertificate = createPilotLoTE(pid, certificate);
+    (serviceOf(notCertificate).ServiceInformation as Record<string, unknown>).ServiceDigitalIdentity = {
+      X509Certificates: [{ val: certificate.base64 }, { val: Buffer.from("not-a-cert").toString("base64") }],
+    };
+    const identityResult = pilotResult("pid", certificate, { loTE: notCertificate });
+    expect(identityResult.status).toBe("PROCESS_FAILED");
+    expect(identityResult.checks.find((check) => check.id === "aptitude.pr135.entity.0.service.0.service_digital_identity"))
+      .toMatchObject({ status: "fail", evidence: { certificateCount: 2, unparseableIndexes: [1] } });
+
+    const noInformation = createPilotLoTE(pid, certificate);
+    delete serviceOf(noInformation).ServiceInformation;
+    const informationResult = pilotResult("pid", certificate, { loTE: noInformation });
+    expect(informationResult.status).toBe("PROCESS_FAILED");
+    expect(statusOf(informationResult, "aptitude.pr135.entity.0.service.0.service_information")).toBe("fail");
+  });
+
   it("retains PuB-EAA history by SKI without treating withdrawn history as current trust", () => {
     const certificate = createTestCertificate();
     const pubEaa = aptitudeLoteTypeProfileById("pub_eaa");
