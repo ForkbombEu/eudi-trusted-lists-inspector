@@ -18,6 +18,8 @@ import {
   exportFileName,
   renderExportMarkdown,
   toJsonExportDocument,
+  type ExportModel,
+  type ExportSnapshot,
 } from "./report/exportModel.js";
 import { renderExportPdf } from "./report/pdfReport.js";
 import { referenceSourceIds, resolveReferenceSource } from "./referenceSources.js";
@@ -51,7 +53,7 @@ const program = new Command()
   .option("--lote-type <uri>", "Requested LoTE type for the selected profile.")
   .option("--signer-material <path>", "JSON file with scoped external signer certificate material for the selected profile.")
   .option("--pdf", "Write the full-analysis PDF (with --artifact: the artifact PDF) beside report.json and report.md.", false)
-  .option("--list-exports", "Write per-list JSON, Markdown and PDF exports under <out-dir>/lists/.", false)
+  .option("--list-exports", "Write per-list JSON, Markdown and PDF exports under <out-dir>/lists/ (with --artifact: the artifact's set).", false)
   .option("--no-fetch", "Parse LoTL only and report referenced URLs without fetching.")
   .parse();
 
@@ -85,9 +87,6 @@ const opts = program.opts<{
 const input = resolveInput(opts.input, opts.referenceSource);
 
 try {
-  if (opts.artifact && opts.listExports) {
-    throw new Error("--list-exports needs a LoTL; a single artifact has no per-list exports (use --pdf for its PDF).");
-  }
   const profile = await loadProfileSelection(opts.profile, opts.loteType, opts.signerMaterial);
   const context = await loadContext();
   const common = {
@@ -110,6 +109,9 @@ try {
       await writeFile(path, await renderExportPdf(model));
       console.log(`Wrote ${path}`);
     }
+    if (opts.listExports) {
+      await writeListExport(buildExportModel({ result }, { kind: "artifact" }), { result });
+    }
   } else {
     const report = await runAudit(
       {
@@ -131,22 +133,9 @@ try {
       console.log(`Wrote ${path}`);
     }
     if (opts.listExports) {
-      const listDir = join(opts.outDir, "lists");
-      await mkdir(listDir, { recursive: true });
-      const targets = [
-        ...(report.lotlAssessment ? [{ result: report.lotlAssessment, role: "index" }] : []),
-        ...report.results.map((result) => ({ result, role: "child" })),
-      ];
+      const targets = [...(report.lotlAssessment ? [report.lotlAssessment] : []), ...report.results];
       for (const target of targets) {
-        const model = buildExportModel({ report }, { kind: "list", resultId: target.result.id });
-        const stem = exportFileName(model, "json").replace(/\.json$/, "");
-        const jsonPath = join(listDir, stem + ".json");
-        const markdownPath = join(listDir, stem + ".md");
-        const pdfPath = join(listDir, stem + ".pdf");
-        await writeFile(jsonPath, `${JSON.stringify(toJsonExportDocument(model, { report }), null, 2)}\n`);
-        await writeFile(markdownPath, renderExportMarkdown(model));
-        await writeFile(pdfPath, await renderExportPdf(model));
-        console.log(`Wrote ${jsonPath}, ${markdownPath}, ${pdfPath}`);
+        await writeListExport(buildExportModel({ report }, { kind: "list", resultId: target.id }), { report });
       }
     }
     if (opts.generateNegativeFixtures) console.log("Wrote artifacts/generated-fixtures/negative-fixture-descriptors.{json,md}");
@@ -154,6 +143,17 @@ try {
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
   process.exitCode = 1;
+}
+
+/** Write one list's JSON, Markdown and PDF export under <out-dir>/lists/, as the GUI's per-card Download menu does. */
+async function writeListExport(model: ExportModel, snapshot: ExportSnapshot): Promise<void> {
+  const listDir = join(opts.outDir, "lists");
+  await mkdir(listDir, { recursive: true });
+  const stem = join(listDir, exportFileName(model, "json").replace(/\.json$/, ""));
+  await writeFile(`${stem}.json`, `${JSON.stringify(toJsonExportDocument(model, snapshot), null, 2)}\n`);
+  await writeFile(`${stem}.md`, renderExportMarkdown(model));
+  await writeFile(`${stem}.pdf`, await renderExportPdf(model));
+  console.log(`Wrote ${stem}.json, ${stem}.md, ${stem}.pdf`);
 }
 
 /**

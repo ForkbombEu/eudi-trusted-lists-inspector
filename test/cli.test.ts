@@ -101,10 +101,25 @@ describe("CLI exports", () => {
     const elsewhere = await cli([...PILOT, "--ts119615-evidence", join(scratch, "elsewhere.json")]);
     expect(elsewhere.status).toBe(0);
     expect(elsewhere.stderr).toContain("--ts119615-evidence names elsewhere.jwt, which matches no audited list; it was not applied.");
+  });
 
-    const listExports = await cli([...PILOT, "--list-exports"]);
-    expect(listExports.status).toBe(1);
-    expect(listExports.stderr).toContain("--list-exports needs a LoTL");
+  it("writes the single artifact's JSON, Markdown and PDF export set with --artifact --list-exports", async () => {
+    const run = await cli([...PILOT, "--list-exports"]);
+    expect(run.stderr).toBe("");
+    expect(run.status).toBe(0);
+    const listDir = join(run.outDir, "lists");
+    const files = (await readdir(listDir)).sort();
+    expect(files).toHaveLength(3);
+    const stem = files[0].replace(/\.(json|md|pdf)$/, "");
+    expect(files).toEqual([`${stem}.json`, `${stem}.md`, `${stem}.pdf`]);
+    const document = JSON.parse(await readFile(join(listDir, `${stem}.json`), "utf8")) as {
+      export: { scope: { kind: string; title: string } };
+      result: { source: string };
+    };
+    expect(document.export.scope.kind).toBe("artifact");
+    expect(document.result.source).toBe("test/fixtures/aptitude-pilot-pid.jwt");
+    expect(await readFile(join(listDir, `${stem}.md`), "utf8")).toContain(document.export.scope.title);
+    expect((await readFile(join(listDir, `${stem}.pdf`))).subarray(0, 5).toString()).toBe("%PDF-");
   });
 
   it("compares a captured OJA publication with the pinned hash and refuses the bootstrap signer set when it changed", async () => {
