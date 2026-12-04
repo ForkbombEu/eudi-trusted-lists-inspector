@@ -216,6 +216,36 @@ describe("ETSI TS 119 612 clause 5.5.5 status-start chronology", () => {
     });
   });
 
+  it("bridges a missing immediate predecessor with an earlier version and the list's own ServiceHistory (clause 5.5.5, Annex G.3)", async () => {
+    const [priorXml, current] = await Promise.all([readFile(EAA_PRIOR, "utf8"), readFile(EAA_CURRENT, "utf8")]);
+    const sequenceOne = snapshotXml(priorXml.replace("<TSLSequenceNumber>2<", "<TSLSequenceNumber>1<"), "eaa-sequence-1.xml");
+
+    for (const xml of [current, withHistory(current, [[RECOGNISED, "2026-08-01T00:00:00Z"]])]) {
+      expect(await statusStart(xml, [sequenceOne])).toMatchObject({
+        status: "pass",
+        evidence: expect.objectContaining({ predecessorRelation: "earlier_predecessor", priorSequenceNumber: 1, unchangedStatus: true, inListHistoryChecked: true }),
+      });
+    }
+
+    // A state effective after the carried-over date means the status changed and returned in between.
+    const intermediate = await statusStart(withHistory(current, [[RECOGNISED, "2026-10-01T00:00:00Z"]]), [sequenceOne]);
+    expect(intermediate).toMatchObject({
+      status: "inconclusive",
+      evidence: expect.objectContaining({ missingInput: "comparable TL with TSLSequenceNumber 2" }),
+    });
+    expect(intermediate?.message).toContain("ServiceHistoryInstance 1");
+
+    const withoutSequence = (xml: string) => xml.replace("<TSLSequenceNumber>3</TSLSequenceNumber>", "");
+    const prior = await snapshot(EAA_PRIOR);
+    expect(await statusStart(withoutSequence(current), [prior])).toMatchObject({
+      status: "pass",
+      evidence: expect.objectContaining({ predecessorRelation: "latest_supplied" }),
+    });
+    expect(await statusStart(withoutSequence(withHistory(current, [[RECOGNISED, "2026-10-01T00:00:00Z"]])), [prior])).toMatchObject({
+      status: "inconclusive",
+    });
+  });
+
   it("passes a valid on-time new status whose effective date is the re-issuance date (clause 5.5.5)", async () => {
     const prior = await snapshot(EAA_PRIOR);
     const current = (await readFile(EAA_CURRENT, "utf8"))

@@ -291,31 +291,44 @@ export function assessTs119612StatusStart(input: {
   if (!Number.isInteger(context.sequenceNumber)) {
     const latest = latestBefore(comparable, issue);
     const relation = latest ? matchedState(latest, service) : undefined;
-    if (relation && relation.kind === "same") {
+    const laterState = laterHistoryState(service);
+    if (relation && relation.kind === "same" && !laterState) {
       return unchangedResult(chronologyEvidence, relation, "latest_supplied");
     }
     return {
       status: "inconclusive",
       severity: "warning",
-      message: "StatusStartingTime predates ListIssueDateTime, but the supplied predecessor sequence is missing, so the publication that introduced the current status cannot be identified.",
+      message: relation?.kind === "same"
+        ? `StatusStartingTime matches the latest supplied predecessor, but this list's own ServiceHistory does not exclude an intermediate state: ${laterState}`
+        : "StatusStartingTime predates ListIssueDateTime, but the supplied predecessor sequence is missing, so the publication that introduced the current status cannot be identified.",
       evidence: {
         ...chronologyEvidence,
         statusTransitionHistoryChecked: true,
         missingInput: "current TSLSequenceNumber and an immediately preceding comparable TL",
+        ...(laterState ? { inListHistory: service.history } : {}),
       },
     };
   }
 
   const immediate = comparable.filter((entry) => entry.sequenceNumber === context.sequenceNumber! - 1);
   if (immediate.length === 0) {
+    const earlier = latestEarlierSequence(comparable, context.sequenceNumber!);
+    const relation = earlier ? matchedState(earlier, service) : undefined;
+    const laterState = laterHistoryState(service);
+    if (relation && relation.kind === "same" && !laterState) {
+      return unchangedResult(chronologyEvidence, relation, "earlier_predecessor");
+    }
     return {
       status: "inconclusive",
       severity: "warning",
-      message: "StatusStartingTime predates ListIssueDateTime, but no supplied comparable predecessor has the immediately preceding TSLSequenceNumber, so this list's introduction of the status cannot be established.",
+      message: relation?.kind === "same"
+        ? `StatusStartingTime matches an earlier supplied version of this list, but this list's own ServiceHistory does not exclude an intermediate state: ${laterState}`
+        : "StatusStartingTime predates ListIssueDateTime, but no supplied comparable predecessor has the immediately preceding TSLSequenceNumber, so this list's introduction of the status cannot be established.",
       evidence: {
         ...chronologyEvidence,
         statusTransitionHistoryChecked: true,
         missingInput: `comparable TL with TSLSequenceNumber ${context.sequenceNumber! - 1}`,
+        ...(laterState ? { inListHistory: service.history } : {}),
       },
     };
   }
@@ -479,14 +492,16 @@ function contradictoryHistory(
 function unchangedResult(
   evidence: Record<string, unknown>,
   state: Extract<MatchedState, { kind: "same" }>,
-  relation: "immediate_predecessor" | "latest_supplied",
+  relation: "immediate_predecessor" | "earlier_predecessor" | "latest_supplied",
 ): Ts119612StatusStartAssessment {
   return {
     status: "pass",
     severity: "info",
     message: relation === "immediate_predecessor"
       ? "StatusStartingTime predates ListIssueDateTime but is unchanged from the immediately preceding comparable TL, so this publication did not introduce a new current status; clause 5.5.5's restriction applies to a new status."
-      : "StatusStartingTime predates ListIssueDateTime but matches the latest supplied comparable predecessor; supplied evidence is consistent with an unchanged carried-over status.",
+      : relation === "earlier_predecessor"
+        ? "StatusStartingTime predates ListIssueDateTime but is unchanged from an earlier supplied version of this TL, and this list's own ServiceHistory records no later state, so the status was not introduced by this publication (clause 5.5.5, Annex G.3)."
+        : "StatusStartingTime predates ListIssueDateTime but matches the latest supplied comparable predecessor, and this list's own ServiceHistory records no later state; supplied evidence is consistent with an unchanged carried-over status.",
     evidence: {
       ...evidence,
       statusTransitionHistoryChecked: true,
@@ -495,8 +510,37 @@ function unchangedResult(
       priorStatus: state.state.status ?? null,
       priorStatusStart: state.state.start ?? null,
       priorSource: state.snapshot.source,
+      ...(relation === "immediate_predecessor" ? {} : { priorSequenceNumber: state.snapshot.sequenceNumber ?? null, inListHistoryChecked: true }),
     },
   };
+}
+
+/**
+ * A status that changed and later returned would leave its intermediate state
+ * in ServiceHistory (Annex G.3) with an effective date after the carried-over
+ * one. Name the first history instance that does not provably predate the
+ * current StatusStartingTime.
+ */
+function laterHistoryState(service: Ts119612ServiceStatusSnapshot): string | undefined {
+  const current = parseTs119602UtcDateTime(service.current.start);
+  if (!current) return "the current StatusStartingTime is not a comparable UTC date-time";
+  const index = service.history.findIndex((entry) => {
+    const start = parseTs119602UtcDateTime(entry.start);
+    return !start || start.getTime() >= current.getTime();
+  });
+  if (index < 0) return undefined;
+  const entry = service.history[index];
+  return `ServiceHistoryInstance ${index + 1} (${entry.status ?? "no status"} at ${entry.start ?? "no StatusStartingTime"}) does not predate the current StatusStartingTime`;
+}
+
+/** The comparable versions with the highest TSLSequenceNumber below the current one. */
+function latestEarlierSequence(
+  comparable: readonly Ts119612StatusSnapshot[],
+  sequence: number,
+): Ts119612StatusSnapshot | undefined {
+  return comparable
+    .filter((entry) => entry.sequenceNumber !== undefined && entry.sequenceNumber < sequence)
+    .sort((left, right) => right.sequenceNumber! - left.sequenceNumber!)[0];
 }
 
 function latestBefore(
