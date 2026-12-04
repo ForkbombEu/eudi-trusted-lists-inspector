@@ -13,8 +13,13 @@ import {
   type SignatureAxes,
   type TrustIndexEntry,
 } from "./profiles/aptitudeTrustContext.js";
-import { assessTs119615Consumption } from "./standards/ts119615Coverage.js";
-import { assessAptitudeRuntimeTransition, deriveXmlSignedContentDigest, type RuntimeDigest } from "./profiles/aptitudeRuntime.js";
+import { assessTs119615Consumption, type Ts119615AuthenticationEvidence } from "./standards/ts119615Coverage.js";
+import {
+  assessAptitudeRuntimeTransition,
+  deriveXmlSignedContentDigest,
+  type AptitudeRuntimeAssessment,
+  type RuntimeDigest,
+} from "./profiles/aptitudeRuntime.js";
 import { emptyPointerEvidence, parseLotl, parseLotlJson } from "./lotl.js";
 import type { LotlFormat } from "./lotl.js";
 import { assessWeBuildProfile } from "./profiles/weBuild.js";
@@ -560,19 +565,32 @@ function attachPilotResultAxes(
       result.aptitudeTrustContext = assessAptitudeTrustContext(deriveTrustEvidence(evidence, result, options.indexEntries, options.parentIndex));
     }
   }
-  const ts119615 = options.context?.ts119615;
-  if (ts119615?.target && describes(ts119615.target.source)) {
-    result.ts119615Coverage = assessTs119615Consumption(ts119615);
-  } else if (options.profile) {
-    result.ts119615Coverage = assessTs119615Consumption({ listOnly: true });
-  }
   const runtime = options.context?.runtime;
   if (runtime && options.profile && describes(runtime.candidate.artifactLocation)) {
     result.aptitudeRuntime = assessAptitudeRuntimeTransition(runtime, undefined, {
       audited: { sha256: result.fetch.sha256, signedContentDigest: auditedSignedContentDigest(result, bytes) },
     });
   }
+  const inspectorRuntime = ts119615Runtime(result.aptitudeRuntime);
+  const ts119615 = options.context?.ts119615;
+  if (ts119615?.target && describes(ts119615.target.source)) {
+    result.ts119615Coverage = assessTs119615Consumption(ts119615, inspectorRuntime);
+  } else if (options.profile) {
+    result.ts119615Coverage = assessTs119615Consumption({ listOnly: true }, inspectorRuntime);
+  }
   return result;
+}
+
+/** The Inspector's runtime decision for this list, in the shape the TS 119 615 runtime axis consumes. */
+function ts119615Runtime(runtime: AptitudeRuntimeAssessment | undefined): Ts119615AuthenticationEvidence["runtime"] {
+  if (runtime?.status !== "accepted" && runtime?.status !== "refused") return undefined;
+  return {
+    outcome: runtime.status,
+    reason: runtime.subStatus,
+    currentAtEvaluation: runtime.freshness.candidateCurrentAtEvaluation,
+    notYetValid: runtime.freshness.notYetValid,
+    overdue: runtime.freshness.overdue,
+  };
 }
 
 /**

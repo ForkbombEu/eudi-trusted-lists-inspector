@@ -429,6 +429,32 @@ describe("APTITUDE runtime result integration", () => {
     expect(status(mismatch!, "aptitude.runtime.artifact_binding")).toBe("fail");
   });
 
+  it("feeds its own runtime decision into the TS 119 615 runtime axis when the 615 evidence has none", async () => {
+    const sha256 = createHash("sha256").update(await readFile("test/fixtures/json-lote.json")).digest("hex");
+    const accepted = (await auditWith(forAudited(sha256))).ts119615Coverage!.axes.runtimeAcceptance;
+    expect(accepted).toMatchObject({ outcome: "pass", source: "inspector", usableTrustContext: true });
+
+    const refused = (await auditWith(forAudited("f".repeat(64)))).ts119615Coverage!.axes.runtimeAcceptance;
+    expect(refused).toMatchObject({ outcome: "fail", source: "inspector", usableTrustContext: false });
+    expect(refused.detail).toContain("RUNTIME_EVIDENCE_ARTIFACT_MISMATCH");
+
+    // Runtime evidence supplied inside the 615 evidence is the caller's own statement and is kept.
+    const content = await readFile("test/fixtures/json-lote.json", "utf8");
+    const callerStated = await assessArtifactContent({
+      content,
+      source: "local-json-lote",
+      contentType: "application/json",
+      strict: false,
+      includeJsonLoteChecks: true,
+      profile,
+      context: {
+        runtime: forAudited(sha256),
+        ts119615: { target: { source: "local-json-lote" }, authentication: { runtime: { outcome: "refused", reason: "caller policy" } } },
+      },
+    });
+    expect(callerStated.ts119615Coverage!.axes.runtimeAcceptance).toMatchObject({ outcome: "fail", source: "caller_supplied" });
+  });
+
   const signedXml = () => readFile("test/fixtures/ts119602-pub-eaa-signed.xml", "utf8");
   const declaredXmlDigest = Buffer.from("nfU7VLfLN+l2KUUQhg51QcdjTqpFGQEwrvB0c7ry8A0=", "base64").toString("hex");
   const xmlDigest = (value: string) => ({ source: "validated_xml_reference" as const, algorithm: "sha256" as const, value });

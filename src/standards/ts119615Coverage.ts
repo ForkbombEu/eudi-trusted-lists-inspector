@@ -156,8 +156,9 @@ export const TS119615_REQUIREMENTS: readonly Ts119615RequirementDefinition[] = O
     testPointers: [
       "test/ts119615Coverage.test.ts#keeps authentication and runtime acceptance on separate axes",
       "test/aptitudeTrustContext.test.ts#preserves a source authentication result while pilot runtime refuses an overdue list",
+      "test/aptitudeRuntime.test.ts#feeds its own runtime decision into the TS 119 615 runtime axis when the 615 evidence has none",
     ],
-    note: "EUTL_VERIFICATION_PASSED and WARNING_EUTL_NEXTUPDATE_PASSED may coexist with a pilot runtime refusal without rewriting the source result.",
+    note: "EUTL_VERIFICATION_PASSED and WARNING_EUTL_NEXTUPDATE_PASSED may coexist with a pilot runtime refusal without rewriting the source result. Without supplied runtime evidence, the Inspector's own runtime decision for the same list is used.",
   },
 ]);
 
@@ -361,8 +362,15 @@ export const TS119615_EXTERNAL_CREDENTIAL_VERIFIER_CONTRACT = Object.freeze({
   note: "Inspector does not perform this verification itself. Caller-supplied assertions are labelled as supplied evidence, never as Inspector-verified cryptography.",
 });
 
-/** Evaluate the bounded TS 119 615 consumption evidence and emit the ledger + separate axes. */
-export function assessTs119615Consumption(input: Ts119615ConsumptionEvidence = {}): Ts119615CoverageAssessment {
+/**
+ * Evaluate the bounded TS 119 615 consumption evidence and emit the ledger + separate axes.
+ * `inspectorRuntime` is the Inspector's own runtime-transition result for the same list; it
+ * fills the runtime axis only when the 615 evidence carries no runtime evidence of its own.
+ */
+export function assessTs119615Consumption(
+  input: Ts119615ConsumptionEvidence = {},
+  inspectorRuntime?: Ts119615AuthenticationEvidence["runtime"],
+): Ts119615CoverageAssessment {
   const services = input.services ?? [];
   const listOnly = input.listOnly ?? input.attestation === undefined;
   const evaluationTime = input.evaluationTime;
@@ -416,20 +424,22 @@ export function assessTs119615Consumption(input: Ts119615ConsumptionEvidence = {
       source: "not_available",
     };
 
-  const runtimeEvidence = authentication.runtime;
+  const runtimeEvidence = authentication.runtime ?? inspectorRuntime;
+  const runtimeSource = authentication.runtime ? "caller_supplied" : "inspector";
+  const runtimeOrigin = authentication.runtime ? "The supplied pilot runtime evidence" : "The Inspector's runtime assessment of this list (aptitudeRuntime)";
   const runtimeAcceptance: Ts119615CoverageAssessment["axes"]["runtimeAcceptance"] = runtimeEvidence?.outcome === "accepted"
     ? {
       outcome: "pass",
-      detail: "The supplied pilot runtime evidence accepts a current list. This is separate from source authentication.",
-      source: "caller_supplied",
+      detail: `${runtimeOrigin} accepts a current list. This is separate from source authentication.`,
+      source: runtimeSource,
       usableTrustContext: true,
       value: "accepted",
     }
     : runtimeEvidence?.outcome === "refused"
       ? {
         outcome: "fail",
-        detail: `Pilot runtime use was refused${runtimeEvidence.reason ? `: ${runtimeEvidence.reason}` : "."} Source authentication output is preserved and not rewritten.`,
-        source: "caller_supplied",
+        detail: `${runtimeOrigin} refuses pilot runtime use${runtimeEvidence.reason ? `: ${runtimeEvidence.reason}` : "."} Source authentication output is preserved and not rewritten.`,
+        source: runtimeSource,
         usableTrustContext: false,
         value: "refused",
       }
