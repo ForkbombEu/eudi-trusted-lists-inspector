@@ -37,6 +37,7 @@ function base(overrides: Partial<Ts119615ConsumptionEvidence> = {}): Ts119615Con
       hasRequiredQualifiedTypeIndication: true,
       credential: { source: "caller_supplied", outcome: "valid" },
     },
+    serviceAuthorisation: { present: true, source: "authenticated LOTL pointer to this TL" },
     ...overrides,
   };
 }
@@ -162,6 +163,30 @@ describe("ETSI TS 119 615 V1.4.1 consumption coverage", () => {
     expect(conflicting.axes.qeaaDetermination.outcome).not.toBe("pass");
   });
 
+  it("does not match through an invalid or unchecked issuing-CA path, an unrelated CA, or several matching entries", () => {
+    const viaCa = (issuingCaPath?: "valid" | "invalid" | "not_checked", outcome: "matched" | "unmatched" = "matched") => assessTs119615Consumption(base({
+      services: [{
+        serviceTypeIdentifier: EAA_Q,
+        serviceStatus: GRANTED,
+        currentAtEvaluation: true,
+        matching: { outcome, mode: "issuing_ca_path" },
+        ...(issuingCaPath ? { issuingCaPath: { outcome: issuingCaPath, source: "caller_supplied" as const } } : {}),
+      }],
+    }));
+    expect(viaCa("valid").axes.qeaaDetermination).toMatchObject({ outcome: "pass", reason: "pilot_qualified" });
+    expect(viaCa("invalid").axes.serviceMatching.outcome).toBe("fail");
+    expect(viaCa("invalid").axes.qeaaDetermination).toMatchObject({ outcome: "fail", reason: "service_matching_failed" });
+    expect(viaCa("not_checked").axes.serviceMatching.outcome).toBe("inconclusive");
+    expect(viaCa(undefined).axes.qeaaDetermination.outcome).not.toBe("pass");
+    expect(viaCa("valid", "unmatched").axes.qeaaDetermination).toMatchObject({ outcome: "fail", reason: "service_matching_failed" });
+
+    const matched = { serviceTypeIdentifier: EAA_Q, serviceStatus: GRANTED, currentAtEvaluation: true, matching: { outcome: "matched" as const, mode: "direct_identity" as const } };
+    const twoEntries = assessTs119615Consumption(base({ services: [matched, { ...matched }] }));
+    expect(twoEntries.axes.serviceMatching).toMatchObject({ outcome: "inconclusive" });
+    expect(twoEntries.axes.serviceMatching.detail).toContain("2 supplied service entries");
+    expect(twoEntries.axes.qeaaDetermination.outcome).not.toBe("pass");
+  });
+
   it("keeps authentication and runtime acceptance on separate axes", () => {
     const result = assessTs119615Consumption(base({
       authentication: {
@@ -185,6 +210,13 @@ describe("ETSI TS 119 615 V1.4.1 consumption coverage", () => {
     expect(missingAuth.axes.authentication.outcome).toBe("not_checked");
     expect(missingAuth.axes.runtimeAcceptance.outcome).toBe("not_checked");
     expect(missingAuth.axes.qeaaDetermination.outcome).not.toBe("pass");
+
+    const deniedSource = assessTs119615Consumption(base({ serviceAuthorisation: { present: false, source: "LOTL pointer review", detail: "the TL does not list this provider" } }));
+    expect(check(deniedSource, "ts119615.service.authorisation")).toMatchObject({ status: "fail" });
+    expect(deniedSource.axes.qeaaDetermination).toMatchObject({ outcome: "fail", reason: "service_authorisation_missing" });
+    const noSourceEvidence = assessTs119615Consumption(base({ serviceAuthorisation: undefined }));
+    expect(check(noSourceEvidence, "ts119615.service.authorisation")).toMatchObject({ status: "not_checked" });
+    expect(noSourceEvidence.axes.qeaaDetermination).toMatchObject({ outcome: "not_checked", reason: "service_authorisation_not_established" });
 
     const stale = assessTs119615Consumption(base({
       authentication: {

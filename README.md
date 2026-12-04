@@ -95,6 +95,8 @@ The Inspector publishes a separate `ts119615Coverage` result for the bounded TS 
 
 Source-defined LOTL/TL Status and Sub-Status are preserved verbatim. Authentication and pilot runtime acceptance are separate axes: `EUTL_VERIFICATION_PASSED` plus `WARNING_EUTL_NEXTUPDATE_PASSED` can coexist with a pilot runtime refusal for an overdue current TL, and the refusal does not rewrite the authentication outcome. A list-only input reports the 4.12 attestation-content gate as not assessed and cannot yield a QEAA pass. A caller-supplied credential-validation assertion is labelled as supplied evidence, not Inspector-verified cryptography. The external credential-verifier input/output contract and the boundary fixture are documented in `src/standards/ts119615Coverage.ts` and `test/fixtures/ts119615-credential-boundary.json`.
 
+A technical Qualified result needs, besides the gates above, source-authorisation evidence (`serviceAuthorisation.present: true`; `false` fails, absent leaves it `not_checked`), a match through an issuing-CA path only when that path is reported valid, and exactly one matching service entry of the selected type.
+
 Supply the optional evidence with `--ts119615-evidence <json>` (CLI) or `context.ts119615` (API). The evidence must name the artifact it describes in `target.source` (its source, location or final URL); it is attached only to that result. When a pilot profile is selected, every other result gets the list-only ledger instead.
 
 ### Aptitude runtime freshness and rollback evidence

@@ -77,9 +77,10 @@ export const TS119615_REQUIREMENTS: readonly Ts119615RequirementDefinition[] = O
     implementation: "partial",
     testPointers: [
       "test/ts119615Coverage.test.ts#keeps direct identity matching separate from an issuing-CA path",
+      "test/ts119615Coverage.test.ts#does not match through an invalid or unchecked issuing-CA path, an unrelated CA, or several matching entries",
       "test/aptitudeTrustContext.test.ts#actor identity matching",
     ],
-    note: "Direct service-identity matching and issuing-CA path evidence are distinct inputs. No CA anchor rule is imposed on a direct list signer or non-CA identity.",
+    note: "Direct service-identity matching and issuing-CA path evidence are distinct inputs. A CA-path match counts only with a valid issuing-CA path; several matching entries of one type stay inconclusive. No CA anchor rule is imposed on a direct list signer or non-CA identity.",
   },
   {
     id: "ts119615.service.type_status",
@@ -249,6 +250,7 @@ export interface Ts119615ConsumptionEvidence {
   services?: Ts119615ServiceEvidence[];
   history?: Ts119615HistoryEvidence;
   attestation?: Ts119615AttestationEvidence;
+  /** Evidence that the source is authorised to list this service; required for a technical Qualified result. */
   serviceAuthorisation?: {
     present: boolean;
     source: string;
@@ -451,13 +453,27 @@ export function assessTs119615Consumption(input: Ts119615ConsumptionEvidence = {
     },
   );
 
-  const matching = assessMatching(primary);
+  const matching = assessMatching(primary, services);
   add(
     "ts119615.service.certificate_matching",
     matching.outcome,
     matching.outcome === "fail" ? "error" : matching.outcome === "warn" ? "warning" : "info",
     matching.detail,
     { mode: matching.mode, matching: primary?.matching, issuingCaPath: primary?.issuingCaPath },
+  );
+
+  const authorisation = input.serviceAuthorisation;
+  const authorisationOutcome: Ts119615AxisOutcome = !authorisation ? "not_checked" : authorisation.present ? "pass" : "fail";
+  add(
+    "ts119615.service.authorisation",
+    authorisationOutcome,
+    authorisationOutcome === "fail" ? "error" : authorisationOutcome === "not_checked" ? "warning" : "info",
+    !authorisation
+      ? "No source-authorisation evidence was supplied, so the source is not shown to be authorised to list this service."
+      : authorisation.present
+        ? `Caller-supplied source-authorisation evidence is present (${authorisation.source}).`
+        : `Caller-supplied evidence states that source authorisation is missing (${authorisation.source}${authorisation.detail ? `: ${authorisation.detail}` : ""}).`,
+    { serviceAuthorisation: authorisation ?? null },
   );
 
   const eligibility = assessServiceEligibility(primary, evaluationTime);
@@ -473,6 +489,7 @@ export function assessTs119615Consumption(input: Ts119615ConsumptionEvidence = {
     listOnly,
     eligibility: eligibility.outcome,
     matching,
+    authorisationOutcome,
     authenticationOutcome,
     runtimeAcceptance,
   });
@@ -575,7 +592,10 @@ function selectPrimaryService(
   return services.find((service) => service.serviceTypeIdentifier === EAA_Q_SERVICE) ?? services[0];
 }
 
-function assessMatching(service: Ts119615ServiceEvidence | undefined): Ts119615CoverageAssessment["axes"]["serviceMatching"] {
+function assessMatching(
+  service: Ts119615ServiceEvidence | undefined,
+  services: readonly Ts119615ServiceEvidence[],
+): Ts119615CoverageAssessment["axes"]["serviceMatching"] {
   if (!service?.matching || service.matching.outcome === "not_checked") {
     return {
       outcome: "not_checked",
@@ -586,10 +606,15 @@ function assessMatching(service: Ts119615ServiceEvidence | undefined): Ts119615C
     };
   }
   const mode = service.matching.mode;
-  if (service.matching.outcome === "ambiguous" || (service.matching.conflictingEntries ?? 0) > 1) {
+  const matchedEntries = services.filter((entry) => (
+    entry.serviceTypeIdentifier === service.serviceTypeIdentifier && entry.matching?.outcome === "matched"
+  )).length;
+  if (service.matching.outcome === "ambiguous" || (service.matching.conflictingEntries ?? 0) > 1 || matchedEntries > 1) {
     return {
       outcome: "inconclusive",
-      detail: "Conflicting or multiple matching service entries were supplied; no single certificate-to-service match is asserted.",
+      detail: matchedEntries > 1
+        ? `${matchedEntries} supplied service entries of this type match the certificate; no single certificate-to-service match is asserted.`
+        : "Conflicting or multiple matching service entries were supplied; no single certificate-to-service match is asserted.",
       source: "caller_supplied",
       mode,
       directIdentitySeparateFromCaPath: true,
@@ -605,13 +630,24 @@ function assessMatching(service: Ts119615ServiceEvidence | undefined): Ts119615C
     };
   }
   if (mode === "issuing_ca_path") {
-    return {
-      outcome: "pass",
-      detail: "The issuing-CA path matches the service. This is a CA-path result, not a direct service-identity match.",
-      source: "caller_supplied",
-      mode,
-      directIdentitySeparateFromCaPath: true,
-    };
+    const path = service.issuingCaPath?.outcome;
+    return path === "valid"
+      ? {
+        outcome: "pass",
+        detail: "The certificate matches the service through a valid issuing-CA path. This is a CA-path result, not a direct service-identity match.",
+        source: "caller_supplied",
+        mode,
+        directIdentitySeparateFromCaPath: true,
+      }
+      : {
+        outcome: path === "invalid" ? "fail" : "inconclusive",
+        detail: path === "invalid"
+          ? "The match relies on an issuing-CA path that the caller reports as invalid, so the certificate is not matched to the service."
+          : "The match relies on an issuing-CA path whose validity was not supplied, so no certificate-to-service match is asserted.",
+        source: "caller_supplied",
+        mode,
+        directIdentitySeparateFromCaPath: true,
+      };
   }
   return {
     outcome: "pass",
@@ -726,6 +762,7 @@ function assessQeaa(args: {
   primary: Ts119615ServiceEvidence | undefined;
   listOnly: boolean;
   eligibility: Ts119615AxisOutcome;
+  authorisationOutcome: Ts119615AxisOutcome;
   matching: Ts119615CoverageAssessment["axes"]["serviceMatching"];
   authenticationOutcome: Ts119615AxisOutcome;
   runtimeAcceptance: Ts119615CoverageAssessment["axes"]["runtimeAcceptance"];
@@ -821,6 +858,20 @@ function assessQeaa(args: {
       outcome: "not_checked",
       reason: "authentication_not_established",
       detail: "LOTL/TL authentication is absent or inconclusive, so no technical Qualified result is asserted.",
+      serviceTypeOutcome,
+      serviceTypeDetail,
+      attestationOutcome,
+      attestationDetail,
+      historicalEntitlement,
+    };
+  }
+  if (args.authorisationOutcome !== "pass") {
+    return {
+      outcome: args.authorisationOutcome === "fail" ? "fail" : "not_checked",
+      reason: args.authorisationOutcome === "fail" ? "service_authorisation_missing" : "service_authorisation_not_established",
+      detail: args.authorisationOutcome === "fail"
+        ? "The supplied evidence states that the source is not authorised to list this service, so no technical Qualified result is asserted."
+        : "No source-authorisation evidence was supplied, so no technical Qualified result is asserted.",
       serviceTypeOutcome,
       serviceTypeDetail,
       attestationOutcome,
