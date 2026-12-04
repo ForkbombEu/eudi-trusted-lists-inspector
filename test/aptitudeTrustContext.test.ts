@@ -25,7 +25,7 @@ import {
   type TrustActorCertificate,
 } from "../src/profiles/aptitudeTrustContext.js";
 import { APTITUDE_PR135_PROFILE_ID, aptitudeLoteTypeProfileById } from "../src/profiles/aptitudePr135.js";
-import { createPilotLoTE, createSelection, createTestCertificate, pilotCompactJws, type TestCertificate } from "./helpers/aptitudeFixtures.js";
+import { createPilotLoTE, createSelection, createTestCertificate, pilotCompactJws, signCompactJws, type TestCertificate } from "./helpers/aptitudeFixtures.js";
 import type { AptitudeProfileSelection } from "../src/types.js";
 
 const PID_TYPE = aptitudeLoteTypeProfileById("pid").loteType;
@@ -588,7 +588,7 @@ describe("audit integration", () => {
         signers: [{ role: "list_signer", subject: issuer.subject, certificateFingerprintSha256: issuer.fingerprintSha256 }],
       })];
       const profile = createSelection(issuer, pid);
-      const index = JSON.stringify({
+      const indexPayload = {
         LoTE: {
           ListAndSchemeInformation: {
             LoTEType: "http://example.test/LoTEType/ListOfLists",
@@ -600,25 +600,33 @@ describe("audit integration", () => {
             PointersToOtherLoTE: [{ LoTELocation: location, LoTEQualifiers: [{ LoTEType: pid.loteType, MimeType: "application/jwt" }] }],
           },
         },
+      };
+      const indexSigner = createTestCertificate({ commonName: "Index Signer" });
+      const signedIndex = signCompactJws({ alg: "ES256", x5c: [indexSigner.base64] }, indexPayload, indexSigner);
+      // The caller's own claim about the parent signature is deliberately wrong; the Inspector audits the index itself.
+      const pointer = parentPointer({
+        declaredScope: target,
+        parentSignature: { integrity: "valid", signer: parentSigner },
+        parentAuthorisedSignerSet: parentSignerSet({
+          signers: [{ role: "pointer_parent", subject: indexSigner.subject, certificateFingerprintSha256: indexSigner.fingerprintSha256 }],
+        }),
       });
-
-      const aggregate = await runAuditFromContent(index, {
+      const auditIndex = async (index: string) => (await runAuditFromContent(index, {
         concurrency: 1,
         timeoutMs: 5_000,
         strict: false,
         includeJsonLoteChecks: true,
         fetch: true,
         profile,
-        context: {
-          aptitudeTrustContext: baseEvidence({
-            target,
-            discovery: "index_child",
-            pointer: parentPointer({ declaredScope: target }),
-            authorisedSigners,
-          }),
-        },
-      }, "0.0.0-test");
-      const fetched = aggregate.json.results.find((entry) => entry.location === location)!;
+        context: { aptitudeTrustContext: baseEvidence({ target, discovery: "index_child", pointer, authorisedSigners }) },
+      }, "0.0.0-test")).json.results.find((entry) => entry.location === location)!;
+
+      const unsigned = (await auditIndex(JSON.stringify(indexPayload))).aptitudeTrustContext!;
+      expect(axis(unsigned, "pointerConsistency").outcome).toBe("fail");
+      expect(axis(unsigned, "signerAuthorisation").outcome).toBe("fail");
+      expect(unsigned.checks).toEqual(expect.arrayContaining([expect.objectContaining({ id: "aptitude.trust.signer.untrusted_parent", status: "fail" })]));
+
+      const fetched = await auditIndex(signedIndex);
       const direct = await assessArtifactContent({
         content: child,
         source: location,

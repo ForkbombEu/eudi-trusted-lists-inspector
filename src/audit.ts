@@ -6,7 +6,13 @@ import { fetchArtifact, saveFetchedArtifact } from "./fetcher.js";
 import { isUrl, loadInput } from "./input.js";
 import { assessJsonLote } from "./json/loteChecks.js";
 import { assessAptitudeProfile } from "./profiles/aptitudePr135Assessment.js";
-import { assessAptitudeTrustContext, type QeaaRouteRequest, type TrustIndexEntry } from "./profiles/aptitudeTrustContext.js";
+import {
+  assessAptitudeTrustContext,
+  type PointerContextEvidence,
+  type QeaaRouteRequest,
+  type SignatureAxes,
+  type TrustIndexEntry,
+} from "./profiles/aptitudeTrustContext.js";
 import { assessTs119615Consumption } from "./standards/ts119615Coverage.js";
 import { assessAptitudeRuntimeTransition, deriveXmlSignedContentDigest, type RuntimeDigest } from "./profiles/aptitudeRuntime.js";
 import { emptyPointerEvidence, parseLotl, parseLotlJson } from "./lotl.js";
@@ -195,7 +201,8 @@ export async function runAuditInMemory(options: InMemoryAuditOptions, tool: stri
     })),
   });
 
-  const results = await mapConcurrent(parsedLotl.pointers, options.concurrency, (pointer) => auditPointer(pointer, options));
+  const parentIndex: ParentIndexEvidence = { source: options.source, signature: indexSignature(lotlAssessment) };
+  const results = await mapConcurrent(parsedLotl.pointers, options.concurrency, (pointer) => auditPointer(pointer, { ...options, parentIndex }));
   const weBuildProfile = assessWeBuildProfile(parsedLotl, results);
   const fixtureReadiness = assessFixtureReadiness({
     source: options.source,
@@ -355,7 +362,7 @@ export async function assessArtifactContent(options: AssessArtifactContentOption
   return assessArtifactBytes(base, bytes, options.contentType, options);
 }
 
-async function auditPointer(pointer: PointerInfo, options: AuditCoreOptions): Promise<TrustedListAuditResult> {
+async function auditPointer(pointer: PointerInfo, options: AuditCoreOptions & { parentIndex?: ParentIndexEvidence }): Promise<TrustedListAuditResult> {
   const base: TrustedListAuditResult = {
     id: resultId(pointer),
     index: pointer.index,
@@ -413,7 +420,7 @@ async function assessArtifactBytes(
   base: TrustedListAuditResult,
   bytes: Buffer,
   contentType: string | undefined,
-  options: Pick<AuditCoreOptions, "strict" | "includeJsonLoteChecks" | "xsd" | "context" | "profile"> & { timeoutMs?: number },
+  options: Pick<AuditCoreOptions, "strict" | "includeJsonLoteChecks" | "xsd" | "context" | "profile"> & { timeoutMs?: number; parentIndex?: ParentIndexEvidence },
 ): Promise<TrustedListAuditResult> {
   const detected = detectArtifact(bytes, contentType);
   base.detected = {
@@ -542,7 +549,7 @@ async function applyContext(
 function attachPilotResultAxes(
   result: TrustedListAuditResult,
   bytes: Buffer,
-  options: Pick<AssessArtifactContentOptions, "context" | "profile" | "indexEntries">,
+  options: Pick<AssessArtifactContentOptions, "context" | "profile" | "indexEntries"> & { parentIndex?: ParentIndexEvidence },
 ): TrustedListAuditResult {
   const describes = (location: string) => [result.source, result.location, result.fetch.finalUrl].includes(location);
   const evidence = options.context?.aptitudeTrustContext;
@@ -550,7 +557,7 @@ function attachPilotResultAxes(
     const typeMatches = options.profile.requestedLoteType === evidence.target.requestedLoteType;
     const profileMatches = options.profile.id === evidence.target.profileId;
     if (describes(evidence.target.source) && typeMatches && profileMatches) {
-      result.aptitudeTrustContext = assessAptitudeTrustContext(deriveTrustEvidence(evidence, result, options.indexEntries));
+      result.aptitudeTrustContext = assessAptitudeTrustContext(deriveTrustEvidence(evidence, result, options.indexEntries, options.parentIndex));
     }
   }
   const ts119615 = options.context?.ts119615;
@@ -586,12 +593,15 @@ function deriveTrustEvidence(
   evidence: NonNullable<TrustListContextOptions["aptitudeTrustContext"]>,
   result: TrustedListAuditResult,
   indexEntries: readonly TrustIndexEntry[] | undefined,
+  parentIndex: ParentIndexEvidence | undefined,
 ): NonNullable<TrustListContextOptions["aptitudeTrustContext"]> {
+  const pointer = derivePointer(evidence, result, parentIndex);
   const profile = result.aptitudeProfile;
   if (!profile) {
     return {
       ...evidence,
       signature: { ...evidence.signature, integrity: "not_checked", signer: undefined, source: "caller_supplied" },
+      pointer,
       qeaaRoute: deriveQeaaRoute(evidence.qeaaRoute, indexEntries, false),
     };
   }
@@ -609,8 +619,49 @@ function deriveTrustEvidence(
   return {
     ...evidence,
     signature: { ...evidence.signature, integrity, signer, source: "inspector" },
+    pointer,
     pivots: { ...evidence.pivots, lotePivotRequested: lotePivotRequested || Boolean(evidence.pivots?.lotePivotRequested) },
     qeaaRoute: deriveQeaaRoute(evidence.qeaaRoute, indexEntries, integrity === "valid"),
+  };
+}
+
+/** What the audited index establishes about a child the Inspector fetched through it. */
+interface ParentIndexEvidence {
+  source: string;
+  signature: SignatureAxes;
+}
+
+/** The index's own signature result and, only when it verified, its signer, from the Inspector's checks. */
+function indexSignature(index: TrustedListAuditResult): SignatureAxes {
+  const verification = [...index.ts119612.checks, ...index.ts119602.checks].find((entry) => (
+    entry.id === "json_lote.signature.jades_cryptographic_verification_result" || entry.id === "signature.cryptographic_verification_result"
+  ))?.status;
+  const integrity = verification === "pass" ? "valid" : verification === "fail" ? "invalid" : "not_checked";
+  const certificate = index.extracted?.certificates?.find((entry) => entry.source === "json_signature" || entry.source === "xml_signature");
+  const signer = integrity === "valid" && certificate
+    ? { role: "pointer_parent" as const, subject: certificate.subject ?? "unknown", certificateFingerprintSha256: certificate.fingerprintSha256 }
+    : undefined;
+  return { integrity, signer, source: "inspector" };
+}
+
+/**
+ * For a child discovered through an audited index, the Inspector itself knows
+ * the parent, whether the parent's signature verified, and whether the child was
+ * fetched from the pointer location without a redirect; caller claims about
+ * these are replaced. The caller's delegated signer set and scope are kept.
+ */
+function derivePointer(
+  evidence: NonNullable<TrustListContextOptions["aptitudeTrustContext"]>,
+  result: TrustedListAuditResult,
+  parentIndex: ParentIndexEvidence | undefined,
+): PointerContextEvidence | undefined {
+  if (!parentIndex || evidence.discovery !== "index_child") return evidence.pointer;
+  return {
+    ...evidence.pointer,
+    discovery: "index_child",
+    parentSource: parentIndex.source,
+    parentSignature: parentIndex.signature,
+    locationMatchesParent: result.fetch.finalUrl === undefined || result.fetch.finalUrl === result.location,
   };
 }
 

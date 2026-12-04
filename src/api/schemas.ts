@@ -246,6 +246,21 @@ const trustActorCertificate = {
   },
 } as const;
 
+const trustAuthorisedSignerSet = {
+  type: "object",
+  required: ["scope", "role", "signers", "materialSource", "materialIndependentlyAuthenticated", "origin"],
+  additionalProperties: false,
+  properties: {
+    scope: trustScope,
+    role: { type: "string", enum: ["list_signer", "pointer_parent"] },
+    signers: { type: "array", minItems: 1, maxItems: 64, items: trustSignerIdentity },
+    materialSource: { type: "string", minLength: 1 },
+    materialIndependentlyAuthenticated: { type: "boolean" },
+    origin: { type: "string", minLength: 1 },
+    publicationSha256: { type: "string", pattern: "^[A-Fa-f0-9]{64}$" },
+  },
+} as const;
+
 const aptitudeTrustContextEvidence = {
   type: "object",
   required: ["target", "discovery", "signature", "oja", "authorisedSigners"],
@@ -280,20 +295,7 @@ const aptitudeTrustContextEvidence = {
     authorisedSigners: {
       type: "array",
       maxItems: 32,
-      items: {
-        type: "object",
-        required: ["scope", "role", "signers", "materialSource", "materialIndependentlyAuthenticated", "origin"],
-        additionalProperties: false,
-        properties: {
-          scope: trustScope,
-          role: { type: "string", enum: ["list_signer", "pointer_parent"] },
-          signers: { type: "array", minItems: 1, maxItems: 64, items: trustSignerIdentity },
-          materialSource: { type: "string", minLength: 1 },
-          materialIndependentlyAuthenticated: { type: "boolean" },
-          origin: { type: "string", minLength: 1 },
-          publicationSha256: { type: "string", pattern: "^[A-Fa-f0-9]{64}$" },
-        },
-      },
+      items: trustAuthorisedSignerSet,
     },
     pointer: {
       type: "object",
@@ -311,6 +313,7 @@ const aptitudeTrustContextEvidence = {
             signer: trustSignerIdentity,
           },
         },
+        parentAuthorisedSignerSet: trustAuthorisedSignerSet,
         locationMatchesParent: { type: "boolean" },
         parentTypeMatchesRequest: { type: "boolean" },
         declaredScope: trustScope,

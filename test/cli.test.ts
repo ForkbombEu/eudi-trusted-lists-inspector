@@ -103,6 +103,38 @@ describe("CLI exports", () => {
     expect(elsewhere.stderr).toContain("--ts119615-evidence names elsewhere.jwt, which matches no audited list; it was not applied.");
   });
 
+  it("accepts a delegated parent signer set for an index-child trust context", async () => {
+    const scratch = await mkdtemp(join(tmpdir(), "tl-audit-parent-"));
+    outDirs.push(scratch);
+    const trustContext = JSON.parse(await readFile("test/fixtures/aptitude-trust-context.json", "utf8")) as {
+      target: Record<string, unknown>;
+      discovery: string;
+      pointer?: unknown;
+    };
+    const parentSigner = { role: "pointer_parent", subject: "CN=Index Signer,O=Example,C=EU", certificateFingerprintSha256: "e".repeat(64) };
+    trustContext.discovery = "index_child";
+    trustContext.pointer = {
+      discovery: "index_child",
+      parentSource: "https://index.example/lotl.json",
+      parentSignature: { integrity: "valid", signer: parentSigner },
+      parentAuthorisedSignerSet: {
+        scope: { ...trustContext.target, source: "https://index.example/lotl.json" },
+        role: "pointer_parent",
+        signers: [parentSigner],
+        materialSource: "https://index.example/lotl.json",
+        materialIndependentlyAuthenticated: false,
+        origin: "local fixture supplied by the caller",
+      },
+      locationMatchesParent: true,
+    };
+    await writeFile(join(scratch, "index-child.json"), JSON.stringify(trustContext));
+    const run = await cli([...PILOT, "--trust-context", join(scratch, "index-child.json")]);
+    expect(run.stderr).toBe("");
+    const result = JSON.parse(await readFile(join(run.outDir, "report.json"), "utf8")) as TrustedListAuditResult;
+    // Without the index audited here, the caller's parent evidence is all there is, and it is labelled as such.
+    expect(result.aptitudeTrustContext?.axes.signerAuthorisation).toMatchObject({ outcome: "pass", authority: "caller_authenticated_parent" });
+  });
+
   it("writes the single artifact's JSON, Markdown and PDF export set with --artifact --list-exports", async () => {
     const run = await cli([...PILOT, "--list-exports"]);
     expect(run.stderr).toBe("");
