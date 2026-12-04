@@ -502,6 +502,28 @@ describe("ETSI TS 119 602 Annex D-I profile validation", () => {
     }
   });
 
+  it("rejects a keyCertSign-only certificate with CA=false instead of treating it as an issuing CA", () => {
+    for (const profile of ["pid_providers", "wallet_providers"] as const) {
+      const input = profileInput(profile);
+      input.entities.entities[0].name = [{ language: "en", value: "Test" }];
+      input.entities.entities[0].services[0].identity.certificates[0].value = certificateConsistencyFixtures.keyCertSignNotCa;
+      const check = find(buildTs119602ProfileFindings(input), `ts119602.profile.${profile}.service`);
+      expect(check).toMatchObject({ status: "fail", severity: "error", message: expect.stringContaining("RFC 5280 section 4.2.1.9") });
+      const observation = certificatePurposeObservation(check);
+      expect(observation).toMatchObject({
+        role: "inconsistent_extensions",
+        outcome: "incompatible",
+        ca: false,
+        basicConstraintsPresent: true,
+        keyUsagePresent: true,
+        violatedRule: expect.stringContaining("RFC 5280 section 4.2.1.9"),
+        reason: expect.stringContaining("BasicConstraints asserts CA=false"),
+      });
+      // No direct-signing usage is present, so the rejection does not depend on one.
+      expect(observation.keyUsage).toEqual(["keyCertSign"]);
+    }
+  });
+
   it("evaluates CA=true with direct and keyCertSign usages under the role policy", () => {
     for (const profile of ["pid_providers", "wallet_providers"] as const) {
       const input = profileInput(profile);
