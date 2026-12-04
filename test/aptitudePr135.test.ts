@@ -453,6 +453,29 @@ describe("APTITUDE PR #135 pilot profile", () => {
     expect(expired.subStatus).toBe("LOTE_EXPIRED");
   });
 
+  it("fails the pilot when a service lacks ServiceInformation or is not an object", () => {
+    const certificate = createTestCertificate();
+    const pid = aptitudeLoteTypeProfileById("pid");
+    const withService = (service: unknown) => {
+      const loTE = createPilotLoTE(pid, certificate);
+      ((loTE.TrustedEntitiesList as unknown[])[0] as Record<string, unknown>).TrustedEntityServices = [service];
+      return pilotResult("pid", certificate, { loTE });
+    };
+    const valid = (((createPilotLoTE(pid, certificate).TrustedEntitiesList as unknown[])[0] as Record<string, unknown>).TrustedEntityServices as unknown[])[0] as Record<string, unknown>;
+
+    for (const service of [{}, { ServiceInformation: "not an object" }, { ...valid, ServiceInformation: undefined }]) {
+      const result = withService(service);
+      expect(result.status).toBe("PROCESS_FAILED");
+      expect(statusOf(result, "aptitude.pr135.entity.0.service.0.service_information")).toBe("fail");
+      // Nothing is checked inside a ServiceInformation that is not there.
+      expect(result.checks.some((check) => check.id === "aptitude.pr135.entity.0.service.0.service_type_identifier")).toBe(false);
+    }
+
+    const notAnObject = withService("not a service");
+    expect(notAnObject.status).toBe("PROCESS_FAILED");
+    expect(statusOf(notAnObject, "aptitude.pr135.entity.0.service.0.structure")).toBe("fail");
+  });
+
   it("rejects unrecognized critical service extensions and enforces the Wallet extension", () => {
     const certificate = createTestCertificate();
     const wallet = aptitudeLoteTypeProfileById("wallet");
