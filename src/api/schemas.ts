@@ -359,6 +359,15 @@ const aptitudeTrustContextEvidence = {
         subStatus: { type: "string" },
       },
     },
+    pivots: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        lotePivotRequested: { type: "boolean" },
+        lotlArchivedPivotRequested: { type: "boolean" },
+        archivedUsedAsCurrent: { type: "boolean" },
+      },
+    },
   },
 } as const;
 

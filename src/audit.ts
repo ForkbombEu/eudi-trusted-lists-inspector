@@ -580,9 +580,11 @@ function deriveTrustEvidence(
       certificateFingerprintSha256: certificate.fingerprintSha256,
     }
     : undefined;
+  const lotePivotRequested = profile.checks.find((entry) => entry.id === "aptitude.pr135.lote.pointers_to_other_lote")?.status === "fail";
   return {
     ...evidence,
     signature: { ...evidence.signature, integrity, signer, source: "inspector" },
+    pivots: { ...evidence.pivots, lotePivotRequested: lotePivotRequested || Boolean(evidence.pivots?.lotePivotRequested) },
   };
 }
 

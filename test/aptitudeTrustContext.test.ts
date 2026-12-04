@@ -4,7 +4,6 @@ import { assessArtifactContent, runAuditFromContent } from "../src/audit.js";
 import { renderMarkdownReport } from "../src/report/markdownReport.js";
 import {
   APTITUDE_EAA_LOTE_TYPE,
-  APTITUDE_PR135_PROFILE_ID,
   assessAnchorEquivalence,
   assessAptitudeTrustContext,
   assessPivotPolicy,
@@ -20,7 +19,8 @@ import {
   type SignerIdentity,
   type TrustActorCertificate,
 } from "../src/profiles/aptitudeTrustContext.js";
-import { aptitudeLoteTypeProfileById } from "../src/profiles/aptitudePr135.js";
+import { APTITUDE_PR135_PROFILE_ID, aptitudeLoteTypeProfileById } from "../src/profiles/aptitudePr135.js";
+import { createPilotLoTE, createSelection, createTestCertificate, pilotCompactJws } from "./helpers/aptitudeFixtures.js";
 
 const PID_TYPE = aptitudeLoteTypeProfileById("pid").loteType;
 const EAA_Q = "http://uri.etsi.org/TrstSvc/Svctype/EAA/Q";
@@ -442,6 +442,34 @@ describe("audit integration", () => {
     expect(matching.aptitudeTrustContext).toBeDefined();
     expect(other.aptitudeTrustContext).toBeUndefined();
     expect(noProfile.aptitudeTrustContext).toBeUndefined();
+  });
+
+  it("reports pivot use in the trust context, detecting LoTE pivots in the verified pilot LoTE", async () => {
+    const certificate = createTestCertificate();
+    const pid = aptitudeLoteTypeProfileById("pid");
+    const audit = async (loTE: Record<string, unknown>, pivots?: AptitudeTrustContextEvidence["pivots"]) => (await assessArtifactContent({
+      content: pilotCompactJws(loTE, certificate),
+      source: "pilot-lote.jwt",
+      contentType: "application/jwt",
+      strict: false,
+      includeJsonLoteChecks: true,
+      profile: createSelection(certificate, pid),
+      context: { aptitudeTrustContext: baseEvidence({ target: { ...scope, source: "pilot-lote.jwt" }, pivots }) },
+    })).aptitudeTrustContext!;
+    const status = (result: AptitudeTrustContextAssessment, id: string) => result.checks.find((check) => check.id === id)?.status;
+
+    const plain = await audit(createPilotLoTE(pid, certificate));
+    expect(status(plain, "aptitude.pivot.lote.disabled")).toBe("pass");
+    expect(plain.routing.pivots).toMatchObject({ lotePivots: "disabled", lotlArchivedPivots: "enabled", lotePivotRequested: false });
+
+    const withPivots = createPilotLoTE(pid, certificate);
+    (withPivots.ListAndSchemeInformation as Record<string, unknown>).PointersToOtherLoTE = [{ LoTELocation: "https://example.test/other.json" }];
+    const pivoting = await audit(withPivots);
+    expect(status(pivoting, "aptitude.pivot.lote.disabled")).toBe("fail");
+    expect(pivoting.routing.pivots.lotePivotRequested).toBe(true);
+
+    const archivedAsCurrent = await audit(createPilotLoTE(pid, certificate), { archivedUsedAsCurrent: true });
+    expect(status(archivedAsCurrent, "aptitude.pivot.lotl.archived")).toBe("fail");
   });
 
   it("renders the independent axes in Markdown", async () => {

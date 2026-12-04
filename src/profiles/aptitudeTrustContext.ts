@@ -135,6 +135,12 @@ export interface AptitudeTrustContextEvidence {
     status: "PROCESS_PASSED" | "PROCESS_FAILED" | "not_checked";
     subStatus?: string;
   };
+  /** Pivot use around the assessed list; the Inspector sets `lotePivotRequested` from the pilot LoTE itself. */
+  pivots?: {
+    lotePivotRequested?: boolean;
+    lotlArchivedPivotRequested?: boolean;
+    archivedUsedAsCurrent?: boolean;
+  };
 }
 
 export interface TrustAxis {
@@ -192,6 +198,7 @@ export interface AptitudeTrustContextAssessment {
   /** Route decisions made by the Inspector from the scope and supplied evidence. */
   routing: {
     eaaType: EaaTypeRoute;
+    pivots: Omit<PivotPolicyAssessment, "checks"> & { lotePivotRequested: boolean; archivedUsedAsCurrent: boolean };
   };
   pilotAuthority: "not_established";
   checks: CheckResult[];
@@ -381,6 +388,9 @@ export function assessAptitudeTrustContext(evidence: AptitudeTrustContextEvidenc
     : assessedService;
   add("aptitude.trust.service.eligibility", service.outcome, service.outcome === "fail" ? "error" : "info", service.detail, service.evidence);
 
+  const pivotPolicy = assessPivotPolicy(evidence.pivots);
+  checks.push(...pivotPolicy.checks);
+
   const institutional: TrustAxis = evidence.institutionalAuthority?.outcome === "caller_supplied_reference"
     ? {
       outcome: "not_checked",
@@ -458,7 +468,16 @@ export function assessAptitudeTrustContext(evidence: AptitudeTrustContextEvidenc
     processResult: { ...processResult },
     pathResult,
     credentialValidity,
-    routing: { eaaType },
+    routing: {
+      eaaType,
+      pivots: {
+        lotePivots: pivotPolicy.lotePivots,
+        lotlArchivedPivots: pivotPolicy.lotlArchivedPivots,
+        archivedCanSubstituteCurrent: pivotPolicy.archivedCanSubstituteCurrent,
+        lotePivotRequested: Boolean(evidence.pivots?.lotePivotRequested),
+        archivedUsedAsCurrent: Boolean(evidence.pivots?.archivedUsedAsCurrent),
+      },
+    },
     pilotAuthority: "not_established",
     checks,
     limitations: [

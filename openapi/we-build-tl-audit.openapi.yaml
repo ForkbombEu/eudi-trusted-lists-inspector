@@ -956,7 +956,7 @@ components:
         aptitudeTrustContext:
           type: object
           additionalProperties: true
-          description: Scoped APTITUDE trust-source evidence. The Inspector reports signature integrity, signer authorisation, pointer consistency, runtime acceptance, service eligibility and institutional authority as separate axes; the unsigned OJA input is never reported as independently authenticated.
+          description: Scoped APTITUDE trust-source evidence. The Inspector reports signature integrity, signer authorisation, pointer consistency, runtime acceptance, service eligibility and institutional authority as separate axes; the unsigned OJA input is never reported as independently authenticated. Optional `pivots` (lotePivotRequested, lotlArchivedPivotRequested, archivedUsedAsCurrent) feed the pilot pivot policy reported under `routing.pivots`.
         ts119615:
           type: object
           additionalProperties: true

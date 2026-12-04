@@ -291,7 +291,17 @@ export function createResultAxisBlocks(): (result: Record<string, unknown>) => R
                 "; service identity " +
                 text(roles.serviceIdentity?.subject),
             },
-            { label: "Routing", value: "EAA type " + text(routing.eaaType) },
+            {
+              label: "Routing",
+              value:
+                "EAA type " +
+                text(routing.eaaType) +
+                "; LoTE pivots " +
+                text((routing.pivots as Record<string, unknown> | undefined)?.lotePivots) +
+                ", LOTL archived pivots " +
+                text((routing.pivots as Record<string, unknown> | undefined)?.lotlArchivedPivots) +
+                " (never a current list)",
+            },
           ],
         };
       },
