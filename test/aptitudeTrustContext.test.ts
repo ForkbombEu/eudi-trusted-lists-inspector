@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import { assessArtifactContent, runAuditFromContent } from "../src/audit.js";
 import { renderMarkdownReport } from "../src/report/markdownReport.js";
+import { createResultAxisBlocks } from "../src/report/findingPresentation.js";
 import {
   APTITUDE_EAA_LOTE_TYPE,
   assessAnchorEquivalence,
@@ -470,6 +471,57 @@ describe("audit integration", () => {
 
     const archivedAsCurrent = await audit(createPilotLoTE(pid, certificate), { archivedUsedAsCurrent: true });
     expect(status(archivedAsCurrent, "aptitude.pivot.lotl.archived")).toBe("fail");
+  });
+
+  it("dispatches QEAA over the audited index pointers and over caller-supplied WE BUILD service evidence", async () => {
+    const lotl = await readFile("test/fixtures/lotl-ts119612.xml", "utf8");
+    const certificate = createTestCertificate();
+    const indexDispatch = async (requestedTerritory: string) => (await runAuditFromContent(lotl, {
+      concurrency: 1,
+      timeoutMs: 1_000,
+      strict: false,
+      includeJsonLoteChecks: false,
+      fetch: false,
+      profile: createSelection(certificate, aptitudeLoteTypeProfileById("pid")),
+      context: {
+        aptitudeTrustContext: baseEvidence({
+          target: { ...scope, source: "request-body" },
+          qeaaRoute: { indexKind: "aptitude", requestedTerritory },
+        }),
+      },
+    }, "0.0.0-test")).json.lotlAssessment!.aptitudeTrustContext!;
+    const status = (result: AptitudeTrustContextAssessment, id: string) => result.checks.find((check) => check.id === id)?.status;
+
+    const italy = await indexDispatch("IT");
+    expect(italy.routing.qeaa).toMatchObject({
+      entriesSource: "inspector",
+      route: "aptitude_lotl_tl",
+      selectedLocation: "https://example.test/member-state.xml",
+      loteFallback: "refused",
+      qeaaEstablished: false,
+    });
+    expect(status(italy, "aptitude.dispatch.qeaa.pointer")).toBe("not_checked");
+    expect(JSON.stringify(createResultAxisBlocks()({ aptitudeTrustContext: italy }))).toContain(
+      "aptitude index, territory IT: route aptitude_lotl_tl via https://example.test/member-state.xml; LoTE fallback refused; QEAA established no (entries: inspector)",
+    );
+
+    const germany = await indexDispatch("DE");
+    expect(germany.routing.qeaa).toMatchObject({ route: "none", loteFallback: "refused" });
+    expect(status(germany, "aptitude.dispatch.qeaa.pointer")).toBe("fail");
+
+    const weBuildWithoutEntries = assessAptitudeTrustContext(baseEvidence({ qeaaRoute: { indexKind: "we_build", requestedTerritory: "IT" } }));
+    expect(weBuildWithoutEntries.routing.qeaa?.entriesSource).toBe("not_available");
+    expect(status(weBuildWithoutEntries, "we_build.dispatch.qeaa.service_evidence")).toBe("not_checked");
+
+    const weBuild = assessAptitudeTrustContext(baseEvidence({
+      qeaaRoute: {
+        indexKind: "we_build",
+        requestedTerritory: "IT",
+        entries: [{ location: "https://example.test/mixed.xml", declaredEuGeneric: true, services: [{ serviceTypeIdentifier: EAA_Q, serviceTypeRole: "eaa_q" }] }],
+      },
+    }));
+    expect(weBuild.routing.qeaa).toMatchObject({ entriesSource: "caller_supplied", route: "we_build_service_evidence", qeaaEstablished: true });
+    expect(status(weBuild, "we_build.dispatch.qeaa.service_evidence")).toBe("pass");
   });
 
   it("renders the independent axes in Markdown", async () => {

@@ -6,7 +6,7 @@ import { fetchArtifact, saveFetchedArtifact } from "./fetcher.js";
 import { isUrl, loadInput } from "./input.js";
 import { assessJsonLote } from "./json/loteChecks.js";
 import { assessAptitudeProfile } from "./profiles/aptitudePr135Assessment.js";
-import { assessAptitudeTrustContext } from "./profiles/aptitudeTrustContext.js";
+import { assessAptitudeTrustContext, type QeaaRouteRequest, type TrustIndexEntry } from "./profiles/aptitudeTrustContext.js";
 import { assessTs119615Consumption } from "./standards/ts119615Coverage.js";
 import { assessAptitudeRuntimeTransition } from "./profiles/aptitudeRuntime.js";
 import { emptyPointerEvidence, parseLotl, parseLotlJson } from "./lotl.js";
@@ -91,6 +91,8 @@ export interface AssessArtifactContentOptions {
   context?: TrustListContextOptions;
   timeoutMs?: number;
   profile?: AptitudeProfileSelection;
+  /** Pointers of the index this content is; trust-context QEAA dispatch reads them. */
+  indexEntries?: readonly TrustIndexEntry[];
 }
 
 export async function runAudit(options: CliOptions, tool: string | BuildInfo): Promise<AuditReport> {
@@ -185,6 +187,12 @@ export async function runAuditInMemory(options: InMemoryAuditOptions, tool: stri
     context: options.fetch ? options.context : options.context ? { ...options.context, dereference: false } : undefined,
     timeoutMs: options.timeoutMs,
     profile: options.profile,
+    indexEntries: parsedLotl.pointers.map((pointer) => ({
+      location: pointer.location,
+      territory: pointer.declared.schemeTerritory,
+      mimeType: pointer.declared.mimeType,
+      declaredLoteType: pointer.declared.loteType,
+    })),
   });
 
   const results = await mapConcurrent(parsedLotl.pointers, options.concurrency, (pointer) => auditPointer(pointer, options));
@@ -533,7 +541,7 @@ async function applyContext(
 
 function attachPilotResultAxes(
   result: TrustedListAuditResult,
-  options: Pick<AuditCoreOptions, "context" | "profile">,
+  options: Pick<AssessArtifactContentOptions, "context" | "profile" | "indexEntries">,
 ): TrustedListAuditResult {
   const describes = (location: string) => [result.source, result.location, result.fetch.finalUrl].includes(location);
   const evidence = options.context?.aptitudeTrustContext;
@@ -541,7 +549,7 @@ function attachPilotResultAxes(
     const typeMatches = options.profile.requestedLoteType === evidence.target.requestedLoteType;
     const profileMatches = options.profile.id === evidence.target.profileId;
     if (describes(evidence.target.source) && typeMatches && profileMatches) {
-      result.aptitudeTrustContext = assessAptitudeTrustContext(deriveTrustEvidence(evidence, result));
+      result.aptitudeTrustContext = assessAptitudeTrustContext(deriveTrustEvidence(evidence, result, options.indexEntries));
     }
   }
   const ts119615 = options.context?.ts119615;
@@ -562,12 +570,14 @@ function attachPilotResultAxes(
 function deriveTrustEvidence(
   evidence: NonNullable<TrustListContextOptions["aptitudeTrustContext"]>,
   result: TrustedListAuditResult,
+  indexEntries: readonly TrustIndexEntry[] | undefined,
 ): NonNullable<TrustListContextOptions["aptitudeTrustContext"]> {
   const profile = result.aptitudeProfile;
   if (!profile) {
     return {
       ...evidence,
       signature: { ...evidence.signature, integrity: "not_checked", signer: undefined, source: "caller_supplied" },
+      qeaaRoute: deriveQeaaRoute(evidence.qeaaRoute, indexEntries, false),
     };
   }
   const verification = profile.checks.find((entry) => entry.id === "aptitude.pr135.signature.verification")?.status;
@@ -585,6 +595,21 @@ function deriveTrustEvidence(
     ...evidence,
     signature: { ...evidence.signature, integrity, signer, source: "inspector" },
     pivots: { ...evidence.pivots, lotePivotRequested: lotePivotRequested || Boolean(evidence.pivots?.lotePivotRequested) },
+    qeaaRoute: deriveQeaaRoute(evidence.qeaaRoute, indexEntries, integrity === "valid"),
+  };
+}
+
+/** Fill APTITUDE QEAA dispatch entries from the audited index pointers when the caller supplied none. */
+function deriveQeaaRoute(
+  request: QeaaRouteRequest | undefined,
+  indexEntries: readonly TrustIndexEntry[] | undefined,
+  indexAuthenticated: boolean,
+): QeaaRouteRequest | undefined {
+  if (!request || request.entries || request.indexKind !== "aptitude" || !indexEntries) return request;
+  return {
+    ...request,
+    entries: indexEntries.map((entry) => ({ ...entry, authenticatedParent: indexAuthenticated })),
+    entriesSource: "inspector",
   };
 }
 

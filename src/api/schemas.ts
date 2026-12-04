@@ -218,6 +218,21 @@ const trustScope = {
   },
 } as const;
 
+const trustServiceEvidence = {
+  type: "object",
+  required: ["serviceTypeIdentifier", "serviceTypeRole"],
+  additionalProperties: false,
+  properties: {
+    serviceTypeIdentifier: { type: "string", format: "uri" },
+    serviceTypeRole: { type: "string", enum: ["eaa", "eaa_q", "other"] },
+    status: { type: "string" },
+    evaluatedAt: { type: "string", format: "date-time" },
+    directIdentityMatched: { type: "boolean" },
+    certificatePathDomain: { type: "string", enum: ["issuing_ca", "direct_list_signer", "none"] },
+    sourceReference: { type: "string" },
+  },
+} as const;
+
 const aptitudeTrustContextEvidence = {
   type: "object",
   required: ["target", "discovery", "signature", "oja", "authorisedSigners"],
@@ -306,20 +321,7 @@ const aptitudeTrustContextEvidence = {
         },
       },
     },
-    service: {
-      type: "object",
-      required: ["serviceTypeIdentifier", "serviceTypeRole"],
-      additionalProperties: false,
-      properties: {
-        serviceTypeIdentifier: { type: "string", format: "uri" },
-        serviceTypeRole: { type: "string", enum: ["eaa", "eaa_q", "other"] },
-        status: { type: "string" },
-        evaluatedAt: { type: "string", format: "date-time" },
-        directIdentityMatched: { type: "boolean" },
-        certificatePathDomain: { type: "string", enum: ["issuing_ca", "direct_list_signer", "none"] },
-        sourceReference: { type: "string" },
-      },
-    },
+    service: trustServiceEvidence,
     pathValidation: {
       type: "object",
       required: ["outcome", "source"],
@@ -366,6 +368,34 @@ const aptitudeTrustContextEvidence = {
         lotePivotRequested: { type: "boolean" },
         lotlArchivedPivotRequested: { type: "boolean" },
         archivedUsedAsCurrent: { type: "boolean" },
+      },
+    },
+    qeaaRoute: {
+      type: "object",
+      required: ["indexKind", "requestedTerritory"],
+      additionalProperties: false,
+      properties: {
+        indexKind: { type: "string", enum: ["aptitude", "we_build"] },
+        requestedTerritory: { type: "string", minLength: 2 },
+        entries: {
+          type: "array",
+          maxItems: 256,
+          items: {
+            type: "object",
+            required: ["location"],
+            additionalProperties: false,
+            properties: {
+              location: { type: "string", minLength: 1 },
+              territory: { type: "string" },
+              mimeType: { type: "string" },
+              declaredLoteType: { type: "string" },
+              declaredEuGeneric: { type: "boolean" },
+              signers: { type: "array", maxItems: 64, items: trustSignerIdentity },
+              services: { type: "array", maxItems: 256, items: trustServiceEvidence },
+              authenticatedParent: { type: "boolean" },
+            },
+          },
+        },
       },
     },
   },

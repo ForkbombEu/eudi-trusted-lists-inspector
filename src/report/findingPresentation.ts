@@ -114,6 +114,20 @@ export function createResultAxisBlocks(): (result: Record<string, unknown>) => R
     "Separate result axis. This named pilot-profile result never replaces, waives or erases the strict ETSI TS 119 612/602 findings, and it is not an official EU qualification. The OJA bootstrap is an unsigned pilot assumption, not an authenticated root of trust.";
   const text = (value: unknown): string => (value === undefined || value === null || value === "" ? "not recorded" : String(value));
   const list = (value: unknown): string[] => (Array.isArray(value) ? value.map(String) : []);
+  const qeaaDispatchSummary = (qeaa: Record<string, unknown>): string =>
+    text(qeaa.indexKind) +
+    " index, territory " +
+    text(qeaa.requestedTerritory) +
+    ": route " +
+    text(qeaa.route) +
+    (qeaa.selectedLocation ? " via " + text(qeaa.selectedLocation) : "") +
+    "; LoTE fallback " +
+    text(qeaa.loteFallback) +
+    "; QEAA established " +
+    (qeaa.qeaaEstablished === true ? "yes" : "no") +
+    " (entries: " +
+    text(qeaa.entriesSource) +
+    ")";
 
   const mappings: ResultAxisMapping[] = [
     {
@@ -302,6 +316,14 @@ export function createResultAxisBlocks(): (result: Record<string, unknown>) => R
                 text((routing.pivots as Record<string, unknown> | undefined)?.lotlArchivedPivots) +
                 " (never a current list)",
             },
+            ...(routing.qeaa
+              ? [
+                  {
+                    label: "QEAA dispatch",
+                    value: qeaaDispatchSummary(routing.qeaa as Record<string, unknown>),
+                  },
+                ]
+              : []),
           ],
         };
       },

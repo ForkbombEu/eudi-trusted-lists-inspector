@@ -141,6 +141,28 @@ export interface AptitudeTrustContextEvidence {
     lotlArchivedPivotRequested?: boolean;
     archivedUsedAsCurrent?: boolean;
   };
+  /** Requested QEAA dispatch over a trust index. */
+  qeaaRoute?: QeaaRouteRequest;
+}
+
+export interface QeaaRouteRequest {
+  indexKind: QeaaDispatchInput["indexKind"];
+  requestedTerritory: string;
+  /** Index entries; when omitted the Inspector derives APTITUDE entries from the audited index pointers. */
+  entries?: TrustIndexEntry[];
+  /** Set by the Inspector when it derived `entries` from the audited index. */
+  entriesSource?: "inspector";
+}
+
+export interface QeaaRouteResult {
+  indexKind: QeaaDispatchInput["indexKind"];
+  requestedTerritory: string;
+  entriesSource: "inspector" | "caller_supplied" | "not_available";
+  route: QeaaDispatchAssessment["route"];
+  selectedLocation?: string;
+  signerScope?: ArtifactScope;
+  loteFallback: QeaaDispatchAssessment["loteFallback"];
+  qeaaEstablished: boolean;
 }
 
 export interface TrustAxis {
@@ -199,6 +221,8 @@ export interface AptitudeTrustContextAssessment {
   routing: {
     eaaType: EaaTypeRoute;
     pivots: Omit<PivotPolicyAssessment, "checks"> & { lotePivotRequested: boolean; archivedUsedAsCurrent: boolean };
+    /** Present only when the evidence requests QEAA dispatch. */
+    qeaa?: QeaaRouteResult;
   };
   pilotAuthority: "not_established";
   checks: CheckResult[];
@@ -390,6 +414,7 @@ export function assessAptitudeTrustContext(evidence: AptitudeTrustContextEvidenc
 
   const pivotPolicy = assessPivotPolicy(evidence.pivots);
   checks.push(...pivotPolicy.checks);
+  const qeaa = evidence.qeaaRoute ? routeQeaa(evidence.target.profileId, evidence.qeaaRoute, checks) : undefined;
 
   const institutional: TrustAxis = evidence.institutionalAuthority?.outcome === "caller_supplied_reference"
     ? {
@@ -477,6 +502,7 @@ export function assessAptitudeTrustContext(evidence: AptitudeTrustContextEvidenc
         lotePivotRequested: Boolean(evidence.pivots?.lotePivotRequested),
         archivedUsedAsCurrent: Boolean(evidence.pivots?.archivedUsedAsCurrent),
       },
+      qeaa,
     },
     pilotAuthority: "not_established",
     checks,
@@ -1001,6 +1027,35 @@ export function assessAnchorEquivalence(anchors: readonly TrustActorCertificate[
     anchorCount: anchors.length,
     subjects,
     publicKeySha256: publicKeys,
+  };
+}
+
+function routeQeaa(profileId: AptitudePr135ProfileId, request: QeaaRouteRequest, checks: CheckResult[]): QeaaRouteResult {
+  const { indexKind, requestedTerritory, entries } = request;
+  if (!entries) {
+    checks.push({
+      id: indexKind === "aptitude" ? "aptitude.dispatch.qeaa.pointer" : "we_build.dispatch.qeaa.service_evidence",
+      category: "profile",
+      status: "not_checked",
+      severity: "warning",
+      message: indexKind === "aptitude"
+        ? "QEAA dispatch was requested, but no index entries were supplied and the assessed artifact is not an index with pointers."
+        : "QEAA dispatch over a WE BUILD mixed index needs caller-supplied entries with exact EAA/EAA-Q service evidence.",
+      evidence: { requestedTerritory },
+    });
+    return { indexKind, requestedTerritory, entriesSource: "not_available", route: "none", loteFallback: "not_attempted", qeaaEstablished: false };
+  }
+  const dispatch = dispatchQeaaRoute({ profileId, indexKind, requestedTerritory, entries });
+  checks.push(...dispatch.checks);
+  return {
+    indexKind,
+    requestedTerritory,
+    entriesSource: request.entriesSource ?? "caller_supplied",
+    route: dispatch.route,
+    selectedLocation: dispatch.selected?.location,
+    signerScope: dispatch.signerScope,
+    loteFallback: dispatch.loteFallback,
+    qeaaEstablished: dispatch.qeaaEstablished,
   };
 }
 
