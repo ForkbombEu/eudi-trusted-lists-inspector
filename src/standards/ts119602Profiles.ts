@@ -865,20 +865,6 @@ function annexDeCertificateObservation(
     };
   }
   if (issuingCa) {
-    const basicConstraintsValid = certificate.ca === true;
-    if (!basicConstraintsValid) {
-      return {
-        ...base,
-        role: "inconsistent_extensions",
-        roleBasis: "asserted_key_usage",
-        basicConstraintsValid: false,
-        keyUsageValid: false,
-        violatedRule: RFC5280_KEY_CERT_SIGN_RULE,
-        outcome: "incompatible",
-        reason: `KeyUsage asserts keyCertSign but BasicConstraints CA is not true. ${RFC5280_KEY_CERT_SIGN_RULE} ${profileRule}`,
-        valid: false,
-      };
-    }
     if (policy.acceptsIssuingCa) {
       return {
         ...base,
