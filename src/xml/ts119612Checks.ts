@@ -33,6 +33,7 @@ type ExtractedMetadata = NonNullable<TrustedListAuditResult["extracted"]>;
 const CANONICAL_ETSI_NS = "http://uri.etsi.org/02231/v2#";
 const EUDI_RI_ETSI_NS_VARIANT = "http://uri.etsi.org/19612/v2.4.1#";
 const EU_APPROPRIATE = "http://uri.etsi.org/TrstSvc/TrustedList/StatusDetn/EUappropriate";
+const EU_LOTL_STATUS = "http://uri.etsi.org/TrstSvc/TrustedList/StatusDetn/EUlistofthelists";
 const PUB_EAA_LOTE_TYPE = "http://uri.etsi.org/19602/LoTEType/EUPubEAAProvidersList";
 const TS119612_TSL_TAG = "http://uri.etsi.org/19612/TSLTag";
 
@@ -154,7 +155,8 @@ export async function assessTs119612Xml(
   checkExists(checks, document, "structure.scheme_information_uri", D("SchemeInformationURI"), "SchemeInformationURI exists.", "error");
   checkExists(checks, document, "structure.status_determination_approach", D("StatusDeterminationApproach"), "StatusDeterminationApproach exists.", "error");
   if (extracted.statusDeterminationApproach) {
-    push(checks, "structure.status_determination_approach.value", "structure", extracted.statusDeterminationApproach === EU_APPROPRIATE ? "pass" : "warn", "warning", "StatusDeterminationApproach common expected value is EUappropriate.", extracted.statusDeterminationApproach);
+    const expectedStatus = artifactKind === "ts119612_xml_lotl" ? EU_LOTL_STATUS : EU_APPROPRIATE;
+    push(checks, "structure.status_determination_approach.value", "structure", extracted.statusDeterminationApproach === expectedStatus ? "pass" : "warn", "warning", `StatusDeterminationApproach expected value is ${expectedStatus}.`, extracted.statusDeterminationApproach);
   }
   checkExists(checks, document, "structure.scheme_type_community_rules", D("SchemeTypeCommunityRules"), "SchemeTypeCommunityRules exists.", "error");
   checkExists(checks, document, "structure.scheme_territory", D("SchemeTerritory"), "SchemeTerritory exists.", "error");

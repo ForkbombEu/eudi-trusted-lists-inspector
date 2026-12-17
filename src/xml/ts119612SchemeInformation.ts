@@ -10,7 +10,9 @@ import { nodes } from "./xpath.js";
 const EU_GENERIC = "http://uri.etsi.org/TrstSvc/TrustedList/TSLType/EUgeneric";
 const EU_LOTL = "http://uri.etsi.org/TrstSvc/TrustedList/TSLType/EUlistofthelists";
 const EU_STATUS = "http://uri.etsi.org/TrstSvc/TrustedList/StatusDetn/EUappropriate";
+const LOTL_STATUS = "http://uri.etsi.org/TrstSvc/TrustedList/StatusDetn/EUlistofthelists";
 const EU_RULES = "http://uri.etsi.org/TrstSvc/TrustedList/schemerules/EUcommon";
+const LOTL_RULES = "http://uri.etsi.org/TrstSvc/TrustedList/schemerules/EUlistofthelists";
 const RULES_PREFIX = "http://uri.etsi.org/TrstSvc/TrustedList/schemerules/";
 const TYPE_PREFIX = "http://uri.etsi.org/TrstSvc/TrustedList/TSLType/";
 const STATUS_PREFIX = "http://uri.etsi.org/TrstSvc/TrustedList/StatusDetn/";
@@ -309,7 +311,18 @@ function statusCheck(value: string | undefined, territory: string | undefined, c
     "StatusDeterminationApproach shall be an absolute RFC 3986 URI.",
     { value: value ?? null, diagnostics: uri.diagnostics },
   );
-  if (context === "eu_member" || context === "eu_lotl") return result(
+  if (context === "eu_lotl") return value === LOTL_STATUS
+    ? result(
+      "ts119612.scheme.status_determination", "profile", true,
+      "The LOTL uses the status determination URI published by the European Commission.",
+      "", value,
+    )
+    : check(
+      "ts119612.scheme.status_determination", "profile", "inconclusive", "warning",
+      "The LOTL status determination URI is absolute, but its definition was not established locally.",
+      { value, observedCommissionValue: LOTL_STATUS },
+    );
+  if (context === "eu_member") return result(
     "ts119612.scheme.status_determination", "profile", value === EU_STATUS,
     "EU StatusDeterminationApproach uses the registered EUappropriate URI.",
     "EU StatusDeterminationApproach shall use the registered EUappropriate URI.", value,
@@ -332,9 +345,13 @@ function rulesCheck(container: Element | undefined, territory: string | undefine
     ? namedChildren(container, "URI").map(text).filter((value): value is string => Boolean(value))
     : [];
   const violations = [...syntax.diagnostics];
-  if (context === "eu_member" || context === "eu_lotl") {
+  if (context === "eu_lotl") {
+    if (!values.includes(LOTL_RULES) || values.some((value) => value !== LOTL_RULES)) {
+      violations.push("EU LOTL scheme rules shall use the EUlistofthelists URI.");
+    }
+  } else if (context === "eu_member") {
     if (!values.includes(EU_RULES)) violations.push("EU scheme rules shall include the EUcommon URI.");
-    if (context === "eu_member" && territory) {
+    if (territory) {
       const national = RULES_PREFIX + territory;
       const nationalIndex = values.findIndex((value) => value === national || value.startsWith(national + "/"));
       const commonIndex = values.indexOf(EU_RULES);

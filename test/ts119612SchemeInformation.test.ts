@@ -116,6 +116,43 @@ describe("ETSI TS 119 612 SchemeInformation", () => {
     expect(find(assessAs(euLotl, "ts119612_xml_lotl"), "ts119612.scheme.type")).toMatchObject({ status: "pass" });
   });
 
+  it("applies LOTL scheme rules without imposing Member State requirements", async () => {
+    const original = await readFile(fixturePath, "utf8");
+    const lotl = original
+      .replace("TSLType/EUgeneric", "TSLType/EUlistofthelists")
+      .replace("IT:Italian test trusted-list scheme", "EU:Test list of trusted lists")
+      .replace("StatusDetn/EUappropriate", "StatusDetn/EUlistofthelists")
+      .replace("schemerules/EUcommon", "schemerules/EUlistofthelists")
+      .replace('      <URI xml:lang="en">http://uri.etsi.org/TrstSvc/TrustedList/schemerules/IT</URI>\n', "")
+      .replace("<SchemeTerritory>IT</SchemeTerritory>", "<SchemeTerritory>EU</SchemeTerritory>");
+
+    const checks = assessAs(lotl, "ts119612_xml_lotl");
+    for (const id of ["ts119612.scheme.name", "ts119612.scheme.status_determination", "ts119612.scheme.community_rules"]) {
+      expect(find(checks, id)).toMatchObject({ status: "pass" });
+    }
+    const invalidRules = lotl.replace("schemerules/EUlistofthelists", "schemerules/EUcommon");
+    expect(find(assessAs(invalidRules, "ts119612_xml_lotl"), "ts119612.scheme.community_rules")).toMatchObject({ status: "fail" });
+    const unknownStatus = lotl.replace("StatusDetn/EUlistofthelists", "StatusDetn/custom");
+    expect(find(assessAs(unknownStatus, "ts119612_xml_lotl"), "ts119612.scheme.status_determination")).toMatchObject({ status: "inconclusive" });
+
+    const runner: XsdCommandRunner = vi.fn(async (_command, args) => (
+      args[0] === "--version"
+        ? { code: 0, stdout: "xmllint", stderr: "" }
+        : { code: 0, stdout: "", stderr: "" }
+    ));
+    const result = await assessTs119612Xml(lotl, {
+      strict: false,
+      assessmentDate: new Date("2026-02-01T00:00:00Z"),
+      xsdDependencies: { commandRunner: runner },
+    });
+    expect(result.ts119612.checks).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "structure.status_determination_approach.value", status: "pass" }),
+      expect.objectContaining({ id: "ts119612.scheme.name", status: "pass" }),
+      expect.objectContaining({ id: "ts119612.scheme.status_determination", status: "pass" }),
+      expect.objectContaining({ id: "ts119612.scheme.community_rules", status: "pass" }),
+    ]));
+  });
+
   it("uses exact calendar-month arithmetic and validates closed-TL status evidence", async () => {
     const original = await readFile(fixturePath, "utf8");
     const overLimit = original.replace("2026-07-31T00:00:00Z", "2026-08-01T00:00:00Z");
